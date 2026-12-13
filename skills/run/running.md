@@ -173,8 +173,9 @@ teammate-1 <-> teammate-2 <-> teammate-3
 ```
 
 Team needs Claude Code's agent teams (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`
-in the environment or in settings `env`). When they are off, `fm start team`
-starts **hub** instead and prints a warning: tell the person and follow Hub.
+in the environment or in settings `env`). When they are off, the person
+has already been told and agreed to Hub (SKILL.md, "Starting", step 0);
+`fm start team` then starts **hub** and prints a warning: follow Hub.
 Teammates are not started in non-interactive mode (`claude -p`).
 
 1. As Hub step 1, but each teammate gets an **area** (its files) rather than

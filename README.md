@@ -178,8 +178,9 @@ owner when something outside it needs changing. The lead hands out tasks on
 a shared task list when your Claude Code has the task tools, or directly in
 each teammate's instructions when it doesn't. Team needs Claude Code's
 experimental agent teams: set `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in
-your shell or your settings' `env`. Without it, Team runs as Hub and tells
-you so.
+your shell or your settings' `env`, then restart Claude Code. Without it,
+`/formations:run` tells you before anything starts, and Team runs as
+Hub if you agree.
 
 **Swarm.** Claude breaks the work into many small tasks, each naming its
 files, and up to eight workers (on Haiku) keep taking the next one until the

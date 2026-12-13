@@ -66,7 +66,8 @@ How to pick: small, clear change → `solo`. Login, payments, permissions,
 personal data or other risky code → `critic-pair`. Unsure which approach is
 right → `contest`. Two or three independent parts that touch different
 files → `hub`. Parts that need to talk to each other while they work →
-`team` (needs agent teams; otherwise it runs as hub). Many small, similar
+`team` (needs agent teams; if `fm list` says they are off, suggest `hub`
+instead). Many small, similar
 tasks, such as one fix per file → `swarm`. Parallel formations need git and
 parts that don't share files. Custom formations in `fm list` can be picked too. A poor
 fit named by the person gets a one-line hint, never a refusal.
@@ -84,6 +85,14 @@ Limits in every mode:
 
 ## Starting
 
+0. **Team without agent teams.** If the formation is `team` (or a custom one
+   with `needs = "agent-teams"`) and `fm list` marks it "agent teams are
+   off", tell the person before anything else: it will run as Hub (helpers
+   who don't talk to each other). To get a real Team they add
+   `"env": {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"}` to their Claude
+   Code settings and restart Claude Code; teams are experimental and only
+   work in an interactive session. Ask whether to go ahead as Hub. Nothing
+   starts before they answer.
 1. **Acceptance criteria.** Write 3 to 7 plain-language criteria for the task
    and the check commands (find them by reading the project: `package.json`,
    `Makefile`, `pyproject.toml` and the like for the test runner, build,
