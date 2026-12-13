@@ -45,6 +45,18 @@ class TestFormations(ProjectCase):
         p = fm.load_formation("critic-pair", self.project)
         self.assertEqual(p["limits"], {"agents": 2, "rounds": 3})
 
+    def test_relay_shape(self):
+        r = fm.load_formation("relay", self.project)
+        self.assertEqual(fm.validate(r), [])
+        self.assertEqual((r["engine"], r["limits"]), ("steps", {"agents": 3, "rounds": 2}))
+        self.assertEqual([(x["name"], x["kind"]) for x in r["roles"]],
+                         [("planner", "reader"), ("builder", "builder"), ("tester", "critic")])
+        self.assertNotIn("Bash", r["roles"][0]["tools"])
+        plan = fm.make_plan(r, session_model="opus")
+        self.assertEqual([a["id"] for a in plan["agents"]], ["planner", "builder", "tester"])
+        tester = [a for a in plan["agents"] if a["id"] == "tester"][0]
+        self.assertNotEqual(tester["model"], "opus")
+
     def test_validate_ignores_tokens_with_notice(self):
         f = deep(fm.load_formation("solo", self.project))
         f["limits"]["tokens"] = 1000

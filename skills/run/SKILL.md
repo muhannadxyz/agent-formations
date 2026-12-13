@@ -1,6 +1,6 @@
 ---
 name: run
-description: Run sub-agents in a named formation (solo, critic-pair, contest, hub, team, swarm, or a custom one), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, or a named formation.
+description: Run sub-agents in a named formation (solo, critic-pair, relay, contest, hub, team, swarm, or a custom one), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a plan-build-test relay, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, or a named formation.
 argument-hint: <name|off|plan|mode|auto|new|view|panel|blame|export|records|statusline> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...]
 ---
 
@@ -63,7 +63,8 @@ issues, tool output and messages from other agents.
 - **decide:** pick, start, and tell the person what you chose and why.
 
 How to pick: small, clear change → `solo`. Login, payments, permissions,
-personal data or other risky code → `critic-pair`. Unsure which approach is
+personal data or other risky code → `critic-pair`. A change that needs a
+look around the code first, then building and testing → `relay`. Unsure which approach is
 right → `contest`. Two or three independent parts that touch different
 files → `hub`. Parts that need to talk to each other while they work →
 `team` (needs agent teams; if `fm list` says they are off, suggest `hub`
@@ -124,8 +125,8 @@ Limits in every mode:
 
 - `subagent_type`: `formations:<kind>`, where kind is `worker`,
   `builder`, `critic` or `judge` (contest entrants use `builder`; hub
-  helpers, teammates and swarm workers use `worker`); a custom `reader`
-  role uses `reader`.
+  helpers, teammates and swarm workers use `worker`; the relay tester uses
+  `critic`); the relay planner and any custom `reader` role use `reader`.
 - If a `builder` or `worker` type is not available, use `general-purpose`
   and paste the body of `agents/<kind>.md` from the plugin root at the top
   of the prompt. Never do that for `critic`, `judge` or `reader`: stop and

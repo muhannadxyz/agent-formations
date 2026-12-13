@@ -27,6 +27,7 @@ PROP_COLORS = {"y": "#f5c518", "Y": "#fff1a8", "d": "#b8860b", "g": "#a9b2bc", "
                "n": "#9a6532", "N": "#5e3b1a", "c": "#c8e6ff", "r": "#d23c3c", "W": "#f6f6f2",
                "V": "#c9c9c0", "k": "#1d1d2b"}
 PROPS = {
+    "book": (7, 16, ["rrrr..rrrr", "rWWWrrWWWr", "rWkWrrWkWr", "rWWWrrWWWr", "rrrrrrrrrr"]),
     "hardhat": (5, 5, ["....yyyyyy....", "..yyYYyyyyyy..", ".yyYyyyyyyyyy.", ".yyyyyyyyyyyy.",
                        "dddddddddddddd"]),
     "hammer": (19, 10, ["ggggg", "gGGGg", "..n..", "..n..", "..n..", "..n..", "..N.."]),
@@ -47,6 +48,7 @@ LOOKS = {
     "entrant": ("#6cbf5a", "#33702a", "#ade39f", ["bib"]),
     "worker": ("#4f8fd6", "#24507f", "#9cc4f0", ["wrench"]),
     "main": ("#9aa3ad", "#525a63", "#cfd5db", ["star"]),
+    "reader": ("#d77aa6", "#8a3a62", "#f2b9d3", ["book"]),
 }
 # A clipboard with a task list, for Team; and a small task card, for Swarm's queue.
 BOARD = [
@@ -199,6 +201,17 @@ def scene_critic_pair():
     return svg(400, 112, body, "Critic pair: builder sends the change, critic sends back proven findings")
 
 
+def scene_relay():
+    s = 3
+    body = [character("reader", 20, 10, s), label(56, 100, "planner", 14),
+            character("builder", 250, 10, s), label(286, 100, "builder", 14),
+            character("critic", 480, 10, s), label(516, 100, "tester", 14),
+            arrow(100, 50, 242, 50), label(171, 42, "the plan", 13, 400),
+            arrow(330, 36, 472, 36), label(401, 28, "the change", 13, 400),
+            arrow(472, 66, 330, 66), label(401, 84, "proven findings", 13, 400)]
+    return svg(580, 112, body, "Relay: a planner writes the plan, a builder follows it, a tester checks the result")
+
+
 def scene_contest():
     s = 3
     body = []
@@ -260,7 +273,7 @@ def scene_swarm():
 
 
 def main():
-    files = {"cast.svg": cast(), "solo.svg": scene_solo(), "critic-pair.svg": scene_critic_pair(),
+    files = {"cast.svg": cast(), "solo.svg": scene_solo(), "critic-pair.svg": scene_critic_pair(), "relay.svg": scene_relay(),
              "contest.svg": scene_contest(), "hub.svg": scene_hub(), "team.svg": scene_team(),
              "swarm.svg": scene_swarm()}
     for name, text in files.items():

@@ -1,6 +1,6 @@
 ---
 name: reader
-description: Formation reader. Reads files and web pages for its task and reports what it found. Can't edit files or run commands. Used by Agent Formations custom formations with a reader role.
+description: Formation reader. Reads files and web pages for its task and reports what it found. Can't edit files or run commands. Used by the Agent Formations relay formation (as its planner) and custom formations with a reader role.
 tools: Read, Grep, Glob, WebFetch, WebSearch
 model: inherit
 ---

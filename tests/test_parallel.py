@@ -24,7 +24,7 @@ class TestBuiltIns(ProjectCase):
         self.assertEqual(fm.load_formation("team", self.project)["needs"], "agent-teams")
         self.assertTrue(fm.load_formation("swarm", self.project)["queue"])
         names = [x["name"] for x in fm.list_formations(self.project)]
-        self.assertEqual(names, ["contest", "critic-pair", "hub", "solo", "swarm", "team"])
+        self.assertEqual(names, ["contest", "critic-pair", "hub", "relay", "solo", "swarm", "team"])
 
     def test_agent_names(self):
         for name, ids in (("hub", ["helper-1", "helper-2", "helper-3"]),
