@@ -1,0 +1,104 @@
+{
+ "id": "20261213-081848-team",
+ "formation": "team",
+ "requested": "team",
+ "custom": false,
+ "engine": "shared",
+ "task": "build the parser",
+ "picked_by": "person",
+ "reason": "",
+ "mode": "suggest",
+ "state": "active",
+ "started": "2026-12-13T08:18:48-05:00",
+ "started_ts": 1797167928.279,
+ "max_rounds": null,
+ "round_cap": 2,
+ "budget_steps": [],
+ "round": 1,
+ "limits": {
+  "agents": 3,
+  "rounds": 2
+ },
+ "shrink": [
+  "fewer-workers",
+  "solo"
+ ],
+ "done_rule": "every teammate's tasks are completed, merged, and all checks pass",
+ "risky": false,
+ "session_model": "",
+ "models": {
+  "teammate": "inherit"
+ },
+ "efforts": {},
+ "fallback_notes": [],
+ "agents": [
+  {
+   "id": "teammate-1",
+   "role": "teammate",
+   "kind": "worker",
+   "name": "Ash",
+   "label": "Ash (teammate-1)",
+   "model": "inherit",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "working"
+  },
+  {
+   "id": "teammate-2",
+   "role": "teammate",
+   "kind": "worker",
+   "name": "Bo",
+   "label": "Bo (teammate-2)",
+   "model": "inherit",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "working"
+  },
+  {
+   "id": "teammate-3",
+   "role": "teammate",
+   "kind": "worker",
+   "name": "Cy",
+   "label": "Cy (teammate-3)",
+   "model": "inherit",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "working"
+  }
+ ],
+ "branch": "formation/20261213-081848-team",
+ "start_commit": "81b3885162481b32e7c3fe4a7ed827ffa0472e70",
+ "from_run": null,
+ "switches": [],
+ "warnings": [],
+ "needs": "agent-teams",
+ "wiring": [
+  {
+   "from": "teammate",
+   "to": "teammate",
+   "carries": "messages and claimed tasks"
+  }
+ ],
+ "updated": "2026-12-13T08:18:48-05:00"
+}

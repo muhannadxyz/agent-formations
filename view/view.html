@@ -279,6 +279,7 @@
     return "base";
   }
   function jobOf(live, a) {
+    if (live && live.engine === "shared" && a && a.kind === "worker") { return "working through the team's tasks"; }
     return (a && (JOBS[characterOf(live, a)] || JOBS[a.kind])) || "working on the task";
   }
   function commandKind(cmd) {  // "tests", "checks" or null
@@ -286,6 +287,16 @@
     if (TEST_RE.test(cmd)) { return "tests"; }
     if (CHECK_RE.test(cmd)) { return "checks"; }
     return null;
+  }
+  function testTotals(t) {  // passed, failed and the latest result, leaving out runs meant to fail
+    // A run failed on purpose is set aside only once a later test run has passed.
+    var real = t.runs.filter(function (r, k) {
+      return !(r.onPurpose && t.runs.slice(k + 1).some(function (x) { return x.ok; }));
+    });
+    t.passed = real.filter(function (r) { return r.ok; }).length;
+    t.failed = real.length - t.passed;
+    t.onPurpose = t.runs.length - real.length;
+    t.last = real.length ? (real[real.length - 1].ok ? "passed" : "failed") : null;
   }
   function isBookkeeping(e) {  // the main session's own fm.py calls that worked
     var d = e.data || {};
@@ -427,20 +438,31 @@
   // Everything the page shows about the run at event `pos`.
   function stateAt(events, live, pos, follow) {
     var agents = (live && live.agents) || [];
-    var st = { agents: {}, doing: {}, round: 1, tests: { passed: 0, failed: 0, last: null },
+    var st = { agents: {}, doing: {}, round: 1, tests: { passed: 0, failed: 0, onPurpose: 0, last: null, runs: [] },
                claims: { proven: 0, unsupported: 0, contradicted: 0, reports: 0 }, notes: {},
                lastCmd: {}, files: {}, result: null, lit: [] };
-    var roleOf = {}, lastHandoffRole = null;
+    var roleOf = {}, lastHandoffRole = null, idle = {};
     agents.forEach(function (a) { st.agents[a.id] = "waiting"; st.files[a.id] = []; roleOf[a.id] = a.role; });
     for (var k = 0; k <= pos && k < events.length; k++) {
       var e = events[k], d = e.data || {}, a = findAgent(live, e.agent);
+      if (e.agent in idle && e.kind !== "team") { delete idle[e.agent]; }  // it is busy again
       if (e.kind === "agent" && ICONS[d.state] && e.agent in st.agents) {
         st.agents[e.agent] = d.state;
         if (d.state === "working") { st.doing[e.agent] = jobOf(live, a); }
         if (d.note) { st.notes[e.agent] = str(d.note); }
+      } else if (e.kind === "team") {
+        // Agent teams: a teammate's finished shared task, or its going idle until it gets another.
+        var who = str(d.teammate_name) in st.agents ? str(d.teammate_name) : (e.agent in st.agents ? e.agent : null);
+        if (who && d.event === "TaskCompleted") { st.doing[who] = "done with " + str(d.task_subject); delete idle[who]; }
+        else if (who && d.event === "TeammateIdle") { idle[who] = true; st.doing[who] = "waiting for a task"; }
       } else if (e.kind === "round" && typeof d.round === "number") {
         st.round = d.round;
       } else if (e.kind === "handoff") {
+        // Runs the note says failed on purpose (new tests run on the old code) don't fail the tests check.
+        (Array.isArray(d.expected_fail) ? d.expected_fail : []).forEach(function (i) {
+          st.tests.runs.forEach(function (r) { if (r.i === i && !r.ok) { r.onPurpose = true; } });
+        });
+        testTotals(st.tests);
         var c = verificationCounts(d);
         st.claims.proven += c.proven;
         st.claims.unsupported += c.unsupported;
@@ -456,8 +478,8 @@
       } else if (e.kind === "tool") {
         var kind = d.tool_name === "Bash" ? commandKind(d.command) : null;
         if (kind && typeof d.exit_code === "number") {
-          if (d.exit_code === 0) { st.tests.passed++; } else { st.tests.failed++; }
-          st.tests.last = d.exit_code === 0 ? "passed" : "failed";
+          st.tests.runs.push({ i: typeof e.i === "number" ? e.i : k, ok: d.exit_code === 0 });
+          testTotals(st.tests);
         }
         if (d.command) { st.lastCmd[e.agent] = d.command; }
         if (d.file_path && st.files[e.agent] && st.files[e.agent].indexOf(d.file_path) < 0) { st.files[e.agent].push(d.file_path); }
@@ -471,6 +493,7 @@
       agents.forEach(function (a) { if (ICONS[a.state]) { st.agents[a.id] = a.state; } });
       st.round = live.round || st.round;
     }
+    Object.keys(idle).forEach(function (id) { if (st.agents[id] === "working") { st.agents[id] = "waiting"; } });
     // Work is passing along a wire while the receiving role works on what the sending role handed over.
     ((live && live.wiring) || []).forEach(function (w, idx) {
       var receiving = agents.some(function (a) { return a.role === w.to && st.agents[a.id] === "working"; });
@@ -492,11 +515,18 @@
     return { status: "info", text: who + " has not checked yet" };
   }
 
+  function testsSub(t) {
+    var parts = [plural(t.passed, "run") + " passed"];
+    if (t.failed || !t.onPurpose) { parts.push(t.failed + " failed"); }
+    if (t.onPurpose) { parts.push(t.onPurpose + " failed on purpose"); }
+    return parts.join(", ");
+  }
+
   function trustItems(st, live) {
     var out = [], t = st.tests, c = st.claims;
     if (t.last) {
       out.push({ key: "tests", status: t.last === "passed" ? "ok" : "bad",
-                 text: "Tests " + t.last, sub: plural(t.passed, "run") + " passed, " + t.failed + " failed" });
+                 text: "Tests " + t.last, sub: testsSub(t) });
     } else {
       out.push({ key: "tests", status: "info", text: "No tests run yet" });
     }

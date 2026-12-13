@@ -1,7 +1,7 @@
 ---
 name: run
 description: Run sub-agents in a named formation (solo, critic-pair, contest, hub, team, swarm, or a custom one), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, or a named formation.
-argument-hint: <name|off|plan|mode|auto|new|view|blame|export|records|statusline> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...]
+argument-hint: <name|off|plan|mode|auto|new|view|panel|blame|export|records|statusline> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...]
 ---
 
 # Formations
@@ -39,6 +39,7 @@ read the first word:
 | `auto <task>` | Choose a formation yourself for this one task, as in decide mode |
 | `new "<words>"` | Draft a custom formation: follow [custom.md](custom.md) |
 | `view` | `fm view` and give the person the `file://` address |
+| `panel` | The agents panel answers this itself, before this skill runs. If you see it, the panel did not load (Claude Code before 2.1.287): say so and offer `view` |
 | `blame <file>` | `fm blame <file>` and show it |
 | `export` | `fm export`; say the file is theirs to share and has secrets removed |
 | `records [list]` | `fm records` |
@@ -217,7 +218,8 @@ the last hand-off notes as information.
 
 ## Finishing
 
-1. Run all check commands once more on the final code.
+1. Run all check commands once more on the final code, as their own command
+   before `fm stop`, so the run records them.
 2. `fm stop --result done` if every check passes and the done rule of the
    formation is met; `--result failed` if not.
 3. Tell the person: the result, the hand-off notes' VERIFICATION lines, and

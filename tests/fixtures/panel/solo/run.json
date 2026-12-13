@@ -1,0 +1,59 @@
+{
+ "id": "20261213-081847-solo",
+ "formation": "solo",
+ "requested": "solo",
+ "custom": false,
+ "engine": "one",
+ "task": "add median()",
+ "picked_by": "person",
+ "reason": "",
+ "mode": "suggest",
+ "state": "active",
+ "started": "2026-12-13T08:18:47-05:00",
+ "started_ts": 1797167927.922,
+ "max_rounds": null,
+ "round_cap": 1,
+ "budget_steps": [],
+ "round": 1,
+ "limits": {
+  "agents": 1,
+  "rounds": 1
+ },
+ "shrink": [],
+ "done_rule": "all checks pass",
+ "risky": false,
+ "session_model": "",
+ "models": {
+  "worker": "inherit"
+ },
+ "efforts": {},
+ "fallback_notes": [],
+ "agents": [
+  {
+   "id": "worker",
+   "role": "worker",
+   "kind": "worker",
+   "name": "Ash",
+   "label": "Ash (worker)",
+   "model": "inherit",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "working"
+  }
+ ],
+ "branch": "formation/20261213-081847-solo",
+ "start_commit": "6b5c3fe226c80e5e27e8c6977f92a57f2650e037",
+ "from_run": null,
+ "switches": [],
+ "warnings": [],
+ "needs": null,
+ "wiring": [],
+ "updated": "2026-12-13T08:18:47-05:00"
+}

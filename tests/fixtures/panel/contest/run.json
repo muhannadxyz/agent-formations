@@ -1,0 +1,122 @@
+{
+ "id": "20261213-081847-contest",
+ "formation": "contest",
+ "requested": "contest",
+ "custom": false,
+ "engine": "copies-judge",
+ "task": "add median()",
+ "picked_by": "person",
+ "reason": "",
+ "mode": "suggest",
+ "state": "active",
+ "started": "2026-12-13T08:18:48-05:00",
+ "started_ts": 1797167928.045,
+ "max_rounds": null,
+ "round_cap": 1,
+ "budget_steps": [],
+ "round": 1,
+ "limits": {
+  "agents": 4,
+  "rounds": 1
+ },
+ "shrink": [
+  "drop-entry",
+  "drop-entry",
+  "solo"
+ ],
+ "done_rule": "the judge picks an entry whose checks all pass",
+ "risky": false,
+ "session_model": "",
+ "models": {
+  "entrant": "inherit",
+  "judge": "sonnet"
+ },
+ "efforts": {},
+ "fallback_notes": [],
+ "agents": [
+  {
+   "id": "entrant-a",
+   "role": "entrant",
+   "kind": "builder",
+   "name": "entrant-a",
+   "label": "entrant-a",
+   "model": "inherit",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "done"
+  },
+  {
+   "id": "entrant-b",
+   "role": "entrant",
+   "kind": "builder",
+   "name": "entrant-b",
+   "label": "entrant-b",
+   "model": "inherit",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "done"
+  },
+  {
+   "id": "entrant-c",
+   "role": "entrant",
+   "kind": "builder",
+   "name": "entrant-c",
+   "label": "entrant-c",
+   "model": "inherit",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "done"
+  },
+  {
+   "id": "judge",
+   "role": "judge",
+   "kind": "judge",
+   "name": "judge",
+   "label": "judge",
+   "model": "sonnet",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Bash"
+   ],
+   "state": "working"
+  }
+ ],
+ "branch": "formation/20261213-081847-contest",
+ "start_commit": "6b5c3fe226c80e5e27e8c6977f92a57f2650e037",
+ "from_run": null,
+ "switches": [],
+ "warnings": [],
+ "needs": null,
+ "wiring": [
+  {
+   "from": "entrant",
+   "to": "judge",
+   "carries": "entry"
+  }
+ ],
+ "updated": "2026-12-13T08:18:48-05:00"
+}

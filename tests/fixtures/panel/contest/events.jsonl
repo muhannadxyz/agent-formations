@@ -1,0 +1,5 @@
+{"i": 0, "t": "2026-12-13T08:18:48-05:00", "ts": 1797167928.046, "kind": "start", "agent": null, "round": 1, "data": {"formation": "contest", "task": "add median()", "picked_by": "person", "reason": "", "branch": "formation/20261213-081847-contest", "from_run": null, "warnings": [], "model_notes": []}}
+{"i": 1, "t": "2026-12-13T08:18:48-05:00", "ts": 1797167928.047, "kind": "agent", "agent": "entrant-a", "round": 1, "data": {"state": "done", "note": null}}
+{"i": 2, "t": "2026-12-13T08:18:48-05:00", "ts": 1797167928.048, "kind": "agent", "agent": "entrant-b", "round": 1, "data": {"state": "done", "note": null}}
+{"i": 3, "t": "2026-12-13T08:18:48-05:00", "ts": 1797167928.049, "kind": "agent", "agent": "entrant-c", "round": 1, "data": {"state": "done", "note": null}}
+{"i": 4, "t": "2026-12-13T08:18:48-05:00", "ts": 1797167928.05, "kind": "agent", "agent": "judge", "round": 1, "data": {"state": "working", "note": null}}

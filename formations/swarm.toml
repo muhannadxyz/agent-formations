@@ -5,15 +5,15 @@ summary = "Many workers pull small, similar tasks from a queue until it is empty
 done = "the queue is empty, every branch is merged, and all checks pass"
 avoid_when = "a few large or connected tasks (use hub or critic-pair)"
 shrink = ["fewer-workers", "solo"]
-cost_x_solo = [1.5, 5.0]
+cost_x_solo = [2.0, 8.0]
 
 [limits]
-agents = 4
+agents = 8
 rounds = 2
 
 [[roles]]
 name = "worker"
 kind = "worker"
 model = "haiku"
-copies = 4
+copies = 8
 tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]

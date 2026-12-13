@@ -337,6 +337,8 @@ class TestHooksJson(HookCase):
         self.assertIn("Edit|Write|NotebookEdit", h["PreToolUse"][0]["matcher"])
         self.assertIn("mcp__.*", h["PreToolUse"][0]["matcher"])  # MCP tools that write files are checked too
         self.assertIn("|Agent|Task|", h["PreToolUse"][0]["matcher"])  # Agent calls name the agent they start
+        modules = json.loads((REPO / "hooks" / "hooks.json").read_text())["modules"]
+        self.assertEqual(modules, ["./panel/register.tsx"])  # the desktop agents panel
 
 
 class TestTestPatternShared(ProjectCase):

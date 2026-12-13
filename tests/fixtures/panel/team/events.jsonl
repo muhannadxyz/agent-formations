@@ -1,0 +1,5 @@
+{"i": 0, "t": "2026-12-13T08:18:48-05:00", "ts": 1797167928.28, "kind": "start", "agent": null, "round": 1, "data": {"formation": "team", "task": "build the parser", "picked_by": "person", "reason": "", "branch": "formation/20261213-081848-team", "from_run": null, "warnings": [], "model_notes": []}}
+{"i": 1, "t": "2026-12-13T08:18:48-05:00", "ts": 1797167928.281, "kind": "agent", "agent": "teammate-1", "round": 1, "data": {"state": "working", "note": null}}
+{"i": 2, "t": "2026-12-13T08:18:48-05:00", "ts": 1797167928.282, "kind": "agent", "agent": "teammate-2", "round": 1, "data": {"state": "working", "note": null}}
+{"i": 3, "t": "2026-12-13T08:18:48-05:00", "ts": 1797167928.283, "kind": "agent", "agent": "teammate-3", "round": 1, "data": {"state": "working", "note": null}}
+{"i": 4, "t": "2026-12-13T08:18:48-05:00", "ts": 1797167928.284, "kind": "team", "agent": "teammate-1", "round": 1, "data": {"event": "TaskCompleted", "task_id": "3", "task_subject": "parser ready for review", "teammate_name": "teammate-1"}}

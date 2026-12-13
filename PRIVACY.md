@@ -18,6 +18,13 @@ Agent Formations collects nothing and sends nothing.
   It reads only the local run files (as small script files it loads from
   the same folder) and shows their contents as text, never as page markup.
   It loads nothing from the internet.
+- **The agents panel** in Claude Code reads only local files and sends
+  nothing anywhere. Once a second it looks for `.formations/active` in the
+  session folder and the folders above it, then reads that run's `run.json`
+  and `events.jsonl` (and the last run's, after it ends). It also reads the
+  project's `.git` file or git index, only to check whether git tracks
+  `.formations`; if it does, the panel shows no run, as the plugin's own
+  hooks do. It does not read conversations.
 - **Sharing is opt-in.** `/formations:run export` writes
   `.formations/export-<date>.json` with key-like strings, secret values and
   your home folder path removed. You decide whether to share that file.

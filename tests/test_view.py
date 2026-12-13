@@ -162,6 +162,46 @@ class TestStory(ProjectCase):
         self.assertEqual(by["unsupported"]["more"], "Unsupported means nothing recorded proves it — not that it's false.")
         self.assertEqual(by["branch"]["status"], "warn")  # the temp project is not a git repo
 
+    def test_a_run_meant_to_fail_does_not_fail_the_tests_check(self):
+        # A builder proves its new tests catch the bug by running them on the old code, where they must fail.
+        fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
+        fm.set_agent(self.project, "worker", "working")
+        ok = fm.log_event(self.project, "tool", {"tool_name": "Bash", "command": "python3 -m unittest",
+                                                 "exit_code": 0}, "worker")["i"]
+        old = fm.log_event(self.project, "tool", {"tool_name": "Bash", "exit_code": 1,
+                                                  "command": "cd /tmp/old && python3 -m unittest tests.test_new"},
+                           "worker")["i"]
+        live, events = self.load()
+        before = run_js("return trustItems(stateAt(events, live, events.length - 1, true), live);",
+                        live=live, events=events)
+        self.assertEqual({i["key"]: i for i in before}["tests"]["status"], "bad")  # until the note says it was meant to
+        fm.set_agent(self.project, "worker", "done")
+        fm.write_handoff(self.project, "worker", [
+            {"status": "done", "text": "tests pass", "fact": ok},
+            {"status": "done", "text": "new tests fail on the old code", "fact": old, "expect": "fail"}])
+        # The main session's own check after the hand-off passes.
+        fm.log_event(self.project, "tool", {"tool_name": "Bash", "command": "python3 -m unittest", "exit_code": 0}, "main")
+        live, events = self.load()
+        handoff = [e for e in events if e["kind"] == "handoff"][-1]
+        self.assertEqual(handoff["data"]["expected_fail"], [old])
+        items = run_js("return trustItems(stateAt(events, live, events.length - 1, true), live);",
+                       live=live, events=events)
+        tests = {i["key"]: i for i in items}["tests"]
+        self.assertEqual((tests["status"], tests["text"]), ("ok", "Tests passed"))
+        self.assertEqual(tests["sub"], "2 runs passed, 1 failed on purpose")
+
+    def test_a_contradicted_expected_failure_still_counts(self):
+        # A run said to fail on purpose that the facts don't back (it passed) is not set aside.
+        fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
+        bad = fm.log_event(self.project, "tool", {"tool_name": "Bash", "command": "python3 -m unittest",
+                                                  "exit_code": 1}, "worker")["i"]
+        fm.write_handoff(self.project, "worker", [{"status": "done", "text": "tests pass", "fact": bad}])
+        live, events = self.load()
+        self.assertEqual([e for e in events if e["kind"] == "handoff"][-1]["data"]["expected_fail"], [])
+        items = run_js("return trustItems(stateAt(events, live, events.length - 1, true), live);",
+                       live=live, events=events)
+        self.assertEqual({i["key"]: i for i in items}["tests"]["text"], "Tests failed")
+
     def test_arrow_lights_while_the_critic_works_on_the_fix(self):
         critic_pair_run(self.project)
         live, events = self.load()

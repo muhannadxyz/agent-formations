@@ -1,0 +1,118 @@
+{
+ "id": "20261213-081848-hub",
+ "formation": "hub",
+ "requested": "hub",
+ "custom": false,
+ "engine": "split",
+ "task": "split the docs",
+ "picked_by": "person",
+ "reason": "",
+ "mode": "suggest",
+ "state": "active",
+ "started": "2026-12-13T08:18:48-05:00",
+ "started_ts": 1797167928.162,
+ "max_rounds": null,
+ "round_cap": 2,
+ "budget_steps": [],
+ "round": 1,
+ "limits": {
+  "agents": 3,
+  "rounds": 2
+ },
+ "shrink": [
+  "fewer-workers",
+  "solo"
+ ],
+ "done_rule": "every part is merged and all checks pass",
+ "risky": false,
+ "session_model": "",
+ "models": {
+  "helper": "inherit"
+ },
+ "efforts": {},
+ "fallback_notes": [],
+ "agents": [
+  {
+   "id": "helper-1",
+   "role": "helper",
+   "kind": "worker",
+   "name": "Ash",
+   "label": "Ash (helper-1)",
+   "model": "inherit",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "working"
+  },
+  {
+   "id": "helper-2",
+   "role": "helper",
+   "kind": "worker",
+   "name": "Bo",
+   "label": "Bo (helper-2)",
+   "model": "inherit",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "working"
+  },
+  {
+   "id": "helper-3",
+   "role": "helper",
+   "kind": "worker",
+   "name": "Cy",
+   "label": "Cy (helper-3)",
+   "model": "inherit",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "done"
+  }
+ ],
+ "branch": "formation/20261213-081848-hub",
+ "start_commit": "81b3885162481b32e7c3fe4a7ed827ffa0472e70",
+ "from_run": null,
+ "switches": [],
+ "warnings": [],
+ "needs": null,
+ "wiring": [],
+ "updated": "2026-12-13T08:18:48-05:00",
+ "parts": {
+  "helper-1": {
+   "task": "part helper-1",
+   "files": [
+    "area0/"
+   ]
+  },
+  "helper-2": {
+   "task": "part helper-2",
+   "files": [
+    "area1/"
+   ]
+  },
+  "helper-3": {
+   "task": "part helper-3",
+   "files": [
+    "area2/"
+   ]
+  }
+ }
+}

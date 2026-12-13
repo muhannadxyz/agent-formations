@@ -27,6 +27,12 @@ claude plugin validate --strict .
 Add a test for every change in `scripts/`. Bug fixes start with a failing
 test.
 
+The agents panel (`hooks/panel/`) has its own tests; run them with
+`claude plugin test .`. It shares the replay page's pure functions: after
+editing the block between `/* pure:start` and `/* pure:end */` in
+`view/view.html`, run `python3 scripts/sync_panel_model.py` to copy it into
+`hooks/panel/model.js`.
+
 ## Layout
 
 | Path | What |
@@ -38,6 +44,7 @@ test.
 | `scripts/fm.py`, `scripts/fmlib/` | the command-line tool the skill and hooks call |
 | `formations/` | built-in formation files |
 | `view/view.html` | live view and replay |
+| `hooks/panel/`, `types/` | the agents panel in Claude Code desktop |
 | `examples/calc/` | a tiny app with a planted bug for trying it out |
 
 ## New formations

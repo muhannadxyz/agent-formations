@@ -312,8 +312,11 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
             raise FormationError(f"the hand-off note for {aid} would be written outside .formations/runs. "
                                  "Fix: agent ids must be lower case letters, digits and dashes.")
         _write_atomic(path, "\n".join(L) + "\n")
+        # Runs a claim says fail on purpose (new tests run on the old code), where the facts agree.
+        expected_fail = sorted({c["fact"] for c, v in zip(claims, results)
+                                if c.get("expect") == "fail" and v == "supported" and c["fact"] is not None})
         log_event(project, "handoff", {"path": str(path), "claims": len(claims),
-                                       "verification": results}, aid)
+                                       "verification": results, "expected_fail": expected_fail}, aid)
         return path
 
 

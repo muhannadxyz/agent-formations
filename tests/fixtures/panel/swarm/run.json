@@ -1,0 +1,273 @@
+{
+ "id": "20261213-081848-swarm",
+ "formation": "swarm",
+ "requested": "swarm",
+ "custom": false,
+ "engine": "split",
+ "task": "fix lint everywhere",
+ "picked_by": "person",
+ "reason": "",
+ "mode": "suggest",
+ "state": "active",
+ "started": "2026-12-13T08:18:48-05:00",
+ "started_ts": 1797167928.397,
+ "max_rounds": null,
+ "round_cap": 2,
+ "budget_steps": [],
+ "round": 1,
+ "limits": {
+  "agents": 4,
+  "rounds": 2
+ },
+ "shrink": [
+  "fewer-workers",
+  "solo"
+ ],
+ "done_rule": "the queue is empty, every branch is merged, and all checks pass",
+ "risky": false,
+ "session_model": "",
+ "models": {
+  "worker": "haiku"
+ },
+ "efforts": {},
+ "fallback_notes": [],
+ "agents": [
+  {
+   "id": "worker-1",
+   "role": "worker",
+   "kind": "worker",
+   "name": "worker-1",
+   "label": "worker-1",
+   "model": "haiku",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "working"
+  },
+  {
+   "id": "worker-2",
+   "role": "worker",
+   "kind": "worker",
+   "name": "worker-2",
+   "label": "worker-2",
+   "model": "haiku",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "working"
+  },
+  {
+   "id": "worker-3",
+   "role": "worker",
+   "kind": "worker",
+   "name": "worker-3",
+   "label": "worker-3",
+   "model": "haiku",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "working"
+  },
+  {
+   "id": "worker-4",
+   "role": "worker",
+   "kind": "worker",
+   "name": "worker-4",
+   "label": "worker-4",
+   "model": "haiku",
+   "effort": null,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "Bash"
+   ],
+   "state": "working"
+  }
+ ],
+ "branch": "formation/20261213-081848-swarm",
+ "start_commit": "81b3885162481b32e7c3fe4a7ed827ffa0472e70",
+ "from_run": null,
+ "switches": [],
+ "warnings": [],
+ "needs": null,
+ "wiring": [],
+ "queue": [
+  {
+   "id": "q1",
+   "task": "task 1",
+   "files": [
+    "src/f1.py"
+   ],
+   "state": "done",
+   "worker": "worker-1",
+   "note": null
+  },
+  {
+   "id": "q2",
+   "task": "task 2",
+   "files": [
+    "src/f2.py"
+   ],
+   "state": "done",
+   "worker": "worker-1",
+   "note": null
+  },
+  {
+   "id": "q3",
+   "task": "task 3",
+   "files": [
+    "src/f3.py"
+   ],
+   "state": "done",
+   "worker": "worker-1",
+   "note": null
+  },
+  {
+   "id": "q4",
+   "task": "task 4",
+   "files": [
+    "src/f4.py"
+   ],
+   "state": "done",
+   "worker": "worker-1",
+   "note": null
+  },
+  {
+   "id": "q5",
+   "task": "task 5",
+   "files": [
+    "src/f5.py"
+   ],
+   "state": "done",
+   "worker": "worker-1",
+   "note": null
+  },
+  {
+   "id": "q6",
+   "task": "task 6",
+   "files": [
+    "src/f6.py"
+   ],
+   "state": "done",
+   "worker": "worker-1",
+   "note": null
+  },
+  {
+   "id": "q7",
+   "task": "task 7",
+   "files": [
+    "src/f7.py"
+   ],
+   "state": "done",
+   "worker": "worker-1",
+   "note": null
+  },
+  {
+   "id": "q8",
+   "task": "task 8",
+   "files": [
+    "src/f8.py"
+   ],
+   "state": "done",
+   "worker": "worker-1",
+   "note": null
+  },
+  {
+   "id": "q9",
+   "task": "task 9",
+   "files": [
+    "src/f9.py"
+   ],
+   "state": "done",
+   "worker": "worker-1",
+   "note": null
+  },
+  {
+   "id": "q10",
+   "task": "task 10",
+   "files": [
+    "src/f10.py"
+   ],
+   "state": "taken",
+   "worker": "worker-1",
+   "note": null
+  },
+  {
+   "id": "q11",
+   "task": "task 11",
+   "files": [
+    "src/f11.py"
+   ],
+   "state": "taken",
+   "worker": "worker-2",
+   "note": null
+  },
+  {
+   "id": "q12",
+   "task": "task 12",
+   "files": [
+    "src/f12.py"
+   ],
+   "state": "taken",
+   "worker": "worker-3",
+   "note": null
+  },
+  {
+   "id": "q13",
+   "task": "task 13",
+   "files": [
+    "src/f13.py"
+   ],
+   "state": "taken",
+   "worker": "worker-4",
+   "note": null
+  },
+  {
+   "id": "q14",
+   "task": "task 14",
+   "files": [
+    "src/f14.py"
+   ],
+   "state": "open",
+   "worker": null,
+   "note": null
+  }
+ ],
+ "owners": {
+  "src/f1.py": "worker-1",
+  "src/f2.py": "worker-1",
+  "src/f3.py": "worker-1",
+  "src/f4.py": "worker-1",
+  "src/f5.py": "worker-1",
+  "src/f6.py": "worker-1",
+  "src/f7.py": "worker-1",
+  "src/f8.py": "worker-1",
+  "src/f9.py": "worker-1",
+  "src/f10.py": "worker-1",
+  "src/f11.py": "worker-2",
+  "src/f12.py": "worker-3",
+  "src/f13.py": "worker-4"
+ },
+ "updated": "2026-12-13T08:18:48-05:00"
+}

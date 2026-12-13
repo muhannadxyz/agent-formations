@@ -16,6 +16,7 @@ work on its own branch and records what every agent actually did.
 - [Quick start](#quick-start)
 - [The formations](#the-formations)
 - [Commands](#commands)
+- [Agents panel](#agents-panel)
 - [When something goes wrong](#when-something-goes-wrong)
 - [What's inside](#whats-inside)
 - [Making your own](#making-your-own)
@@ -181,7 +182,7 @@ your shell or your settings' `env`. Without it, Team runs as Hub and tells
 you so.
 
 **Swarm.** Claude breaks the work into many small tasks, each naming its
-files, and up to four workers (on Haiku) keep taking the next one until the
+files, and up to eight workers (on Haiku) keep taking the next one until the
 queue is empty. A worker that takes a task owns its files for the run, so
 two workers never edit the same file.
 
@@ -197,6 +198,7 @@ Every command starts with `/formations:run`.
 | `mode <pick\|suggest\|decide>` | Who picks: you (`pick`), Claude proposes and you confirm (`suggest`, the default), or Claude picks and explains (`decide`) |
 | `off` | Stop the formation and carry on alone with Claude |
 | `view` | Open the live view, or replay a finished run |
+| `panel` | Open or close the agents panel beside the chat |
 | `blame <file>` | Show which agent, formation and round wrote each line |
 | `new "<description>"` | Draft your own formation from plain words |
 | `records` | List past runs |
@@ -219,6 +221,24 @@ Options when starting a formation:
 Without `--effort`, agents use Claude Code's usual effort. A custom formation
 can also set `effort` on a role. Effort needs Claude Code 2.1.292 or later,
 and Claude Code decides whether it applies to Team teammates.
+
+## Agents panel
+
+In the Claude Code desktop app, a panel beside the chat shows the formation
+at work: who is working, who is waiting, what each agent is doing and what
+passes between them. Each formation has its own picture: a builder and critic
+trading the change, contest entrants and their judge, a hub's helpers with
+their folders, a team around a shared task list, a swarm of bees working
+through a queue. A one-line band above the prompt shows the round and the
+current step.
+
+The panel opens by itself once when a run starts. `/formations:run panel`
+opens or closes it, and so does the agents button in the band. In the
+terminal, the same panel shows as text.
+
+The panel needs Claude Code 2.1.287 or later. It reads the run files in
+`.formations/` (and the git index, to skip a `.formations` folder that git
+tracks), sends nothing anywhere and shows no token or cost counts.
 
 ## When something goes wrong
 
@@ -298,7 +318,8 @@ settings, which sub-agents follow like the main session.
   each one (its type and the id of the call that started it), never the
   conversation. `scripts/fm.py` runs local `git` commands in your project
   (branches, worktrees, status and diffs) and, for `view`, opens the local
-  replay page in your browser.
+  replay page in your browser. The agents panel reads only the run files in
+  `.formations/` and the git index, and sends nothing anywhere.
 - No telemetry and no network calls. Run records stay in `.formations/` in
   your project, which ignores itself in git. `export` writes a copy with
   secrets removed, for you to share if you choose.
