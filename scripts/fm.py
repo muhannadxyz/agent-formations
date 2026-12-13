@@ -123,7 +123,7 @@ def _cmd_plan(args) -> int:
         f = load_formation("hub", args.project)
     _print_notices(f)
     plan = make_plan(f, args.max_rounds, args.names, args.models, args.session_model, args.risky,
-                     _unavailable(args))
+                     _unavailable(args), args.effort)
     if args.json:
         print(json.dumps(plan, indent=1))
     else:
@@ -147,7 +147,7 @@ def _cmd_start(args) -> int:
     _print_warnings(args.name, args.project)
     rid = start_run(args.project, args.name, task, args.picked_by, reason, args.max_rounds,
                     args.names, args.models, session_model=args.session_model,
-                    unavailable=_unavailable(args), risky=args.risky)
+                    unavailable=_unavailable(args), risky=args.risky, effort=args.effort)
     _print_run(load_run(args.project, rid))
     return 0
 
@@ -156,7 +156,7 @@ def _print_run(run: dict) -> None:
     """What the main session needs after start or switch: agents, start commit, warnings."""
     print(run["id"])
     for a in run["agents"]:
-        print(f"  {a['label']} - model {a['model']}")
+        print(f"  {a['label']} - model {a['model']}" + (f", effort {a['effort']}" if a.get("effort") else ""))
     if run.get("start_commit"):
         print(f"start commit: {run['start_commit']}")
     for w in run.get("warnings", []):
@@ -368,6 +368,7 @@ def _add_run_flags(p, task: bool) -> None:
                    help="at most N rounds (lowers the formation's own round limit)")
     p.add_argument("--names", help="friendly, or role=Name,role=Name")
     p.add_argument("--models", help="role=model,role=model")
+    p.add_argument("--effort", help="role=level,role=level (low, medium, high, xhigh or max)")
     p.add_argument("--session-model", default=os.environ.get("FORMATIONS_SESSION_MODEL", ""),
                    help="the main session's model, so checkers can differ from it")
     p.add_argument("--unavailable", help="models that cannot be used, comma separated")

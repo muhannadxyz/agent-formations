@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -346,3 +347,28 @@ class TestOldPython(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("needs Python 3.11 or newer", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
+
+
+class TestExampleProject(unittest.TestCase):
+    def test_plain_unittest_finds_the_example_tests(self):
+        calc = REPO / "examples" / "calc"
+        r = subprocess.run([sys.executable, "-B", "-m", "unittest", "-v"], cwd=calc, capture_output=True, text=True)
+        self.assertRegex(r.stderr, r"Ran [1-9]\d* test")
+
+    def test_example_ignores_python_cache_files(self):
+        text = (REPO / "examples" / "calc" / ".gitignore").read_text()
+        self.assertIn("__pycache__/", text)
+
+    def test_agents_are_not_told_to_stage_everything(self):
+        for path in ["agents/builder.md", "agents/worker.md", "skills/run/running.md"]:
+            self.assertNotIn("git add -A", (REPO / path).read_text(), path)
+
+    def test_edit_rule_allows_the_old_code_copy(self):
+        for path in ["agents/builder.md", "agents/worker.md"]:
+            text = (REPO / path).read_text()
+            self.assertIn("Change project files only with the Edit and Write tools", text, path)
+            self.assertIn("outside the project with `git show`", text, path)
+
+    def test_criteria_never_ask_to_change_locked_tests(self):
+        text = (REPO / "skills" / "run" / "SKILL.md").read_text()
+        self.assertIn("never ask for\n   changes to them: new tests go in new test files", text)

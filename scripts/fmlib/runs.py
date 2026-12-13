@@ -10,7 +10,8 @@ from pathlib import Path
 
 from .common import FormationError
 from .formations import is_custom, limits_of, load_formation, validate
-from .planning import _apply_models, assign_names, is_risky, parse_max_rounds, pick_models, round_cap
+from .planning import (_apply_efforts, _apply_models, assign_names, is_risky, parse_max_rounds, pick_efforts,
+                       pick_models, round_cap)
 from .store import (_git_out, _is_branch, _is_commit, _locked, _now_iso, _prepare_branch, _update_index,
                     _write_atomic, active_id, clear_active, clear_stale_active, fdir, find_agent, formations_tracked,
                     get_mode, is_git_repo, is_run_id, is_under, load_run, log_event, read_events, run_dir, save_run,
@@ -40,7 +41,7 @@ def _new_run_id(project: Path, name: str) -> str:
 
 def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, max_rounds, names: str | None,
               models: str | None, *, session_model: str = "", unavailable=(), risky: bool = False,
-              from_run: str | None = None, keep_branch: str | None = None) -> str:
+              from_run: str | None = None, keep_branch: str | None = None, effort: str | None = None) -> str:
     """Start a run: write its files, mark it active, make its branch. Returns the run id.
 
     `max_rounds` (None, or a whole number) lowers the formation's own round limit.
@@ -65,6 +66,8 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
     agents = assign_names(f, names, False)
     picked, notes = pick_models(f, session_model, risky, models, set(unavailable or ()))
     _apply_models(agents, picked)
+    efforts = pick_efforts(f, effort)
+    _apply_efforts(agents, efforts)
     with _locked(project, create=True):
         clear_stale_active(project)
         cur = active_id(project)
@@ -83,7 +86,7 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
             "max_rounds": max_rounds, "round_cap": round_cap(limits, max_rounds), "budget_steps": [],
             "round": 1, "limits": limits, "shrink": list(f.get("shrink", [])),
             "done_rule": f.get("done", ""), "risky": bool(risky), "session_model": session_model,
-            "models": picked, "fallback_notes": notes, "agents": agents,
+            "models": picked, "efforts": efforts, "fallback_notes": notes, "agents": agents,
             "branch": branch, "start_commit": start_commit, "from_run": from_run,
             "switches": [], "warnings": warnings, "needs": f.get("needs"),
             "wiring": [{k: str(w.get(k, "")) for k in ("from", "to", "carries")}
@@ -353,7 +356,7 @@ def build_record(project: Path, run: dict) -> dict:
         "formation": run["formation"], "custom": run.get("custom", False), "engine": run.get("engine"),
         "picked_by": run["picked_by"], "reason": run.get("reason", ""), "mode": run.get("mode"),
         "result": run.get("state"), "from_run": run.get("from_run"), "switches": run.get("switches", []),
-        "roles": [{k: a.get(k) for k in ("id", "role", "kind", "name", "label", "model", "state")}
+        "roles": [{k: a.get(k) for k in ("id", "role", "kind", "name", "label", "model", "effort", "state")}
                   for a in run["agents"]],
         "session_model": run.get("session_model", ""), "rounds": run.get("round", 1),
         "max_rounds": run.get("max_rounds"), "round_cap": _cap_of(run),

@@ -1,7 +1,7 @@
 ---
 name: run
 description: Run sub-agents in a named formation (solo, critic-pair, contest, hub, team, swarm, or a custom one), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, or a named formation.
-argument-hint: <name|off|plan|mode|auto|new|view|blame|export|records|statusline> [task] [--max-rounds N] [--names ...] [--models role=model,...]
+argument-hint: <name|off|plan|mode|auto|new|view|blame|export|records|statusline> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...]
 ---
 
 # Formations
@@ -26,7 +26,7 @@ the error and the fix; never work around it.
 
 ## Parse the arguments
 
-Split off the flags `--max-rounds`, `--names`, `--models` (pass them through), then
+Split off the flags `--max-rounds`, `--names`, `--models`, `--effort` (pass them through), then
 read the first word:
 
 | First word | Do |
@@ -86,7 +86,9 @@ Limits in every mode:
 1. **Acceptance criteria.** Write 3 to 7 plain-language criteria for the task
    and the check commands (find them by reading the project: `package.json`,
    `Makefile`, `pyproject.toml` and the like for the test runner, build,
-   type checker, linter). Show the criteria and the check commands together
+   type checker, linter). Existing test files are locked, so never ask for
+   changes to them: new tests go in new test files. Show the criteria and
+   the check commands together
    and get the person's OK before you run any of them or start building.
    After the OK, run each check command once; if one fails for a reason
    unrelated to the task, find a form that works and show it to the person
@@ -99,7 +101,7 @@ Limits in every mode:
    on a command line. Pass `--session-model <your model alias: fable, opus, sonnet or haiku>` so
    checkers differ from you, and `--risky` if the work touches login,
    payments, sessions, tokens, secrets or personal data. The first output line
-   is the run id; the rest are the agents' labels and models. Show the
+   is the run id; the rest are the agents' labels, models and any effort levels. Show the
    person any `warning:` or `model note:` lines, for example a project
    formation that replaces a built-in one. If `fm start` refuses because
    files in `.formations/` are tracked by git, show the person the error
@@ -119,6 +121,8 @@ Limits in every mode:
   of the prompt. Never do that for `critic`, `judge` or `reader`: stop and
   tell the person the plugin's agents aren't loaded, and suggest
   reinstalling the plugin or restarting Claude Code.
+- `effort`: the effort `fm start` printed for that agent, if it printed
+  one (low, medium, high, xhigh or max). Without one, leave `effort` out.
 - `model`: the model `fm start` printed for that agent (skip it if
   `inherit`).
 - `description`: exactly the agent id, for example `worker-2` or

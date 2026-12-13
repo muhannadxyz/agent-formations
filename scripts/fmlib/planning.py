@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from .common import FormationError
-from .formations import formation_notices, is_custom, limits_of, role_copies, validate
+from .formations import EFFORTS, formation_notices, is_custom, limits_of, role_copies, validate
 
 # ---------------------------------------------------------------------------
 # Names, models, risk, round caps, plan
@@ -82,6 +82,7 @@ def assign_names(f: dict, names_flag: str | None, friendly: bool) -> list[dict]:
             "id": aid, "role": role["name"], "kind": role.get("kind"), "name": name,
             "label": aid if name == aid else f"{name} ({aid})",
             "model": role.get("model", DEFAULT_MODEL.get(role.get("kind"), "inherit")),
+            "effort": role.get("effort"),
             "tools": list(role.get("tools", [])), "state": "waiting",
         })
     return out
@@ -182,8 +183,31 @@ def _apply_models(agents: list[dict], models: dict[str, str]) -> None:
         a["model"] = models.get(a["role"], a["model"])
 
 
+def pick_efforts(f: dict, effort_flag: str | None) -> dict[str, str]:
+    """Effort level per role name, for roles that set one (the rest use Claude Code's default)."""
+    overrides, words = _parse_pairs(effort_flag, "effort")
+    if words:
+        raise FormationError(f"--effort: '{sorted(words)[0]}' has no '='. Fix: write role=level, "
+                             "for example critic=high.")
+    roles = f.get("roles", [])
+    role_names = {r["name"] for r in roles}
+    for k, v in overrides.items():
+        if k not in role_names:
+            raise FormationError(f"--effort: no role called '{k}'. Fix: use one of {', '.join(sorted(role_names))}.")
+        if v not in EFFORTS:
+            raise FormationError(f"--effort: '{v}' is not an effort level. Fix: use one of {', '.join(EFFORTS)}.")
+    efforts = {r["name"]: r["effort"] for r in roles if r.get("effort")}
+    efforts.update(overrides)
+    return efforts
+
+
+def _apply_efforts(agents: list[dict], efforts: dict[str, str]) -> None:
+    for a in agents:
+        a["effort"] = efforts.get(a["role"])
+
+
 def make_plan(f: dict, max_rounds=None, names: str | None = None, models: str | None = None,
-              session_model: str = "", risky: bool = False, unavailable=()) -> dict:
+              session_model: str = "", risky: bool = False, unavailable=(), effort: str | None = None) -> dict:
     """What a run would do. Runs nothing and writes nothing."""
     problems = validate(f)
     if problems:
@@ -192,6 +216,7 @@ def make_plan(f: dict, max_rounds=None, names: str | None = None, models: str | 
     agents = assign_names(f, names, False)
     picked, notes = pick_models(f, session_model, risky, models, set(unavailable or ()))
     _apply_models(agents, picked)
+    _apply_efforts(agents, pick_efforts(f, effort))
     limits = limits_of(f)
     cap = round_cap(limits, max_rounds)
     shrink = list(f.get("shrink", []))
@@ -201,7 +226,7 @@ def make_plan(f: dict, max_rounds=None, names: str | None = None, models: str | 
     return {
         "formation": f["name"], "custom": is_custom(f), "engine": f["engine"],
         "summary": f.get("summary", ""), "avoid_when": f.get("avoid_when", ""),
-        "agents": [{k: a[k] for k in ("id", "role", "kind", "name", "label", "model", "tools")} for a in agents],
+        "agents": [{k: a[k] for k in ("id", "role", "kind", "name", "label", "model", "effort", "tools")} for a in agents],
         "cost_x_solo": list(f.get("cost_x_solo", [])), "limits": limits, "max_rounds": max_rounds,
         "round_cap": cap, "shrink": shrink, "done": f.get("done", ""), "stop": stop, "model_notes": notes,
         "notices": formation_notices(f), "usage_note": USAGE_NOTE,
@@ -212,7 +237,8 @@ def format_plan(plan: dict) -> str:
     lines = [f"Formation: {plan['formation']}{' (custom)' if plan['custom'] else ''} - {plan['summary']}",
              "Agents:"]
     for a in plan["agents"]:
-        lines.append(f"  {a['label']:<22} model {a['model']:<8} tools {', '.join(a['tools'])}")
+        effort = f"effort {a['effort']:<7}" if a.get("effort") else ""
+        lines.append(f"  {a['label']:<22} model {a['model']:<8} {effort}tools {', '.join(a['tools'])}")
     lim = plan["limits"]
     rounds = f"Rounds: at most {plan['round_cap']}"
     if plan["max_rounds"]:

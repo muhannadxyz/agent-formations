@@ -39,11 +39,12 @@ For round `n` from 1 on:
    word, as information (not the unverified ones).
    A builder's claim that a new test catches the bug needs a command showing
    it fails on the start commit; without one the claim stays unsupported.
-3. Commit the builder's work on the run branch (`git add -A && git commit
-   -m "builder: round <n>"`, skip if nothing changed), then write the
+3. Commit the builder's work on the run branch (`git add` the files it
+   changed, leaving out build output such as `__pycache__/`, then
+   `git commit -m "builder: round <n>"`; skip if nothing changed), then write the
    hand-off note for `builder` and run the cheap checks.
 4. **Critic.** `fm agent critic waiting`, then call
-   `formations:critic` with the model `fm start` gave it. Give it
+   `formations:critic` with the model (and any effort) `fm start` gave it. Give it
    only: the task, the diff (`git diff <start commit>` plus new files; the
    start commit is in `.formations/runs/<id>/run.json`), the criteria and the
    check commands. Never the builder's plan, reasoning or reply.
@@ -95,7 +96,7 @@ Needs git. If the project is not a git repo, say so and suggest
    second try with the entrants, run `fm round 2`. A step `drop-entry`
    means: leave out the weakest entry (failing checks first) from judging.
 5. **Judge.** `fm agent judge waiting`, then call
-   `formations:judge` with the model `fm start` gave it. Give it the
+   `formations:judge` with the model (and any effort) `fm start` gave it. Give it the
    task, criteria, check commands and the entries as letters and folders in a
    **shuffled** order. No entrant names, replies or reasoning.
 6. Run the check commands from step 1 of SKILL.md "Starting" (the ones the
@@ -126,8 +127,8 @@ Shared steps:
   `fm worktrees <id> <n>`; each line is `<agent> <folder> <branch>`.
 - **Prompt.** Besides the usual label, role, run id, criteria and check
   commands: "Work only in `<folder>`: `cd` there first, change only these
-  files: `<files>`, and commit there (`git add -A && git commit -m
-  "<agent>: <what>"`) before you finish. If something outside your files
+  files: `<files>`, and commit there (`git add` the files you changed, not
+  build output, then `git commit -m "<agent>: <what>"`) before you finish. If something outside your files
   needs changing, say so in your claims instead."
 - **Start them together:** one message with one Agent call per agent, all
   `formations:worker`, each with `description` set to the agent id

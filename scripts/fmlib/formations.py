@@ -27,6 +27,7 @@ KIND_TOOLS = {
 KNOWN_TOOLS = set().union(*KIND_TOOLS.values())
 SHRINK_ACTIONS = ("fewer-rounds", "drop-entry", "fewer-workers", "solo")
 COPY_NAMES = ("numbers", "letters")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\Z")
 CUSTOM_KEY = "_custom"  # set by load_formation; not part of the file format
 LIMIT_KEYS = ("agents", "rounds")
@@ -251,6 +252,9 @@ def _validate_role(i: int, role, names: set[str]) -> list[str]:
     if "model" in role and (not isinstance(role["model"], str) or not role["model"].strip()):
         out.append(f"{label} has model {role['model']!r}. "
                    "Fix: write the model as text, for example model = \"inherit\" or \"sonnet\".")
+    if "effort" in role and role["effort"] not in EFFORTS:
+        out.append(f"{label} has effort {role['effort']!r}. "
+                   f"Fix: set effort to one of {', '.join(EFFORTS)}, or leave it out.")
     tools = role.get("tools")
     if not isinstance(tools, list) or not all(isinstance(t, str) for t in tools):
         out.append(f"{label} needs a tools list. Fix: add tools = [\"Read\", \"Grep\", \"Glob\"].")

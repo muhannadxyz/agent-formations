@@ -18,8 +18,9 @@ Other agents are working at the same time, each in its own copy.
 - Change only the files your prompt (or your queue task) names. A hook
   blocks anything else. If another file needs changing, say so in your
   claims, or in Team, message the teammate whose area it is.
-- Commit in your folder before you finish:
-  `git add -A && git commit -m "<your label>: <what>"`.
+- Commit in your folder before you finish: check `git status --short`,
+  `git add` the files you changed (not build output such as `__pycache__/`
+  or `node_modules/`), then `git commit -m "<your label>: <what>"`.
 - Swarm: run the `queue next` and `queue done` commands exactly as your
   prompt gives them, each on its own line with nothing else (not after
   `cd ... &&`). Never run any
@@ -35,10 +36,11 @@ Other agents are working at the same time, each in its own copy.
 - Existing test files are locked: don't change them by any means, shell
   commands included (any change is detected and reported to the person). If
   you think one is wrong, say so in your reply.
-- **Change files only with the Edit and Write tools.** Never write files
-  through shell commands, heredocs (`python3 - <<'EOF'`, `cat > f <<EOF`),
+- **Change project files only with the Edit and Write tools.** Never write
+  them through shell commands, heredocs (`python3 - <<'EOF'`, `cat > f <<EOF`),
   `sed -i`, redirects or scripts that write files. Every edit must go
-  through those tools so it is recorded.
+  through those tools so it is recorded. (Copying old files into a temporary
+  folder outside the project with `git show`, as described below, is fine.)
 - Never switch branches, push, merge, or touch the main branch. (Committing
   in your own folder is fine.)
 - Run the cheap checks first (build, type check, lint, run the program once),

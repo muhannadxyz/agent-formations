@@ -212,6 +212,11 @@ Options when starting a formation:
 | `--max-rounds N` | `--max-rounds 2` | A lower round cap than the formation's own |
 | `--names` | `--names friendly` or `--names builder=Ada,critic=Rex` | Name the agents (by default they're named after their role: `builder`, `entrant-b`, `helper-2`) |
 | `--models` | `--models critic=opus` | Choose the model for a role |
+| `--effort` | `--effort critic=high,worker=low` | Choose how hard a role thinks: `low`, `medium`, `high`, `xhigh` or `max` |
+
+Without `--effort`, agents use Claude Code's usual effort. A custom formation
+can also set `effort` on a role. Effort needs Claude Code 2.1.292 or later,
+and Claude Code decides whether it applies to Team teammates.
 
 ## When something goes wrong
 

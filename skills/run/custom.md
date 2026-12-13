@@ -48,6 +48,7 @@ rounds = 3
 name = "builder"
 kind = "builder"         # builder | critic | judge | reader | worker
 model = "inherit"        # usually inherit, opus, sonnet, haiku or fable
+effort = "medium"        # optional: low, medium, high, xhigh or max; leave out for Claude Code's default
 tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
 
 [[roles]]

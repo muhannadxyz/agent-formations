@@ -20,18 +20,21 @@ must work in.
 - Existing test files are locked: don't change them by any means, shell
   commands included (any change is detected and reported to the person). If
   you think one is wrong, say so in your reply.
-- **Change files only with the Edit and Write tools.** Never write files
-  through shell commands, heredocs (`python3 - <<'EOF'`, `cat > f <<EOF`),
+- **Change project files only with the Edit and Write tools.** Never write
+  them through shell commands, heredocs (`python3 - <<'EOF'`, `cat > f <<EOF`),
   `sed -i`, redirects or scripts that write files. Every edit must go
-  through those tools so it is recorded.
+  through those tools so it is recorded. (Copying old files into a temporary
+  folder outside the project with `git show`, as described below, is fine.)
 - A new test you write only counts if it fails on the old code and passes on
   the new code. Before you claim a new test catches the bug, run it against
   the start commit (your prompt gives it) and see it fail, as described
   under "Finish with claims". Cite that failing command as the claim's
   command; never claim a test failed without running it.
 - If you were given a folder (a contest worktree), stay in it: `cd` there
-  first, edit only files inside it, and commit your work there with
-  `git add -A && git commit -m "<short message>"` before you finish.
+  first, edit only files inside it, and commit your work there before you
+  finish: check `git status --short`, `git add` the files you changed (not
+  build output such as `__pycache__/` or `node_modules/`), then
+  `git commit -m "<short message>"`.
 - Never switch branches, push, merge, or touch the main branch.
 - Run the cheap checks first (build, type check, lint, run the program once),
   then the tests. If any check fails, you are not done.

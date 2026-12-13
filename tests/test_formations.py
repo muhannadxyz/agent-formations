@@ -174,7 +174,7 @@ class TestFormations(ProjectCase):
 
     def test_plugin_manifests(self):
         p = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text())
-        self.assertEqual((p["name"], p["version"], p["license"]), ("formations", "0.1.0", "Apache-2.0"))
+        self.assertEqual((p["name"], p["version"], p["license"]), ("formations", "0.1.1", "Apache-2.0"))
         m = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())
         self.assertEqual(m["plugins"][0]["source"], "./")
         self.assertIn("Apache License", (REPO / "LICENSE").read_text())
