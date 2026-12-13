@@ -19,7 +19,6 @@ work on its own branch and records what every agent actually did.
 - [When something goes wrong](#when-something-goes-wrong)
 - [What's inside](#whats-inside)
 - [Making your own](#making-your-own)
-- [Philosophy](#philosophy)
 - [Safety and privacy](#safety-and-privacy)
 - [Coming later](#coming-later)
 - [Contributing](#contributing)
@@ -53,7 +52,13 @@ checks and tells you what happened. Merging into `main` is your call.
 ## Installation
 
 Needs Claude Code, Python 3.11 or newer (`python3` on your `PATH`) and git.
-No other dependencies.
+No other dependencies. The Team formation also needs Claude Code's agent
+teams (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`); without them it runs as Hub.
+
+The plugin installs from this GitHub repository, which works as its own
+plugin marketplace. It isn't in Anthropic's plugin directory, so it won't
+appear when you browse plugins in Claude Code: add the marketplace first,
+then install. No GitHub account is needed.
 
 Inside Claude Code:
 
@@ -68,6 +73,8 @@ Or from your terminal:
 claude plugin marketplace add muhannadxyz/agent-formations
 claude plugin install formations@agent-formations
 ```
+
+Then restart Claude Code and run `/formations:run` to check it's loaded.
 
 Or try a local copy for one session:
 
@@ -273,17 +280,6 @@ lists: a role listed with only `Read` and `Grep` can't edit or run commands.
 Which shell commands are allowed is up to your Claude Code permission
 settings, which sub-agents follow like the main session.
 
-## Philosophy
-
-- **Facts over claims**: what an agent ran counts more than what it says.
-- **Proof over opinion**: a critic's finding needs a failing test or a
-  command and its output.
-- **Caps up front**: every formation has limits, and you can see them before
-  it runs.
-- **Your branch, your call**: work lands on its own branch; you decide
-  whether to merge.
-- **Smallest formation that fits**: Solo is often enough.
-
 ## Safety and privacy
 
 - The branch you're on is never written, and agents working at the same time
@@ -340,7 +336,9 @@ claude plugin marketplace update agent-formations
 claude plugin update formations@agent-formations
 ```
 
-Then restart Claude Code. To remove the plugin, inside Claude Code:
+Then restart Claude Code. Claude Code doesn't auto-update plugins from
+marketplaces outside Anthropic's own unless you turn it on for this one in
+the `/plugin` menu. To remove the plugin, inside Claude Code:
 `/plugin uninstall formations@agent-formations`.
 
 ## License
