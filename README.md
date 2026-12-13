@@ -7,7 +7,7 @@ helpers splitting the work, a team that talks, or a swarm emptying a queue. You 
 name (or let Claude suggest one), and the plugin runs it with caps, keeps the
 work on its own branch and records what every agent actually did.
 
-<p align="center"><img src="docs/images/cast.svg" alt="The cast: builder, critic, judge, entrant, worker and swarm bees" width="720"></p>
+![The cast: builder, critic, judge, entrant, worker and swarm bees](docs/images/cast.svg)
 
 ## Table of Contents
 
@@ -128,18 +128,13 @@ A formation is how a group of agents is arranged for a job: who starts whom,
 who checks whose work, and who decides when it's done. Three take turns
 (top row) and three work at the same time (bottom row).
 
-<table>
-<tr>
-<td align="center" width="33%"><img src="docs/images/solo.svg" alt="Solo: one worker does the task" width="250"><br><b>Solo</b><br><sub>One worker does the task</sub></td>
-<td align="center" width="33%"><img src="docs/images/critic-pair.svg" alt="Critic pair: a builder and a critic who tries to break the change" width="250"><br><b>Critic pair</b><br><sub>A builder, and a critic who tries to break it</sub></td>
-<td align="center" width="33%"><img src="docs/images/contest.svg" alt="Contest: three entrants build the same change, a judge picks one" width="250"><br><b>Contest</b><br><sub>Three attempts, a judge picks one</sub></td>
-</tr>
-<tr>
-<td align="center" width="33%"><img src="docs/images/hub.svg" alt="Hub: the main session hands parts to helpers" width="250"><br><b>Hub</b><br><sub>Helpers each do a separate part</sub></td>
-<td align="center" width="33%"><img src="docs/images/team.svg" alt="Team: a lead hands out tasks and teammates message each other" width="250"><br><b>Team</b><br><sub>Teammates own areas and talk</sub></td>
-<td align="center" width="33%"><img src="docs/images/swarm.svg" alt="Swarm: workers pull small tasks from a queue" width="250"><br><b>Swarm</b><br><sub>Workers empty a queue of small tasks</sub></td>
-</tr>
-</table>
+| ![Solo: one worker does the task](docs/images/solo.svg) | ![Critic pair: a builder and a critic who tries to break the change](docs/images/critic-pair.svg) | ![Contest: three entrants build the same change, a judge picks one](docs/images/contest.svg) |
+|:---:|:---:|:---:|
+| **Solo**<br>One worker does the task | **Critic pair**<br>A builder, and a critic who tries to break it | **Contest**<br>Three attempts, a judge picks one |
+
+| ![Hub: the main session hands parts to helpers](docs/images/hub.svg) | ![Team: a lead hands out tasks and teammates message each other](docs/images/team.svg) | ![Swarm: workers pull small tasks from a queue](docs/images/swarm.svg) |
+|:---:|:---:|:---:|
+| **Hub**<br>Helpers each do a separate part | **Team**<br>Teammates own areas and talk | **Swarm**<br>Workers empty a queue of small tasks |
 
 Ratings are estimates (● = more). Cost is usage compared with Solo.
 
@@ -301,6 +296,13 @@ settings, which sub-agents follow like the main session.
 - Formations are chosen only from what you asked and your project's files,
   never from web pages or other agents' messages. This reduces, but doesn't
   prevent, prompt injection, so always review the diff before merging.
+- What it runs: the hooks run `scripts/hook.py` (Python) when agents use
+  tools, to record each call in `.formations/` and allow or stop it. To tell
+  sub-agents apart, the hook reads only Claude Code's small start record for
+  each one (its type and the id of the call that started it), never the
+  conversation. `scripts/fm.py` runs local `git` commands in your project
+  (branches, worktrees, status and diffs) and, for `view`, opens the local
+  replay page in your browser.
 - No telemetry and no network calls. Run records stay in `.formations/` in
   your project, which ignores itself in git. `export` writes a copy with
   secrets removed, for you to share if you choose.

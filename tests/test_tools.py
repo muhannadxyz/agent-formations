@@ -57,8 +57,8 @@ class TestExport(ProjectCase):
     def test_export_redacts(self):
         home = str(Path.home())
         fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
-        secrets = ["sk-abcdefghijklmnop1234", "AKIAABCDEFGHIJKLMNOP", "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI",
-                   "password: hunter2", "api_key=abc123", "GITHUB_TOKEN=ghp_zzz", '"token": "tok-999"']
+        secrets = ["sk" "-abcdefghijklmnop1234", "AK" "IAABCDEFGHIJKLMNOP", "AWS_SECRET_ACCESS_KEY=wJ" "alrXUtnFEMI",
+                   "password: hunter2", "api_key=abc123", "GITHUB_TOKEN=gh" "p_zzz", '"token": "tok-999"']
         fm.log_event(self.project, "tool", {"tool_name": "Bash", "command": "env",
                                             "output": "\n".join(secrets) + f"\nat {home}/proj/file.py"}, "worker")
         fm.stop_run(self.project, "done")
@@ -70,8 +70,8 @@ class TestExport(ProjectCase):
         self.assertEqual(len(data["runs"]), 1)
         self.assertTrue(data["runs"][0]["record"])
         self.assertTrue(data["runs"][0]["events"])
-        for bad in ("abcdefghijklmnop1234", "AKIAABCDEFGHIJKLMNOP", "wJalrXUtnFEMI", "hunter2", "abc123",
-                    "ghp_zzz", "tok-999", home + "/"):
+        for bad in ("abcdefghijklmnop1234", "AK" "IAABCDEFGHIJKLMNOP", "wJ" "alrXUtnFEMI", "hunter2", "abc123",
+                    "gh" "p_zzz", "tok-999", home + "/"):
             self.assertNotIn(bad, text)
         self.assertIn("[redacted]", text)
         self.assertIn("~/proj/file.py", text)

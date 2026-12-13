@@ -1,6 +1,7 @@
 {
   "name": "formations",
-  "version": "0.1.1",
+  "displayName": "Agent Formations",
+  "version": "0.1.2",
   "description": "Run Claude Code sub-agents and agent teams in named formations (Solo, Critic pair, Contest, Hub, Team, Swarm) with round and agent caps, fact-based hand-off notes, run records and a live view.",
   "author": {
     "name": "Agent Formations contributors"
@@ -21,5 +22,9 @@
   ],
   "network": {
     "hosts": []
-  }
+  },
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://github.com/muhannadxyz/agent-formations#readme",
+  "supportUrl": "https://github.com/muhannadxyz/agent-formations/issues",
+  "privacyPolicyUrl": "https://github.com/muhannadxyz/agent-formations/blob/main/PRIVACY.md"
 }

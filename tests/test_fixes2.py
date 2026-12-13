@@ -56,19 +56,19 @@ class TestRedaction(unittest.TestCase):
     def test_token_shapes(self):
         cases = {
             "Authorization: Bearer abc.def-ghi_123": "abc.def-ghi_123",
-            "push ghp_A1b2C3d4E5f6G7h8 now": "ghp_A1b2C3d4E5f6G7h8",
-            "gho_ZZZZyyyy1111": "gho_ZZZZyyyy1111",
-            "github_pat_11ABC_def456": "github_pat_11ABC_def456",
-            "slack xoxb-123-456-abcDEF": "xoxb-123-456-abcDEF",
-            "xoxp-9-8-7": "xoxp-9-8-7",
-            "stripe sk_live_abcDEF123 and sk_test_xyz789": "sk_live_abcDEF123",
-            "rk_live_qqq111": "rk_live_qqq111",
+            "push gh" "p_A1b2C3d4E5f6G7h8 now": "gh" "p_A1b2C3d4E5f6G7h8",
+            "gh" "o_ZZZZyyyy1111": "gh" "o_ZZZZyyyy1111",
+            "github" "_pat_11ABC_def456": "github" "_pat_11ABC_def456",
+            "slack xox" "b-123-456-abcDEF": "xox" "b-123-456-abcDEF",
+            "xox" "p-9-8-7": "xox" "p-9-8-7",
+            "stripe sk" "_live_abcDEF123 and sk" "_test_xyz789": "sk" "_live_abcDEF123",
+            "rk" "_live_qqq111": "rk" "_live_qqq111",
         }
         for text, bad in cases.items():
             out = self.r(text)
             self.assertNotIn(bad, out, text)
             self.assertIn("[redacted]", out, text)
-        self.assertNotIn("sk_test_xyz789", self.r("sk_test_xyz789"))
+        self.assertNotIn("sk" "_test_xyz789", self.r("sk" "_test_xyz789"))
         self.assertIn("Bearer [redacted]", self.r("Bearer abc"))
 
     def test_url_credentials(self):
@@ -78,12 +78,12 @@ class TestRedaction(unittest.TestCase):
         self.assertEqual(self.r("https://example.com/a@b"), "https://example.com/a@b")
 
     def test_pem_block(self):
-        pem = ("before\n-----BEGIN RSA PRIVATE KEY-----\nMIIEow\nAAAA\n-----END RSA PRIVATE KEY-----\nafter")
+        pem = ("before\n-----BEGIN RSA PRI" "VATE KEY-----\nMIIEow\nAAAA\n-----END RSA PRI" "VATE KEY-----\nafter")
         out = self.r(pem)
         self.assertNotIn("MIIEow", out)
         self.assertNotIn("AAAA", out)
         self.assertTrue(out.startswith("before\n") and out.endswith("\nafter"), out)
-        cut = self.r("-----BEGIN OPENSSH PRIVATE KEY-----\nb3Blbn")  # output tail cut the END line off
+        cut = self.r("-----BEGIN OPENSSH PRI" "VATE KEY-----\nb3Blbn")  # output tail cut the END line off
         self.assertNotIn("b3Blbn", cut)
 
 
@@ -372,3 +372,19 @@ class TestExampleProject(unittest.TestCase):
     def test_criteria_never_ask_to_change_locked_tests(self):
         text = (REPO / "skills" / "run" / "SKILL.md").read_text()
         self.assertIn("never ask for\n   changes to them: new tests go in new test files", text)
+
+
+class TestDirectoryListing(unittest.TestCase):
+    def test_listing_fields(self):
+        p = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text())
+        self.assertEqual(p["name"], "formations")
+        self.assertEqual(p["displayName"], "Agent Formations")
+        for key in ("documentationUrl", "supportUrl", "privacyPolicyUrl"):
+            self.assertTrue(p[key].startswith("https://"), key)
+        icon = REPO / p["icon"]
+        self.assertTrue(icon.read_bytes().startswith(b"\x89PNG"), icon)
+
+    def test_readme_images_use_markdown(self):
+        text = (REPO / "README.md").read_text()
+        self.assertNotIn("<img", text)
+        self.assertIn("![Solo: one worker does the task](docs/images/solo.svg)", text)

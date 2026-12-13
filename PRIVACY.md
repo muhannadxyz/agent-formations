@@ -9,8 +9,11 @@ Agent Formations collects nothing and sends nothing.
   command output, edited file paths and text), hand-off notes, run records
   and your custom formations. The folder holds a `.gitignore` of `*`, so git
   ignores it and it is not committed or pushed by default.
-- **No usage tracking.** The hooks never read agent transcripts and the
-  plugin does not count usage. Claude Code's `/usage` and `/cost` show it.
+- **No usage tracking.** The hooks never read agent transcripts or
+  conversations, and the plugin does not count usage. Claude Code's `/usage`
+  and `/cost` show it. To tell sub-agents apart, the hook reads only the small
+  start record Claude Code writes for each sub-agent (its type and the id of
+  the call that started it).
 - **The live view** is a static HTML page copied to `.formations/view.html`.
   It reads only the local run files (as small script files it loads from
   the same folder) and shows their contents as text, never as page markup.
