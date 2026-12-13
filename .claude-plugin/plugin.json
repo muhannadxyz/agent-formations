@@ -2,7 +2,7 @@
   "name": "formations",
   "displayName": "Agent Formations",
   "version": "0.2.0",
-  "description": "Run Claude Code sub-agents and agent teams in named formations (Solo, Critic pair, Contest, Hub, Team, Swarm) with round and agent caps, fact-based hand-off notes, run records and a live view.",
+  "description": "Run Claude Code sub-agents and agent teams in named formations (Solo, Critic pair, Relay, Contest, Hub, Team, Swarm) with round and agent caps, fact-based hand-off notes, run records and a live view.",
   "author": {
     "name": "Agent Formations contributors"
   },

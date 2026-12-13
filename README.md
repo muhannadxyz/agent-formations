@@ -2,7 +2,8 @@
 
 Agent Formations is a Claude Code plugin that lets you choose how your
 sub-agents and agent teams work together on a task: one worker alone, a
-builder checked by a critic, three attempts judged against each other,
+builder checked by a critic, a plan handed down a relay, three attempts
+judged against each other,
 helpers splitting the work, a team that talks, or a swarm emptying a queue. You pick the formation by
 name (or let Claude suggest one), and the plugin runs it with caps, keeps the
 work on its own branch and records what every agent actually did.
@@ -133,12 +134,12 @@ To stop a run at any time and carry on alone with Claude:
 ## The formations
 
 A formation is how a group of agents is arranged for a job: who starts whom,
-who checks whose work, and who decides when it's done. Three take turns
+who checks whose work, and who decides when it's done. Four take turns
 (top row) and three work at the same time (bottom row).
 
-| ![Solo: one worker does the task](docs/images/solo.svg) | ![Critic pair: a builder and a critic who tries to break the change](docs/images/critic-pair.svg) | ![Contest: three entrants build the same change, a judge picks one](docs/images/contest.svg) |
-|:---:|:---:|:---:|
-| **Solo**<br>One worker does the task | **Critic pair**<br>A builder, and a critic who tries to break it | **Contest**<br>Three attempts, a judge picks one |
+| ![Solo: one worker does the task](docs/images/solo.svg) | ![Critic pair: a builder and a critic who tries to break the change](docs/images/critic-pair.svg) | ![Relay: a planner, a builder and a tester take turns](docs/images/relay.svg) | ![Contest: three entrants build the same change, a judge picks one](docs/images/contest.svg) |
+|:---:|:---:|:---:|:---:|
+| **Solo**<br>One worker does the task | **Critic pair**<br>A builder, and a critic who tries to break it | **Relay**<br>Plan, build, then test | **Contest**<br>Three attempts, a judge picks one |
 
 | ![Hub: the main session hands parts to helpers](docs/images/hub.svg) | ![Team: a lead hands out tasks and teammates message each other](docs/images/team.svg) | ![Swarm: workers pull small tasks from a queue](docs/images/swarm.svg) |
 |:---:|:---:|:---:|
@@ -150,6 +151,7 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 |---|---|---|---|---|---|---|
 | **Solo** | 1× | ●●●● | ● | ● | Small, clear changes | No second pair of eyes on risky work |
 | **Critic pair** | 1.5–3× | ●●● | ●●●● | ●● | Login, payments, personal data | Can go round without agreeing; the round cap ends it and hands it to you |
+| **Relay** | 2–3× | ●●● | ●●●● | ●● | Changes that need a look around first | Slower: one agent at a time |
 | **Contest** | 3–4× | ●●● | ●●● | ●●●●● | When the best approach is unclear | Several entries to read |
 | **Hub** | 1.5–3× | ●●●● | ●● | ●● | Separate parts in separate files | Parts that turn out to depend on each other |
 | **Team** | 3–7× | ●●● | ●●● | ●●●● | Work that needs discussion | The most expensive; needs agent teams |
@@ -163,6 +165,12 @@ break it. A finding counts only with proof: a failing test,
 or a command and its output. The builder fixes proven problems, for up to 3
 rounds. If the same proven problem comes back twice, it stops and hands it
 to you.
+
+**Relay.** A planner reads the code (it can't edit or run anything) and
+writes a numbered plan. A builder follows it, then a fresh tester (set up
+like the critic in Critic pair, and never shown the plan) tries to break
+the result with proof. The builder fixes proven problems, for up to 2
+rounds; the planner doesn't run again.
 
 **Contest.** Three entrants build the same change separately, each in its
 own copy of the project. A judge runs each entry's tests, reads the code only
@@ -333,7 +341,6 @@ These are designed but **not built yet**. Their ratings are estimates.
 | Formation | Shape | Good for | Rough cost |
 |---|---|---|---|
 | **Fan-out** | Split into parts, done at once, combined | Independent pieces, research across many files | 2–4× |
-| **Relay** | Plan → build → test | A fixed sequence of steps | 2–3× |
 | **Council** | Agents argue, a decider writes down why | Design decisions and trade-offs | 2–4× |
 | **Chain of command** | Main → leads → workers | Large jobs across many parts | 5×+ |
 | **Board** | Agents share one file of findings | Investigations where clues build up | 2–4× |

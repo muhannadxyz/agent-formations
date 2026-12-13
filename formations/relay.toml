@@ -1,0 +1,44 @@
+name = "relay"
+engine = "steps"           # one | split | steps | loop | copies-judge | shared
+summary = "A planner reads the code and writes the plan, a builder follows it, and a fresh tester tries to break the result."
+done = "the tester reports no proven problem and all checks pass"
+avoid_when = "small, clear changes (use solo), or when the approach itself is in doubt (use contest)"
+shrink = ["fewer-rounds", "solo"]
+cost_x_solo = [2.0, 3.0]
+
+[limits]
+agents = 3
+rounds = 2
+
+[[roles]]
+name = "planner"
+kind = "reader"
+model = "inherit"
+tools = ["Read", "Grep", "Glob"]
+
+[[roles]]
+name = "builder"
+kind = "builder"
+model = "inherit"
+tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
+
+[[roles]]
+name = "tester"
+kind = "critic"
+model = "opus"
+tools = ["Read", "Grep", "Glob", "Bash"]
+
+[[wiring]]
+from = "planner"
+to = "builder"
+carries = "plan"
+
+[[wiring]]
+from = "builder"
+to = "tester"
+carries = "change"
+
+[[wiring]]
+from = "tester"
+to = "builder"
+carries = "proven findings"

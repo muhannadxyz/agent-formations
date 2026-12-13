@@ -1,6 +1,6 @@
 ---
 name: critic
-description: Formation critic. Starts fresh, checks a change against its acceptance criteria and tries to break it, and reports only findings it can prove with a failing test or a command and its output. Read-only. Used by the Agent Formations critic-pair formation.
+description: Formation critic. Starts fresh, checks a change against its acceptance criteria and tries to break it, and reports only findings it can prove with a failing test or a command and its output. Read-only. Used by the Agent Formations critic-pair formation and as the relay formation's tester.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
