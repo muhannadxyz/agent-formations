@@ -1,0 +1,458 @@
+"""Starting, round caps, hand-off notes, stopping, switching, records, deadlines."""
+from __future__ import annotations
+
+import json
+import os
+import statistics
+import time
+from datetime import datetime
+from pathlib import Path
+
+from .common import FormationError
+from .formations import is_custom, limits_of, load_formation, validate
+from .planning import _apply_models, assign_names, is_risky, parse_max_rounds, pick_models, round_cap
+from .store import (_git_out, _is_branch, _is_commit, _locked, _now_iso, _prepare_branch, _update_index,
+                    _write_atomic, active_id, clear_active, clear_stale_active, fdir, find_agent, formations_tracked,
+                    get_mode, is_git_repo, is_run_id, is_under, load_run, log_event, read_events, run_dir, save_run,
+                    tracked_error)
+from .testfiles import locked_tests_changed
+from .tools import redact
+
+# ---------------------------------------------------------------------------
+# Starting runs
+# ---------------------------------------------------------------------------
+
+TEAMS_ENV = "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"
+
+
+def agent_teams_on() -> bool:
+    """Claude Code's agent teams are switched on (they are off by default)."""
+    return os.environ.get(TEAMS_ENV, "").strip() == "1"
+
+
+def _new_run_id(project: Path, name: str) -> str:
+    base = f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{name}"
+    rid, k = base, 2
+    while run_dir(project, rid).exists():
+        rid, k = f"{base}-{k}", k + 1
+    return rid
+
+
+def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, max_rounds, names: str | None,
+              models: str | None, *, session_model: str = "", unavailable=(), risky: bool = False,
+              from_run: str | None = None, keep_branch: str | None = None) -> str:
+    """Start a run: write its files, mark it active, make its branch. Returns the run id.
+
+    `max_rounds` (None, or a whole number) lowers the formation's own round limit.
+    """
+    project = Path(project)
+    if formations_tracked(project):
+        raise tracked_error("start a run")
+    if picked_by not in ("person", "ai"):
+        raise FormationError(f"picked_by '{picked_by}' is unknown. Fix: use person or ai.")
+    f = load_formation(name, project)
+    problems = validate(f)
+    if problems:
+        raise FormationError(f"formation '{name}' has problems: " + " ".join(problems)
+                             + f" (run `fm.py validate {name}`)")
+    fallback, requested = None, name
+    if f.get("needs") == "agent-teams" and not agent_teams_on():
+        fallback = (f"{name} needs Claude Code's agent teams, which are off "
+                    f"({TEAMS_ENV} is not 1), so it runs as hub")
+        name, f = "hub", load_formation("hub", project)
+    max_rounds = parse_max_rounds(max_rounds)
+    limits = limits_of(f)
+    agents = assign_names(f, names, False)
+    picked, notes = pick_models(f, session_model, risky, models, set(unavailable or ()))
+    _apply_models(agents, picked)
+    with _locked(project, create=True):
+        clear_stale_active(project)
+        cur = active_id(project)
+        if cur:
+            raise FormationError(f"run {cur} is already active. Fix: use `fm.py switch {name}` "
+                                 "or stop it first with `fm.py off`.")
+        rid = _new_run_id(project, name)
+        branch, start_commit, warnings = _prepare_branch(project, rid, keep_branch)
+        if fallback:
+            warnings.insert(0, fallback)
+        run_dir(project, rid).mkdir(mode=0o700, parents=True)
+        run = {
+            "id": rid, "formation": name, "requested": requested, "custom": is_custom(f), "engine": f["engine"],
+            "task": task, "picked_by": picked_by, "reason": reason or "", "mode": get_mode(project),
+            "state": "active", "started": _now_iso(), "started_ts": round(time.time(), 3),
+            "max_rounds": max_rounds, "round_cap": round_cap(limits, max_rounds), "budget_steps": [],
+            "round": 1, "limits": limits, "shrink": list(f.get("shrink", [])),
+            "done_rule": f.get("done", ""), "risky": bool(risky), "session_model": session_model,
+            "models": picked, "fallback_notes": notes, "agents": agents,
+            "branch": branch, "start_commit": start_commit, "from_run": from_run,
+            "switches": [], "warnings": warnings, "needs": f.get("needs"),
+            "wiring": [{k: str(w.get(k, "")) for k in ("from", "to", "carries")}
+                       for w in f.get("wiring", []) if isinstance(w, dict)],
+        }
+        if f.get("queue"):
+            run["queue"], run["owners"] = [], {}
+        _write_atomic(fdir(project) / "active", rid + "\n")
+        save_run(project, run)
+        log_event(project, "start", {"formation": name, "task": task, "picked_by": picked_by,
+                                     "reason": reason or "", "branch": branch, "from_run": from_run,
+                                     "warnings": warnings, "model_notes": notes})
+    return rid
+
+
+# ---------------------------------------------------------------------------
+# Round caps
+# ---------------------------------------------------------------------------
+
+def touched_paths(project: Path, rid: str | None = None) -> list[str]:
+    paths = []
+    for ev in read_events(project, rid):
+        d = ev.get("data", {})
+        p = d.get("file_path") if ev.get("kind") == "tool" and not d.get("failed") else None
+        if p and p not in paths:
+            paths.append(p)
+    return paths
+
+
+def run_is_risky(project: Path, run: dict) -> bool:
+    return bool(run.get("risky")) or is_risky(touched_paths(project, run["id"]))
+
+
+def _cap_of(run: dict) -> int:
+    return run.get("round_cap") or round_cap(run["limits"], run.get("max_rounds"))
+
+
+def next_shrink_step(project: Path, n: int | None = None) -> str | None:
+    """The shrink step due before round `n` (default: the next round), or None.
+
+    A round past the cap (the formation's round limit, lowered by
+    --max-rounds) fires the next step of the formation's shrink list, in
+    order, logged as a `budget-step` event; with no steps left it is `stop`.
+    Asking again for the same round gives the same step without logging it
+    twice. On risky work a step that would drop the critic is `ask:solo`, so
+    the person decides.
+    """
+    if not active_id(project):
+        return None
+    with _locked(project):
+        run = load_run(project)
+        n = run.get("round", 1) + 1 if n is None else int(n)
+        cap = _cap_of(run)
+        if n <= cap:
+            return None
+        rounds = f"{cap} round{'' if cap == 1 else 's'}"
+        fired = [s for s in run.get("budget_steps", []) if isinstance(s, dict)]
+        run["budget_steps"] = fired
+        for step in fired:
+            if step.get("round") == n:
+                return step["action"]
+        shrink = run.get("shrink", [])
+        taken = [s for s in fired if isinstance(s.get("step"), int)]
+        idx = len(taken)
+        if idx < len(shrink):
+            action, why = shrink[idx], f"round cap reached: {rounds}"
+        else:
+            action, why = "stop", f"round cap reached: {rounds}, no shrink steps left"
+            idx = None
+        if action == "solo" and any(a.get("kind") == "critic" for a in run["agents"]) \
+                and run_is_risky(project, run):
+            action = "ask:solo"
+        fired.append({"step": idx, "round": n, "action": action})
+        save_run(project, run)
+        log_event(project, "budget-step", {"action": action, "reason": why, "round": n, "cap": cap})
+        return action
+
+
+# ---------------------------------------------------------------------------
+# Hand-off notes
+# ---------------------------------------------------------------------------
+
+CLAIM_STATUSES = ("done", "half-done", "failed", "next")
+
+
+def _check_claims(claims) -> list[dict]:
+    if isinstance(claims, dict):
+        claims = claims.get("claims")
+    if not isinstance(claims, list):
+        raise FormationError("claims must be a JSON list. Fix: write "
+                             '[{"status": "done", "text": "...", "fact": 3}].')
+    out = []
+    for k, c in enumerate(claims, 1):
+        if not isinstance(c, dict) or c.get("status") not in CLAIM_STATUSES or not isinstance(c.get("text"), str):
+            raise FormationError(f"claim {k} is not valid. Fix: give it a status ({', '.join(CLAIM_STATUSES)}), "
+                                 "a text and a fact (event number or null).")
+        fact = c.get("fact")
+        if fact is not None and (not isinstance(fact, int) or isinstance(fact, bool)):
+            raise FormationError(f"claim {k} fact must be an event number or null. Fix: use e.g. \"fact\": 3.")
+        expect = c.get("expect", "pass")
+        if expect not in ("pass", "fail"):
+            raise FormationError(f"claim {k} expect must be \"pass\" or \"fail\". "
+                                 "Fix: use \"fail\" only for a command that is meant to fail, such as a new test "
+                                 "run on the old code.")
+        item = {"status": c["status"], "text": c["text"], "fact": fact}
+        if expect == "fail":
+            item["expect"] = "fail"
+        out.append(item)
+    return out
+
+
+def verify_claim(claim: dict, events: list[dict], agent: str | None = None) -> str:
+    """supported | unsupported | contradicted (facts win over claims).
+
+    A fact supports a claim only if it is a `tool` event recorded for the
+    claiming agent; the run's start event or another agent's event never does.
+    """
+    fact = claim["fact"]
+    ev = events[fact] if fact is not None and 0 <= fact < len(events) else None
+    if ev is None or ev.get("kind") != "tool" or ev.get("agent") != agent:
+        return "unsupported"
+    code = ev.get("data", {}).get("exit_code")
+    if claim["status"] == "done" and isinstance(code, int):
+        failed = code != 0
+        if failed != (claim.get("expect") == "fail"):
+            return "contradicted"
+    return "supported"
+
+
+def _files_changed(project: Path, run: dict, agent_events: list[dict]) -> list[str]:
+    if is_git_repo(project):
+        files = set()
+        start = run.get("start_commit")
+        if start and _is_commit(start):
+            files.update((_git_out(project, "diff", "--name-only", "--end-of-options", start) or "").splitlines())
+        else:
+            files.update((_git_out(project, "ls-files") or "").splitlines())
+        files.update((_git_out(project, "ls-files", "--others", "--exclude-standard") or "").splitlines())
+        return sorted(f for f in files if f and "__pycache__/" not in f and not f.endswith(".pyc"))
+    return sorted({e["data"]["file_path"] for e in agent_events
+                   if e.get("kind") == "tool" and e.get("data", {}).get("file_path")
+                   and not e["data"].get("failed")})
+
+
+def _code(d: dict) -> str:
+    code = d.get("exit_code")
+    return str(code) if isinstance(code, int) and not isinstance(code, bool) else "unknown"
+
+
+def _indent(text: str) -> list[str]:
+    return ["    " + line for line in text.splitlines()]
+
+
+def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
+    """Write handoff-<agent>.md: FACTS from events, the agent's CLAIMS, VERIFICATION."""
+    claims = _check_claims(claims)
+    with _locked(project):
+        run = load_run(project)
+        if agent == "main":
+            aid, label = "main", "main session"
+        else:
+            a = find_agent(run, agent)  # an unknown name is an error, never a new file
+            aid, label = a["id"], a["label"]
+        events = read_events(project, run["id"])
+        mine = [e for e in events if e.get("agent") == aid]
+        cmds = [e for e in mine if e.get("kind") == "tool" and e.get("data", {}).get("command")]
+        errors = [e for e in mine if e.get("kind") == "error" or
+                  (isinstance(e.get("data", {}).get("exit_code"), int) and e["data"]["exit_code"] != 0)]
+        wt = (run.get("worktrees") or {}).get(aid)
+        repo = Path(wt["path"]) if wt and Path(wt["path"]).is_dir() else project
+        branch = wt["branch"] if wt else run.get("branch")
+        start = (wt or {}).get("base") or run.get("start_commit")
+        end_commit = _git_out(repo, "rev-parse", "HEAD") if is_git_repo(repo) else None
+        L = [f"# Hand-off note: {label}", "",
+             f"Run {run['id']} ({run['formation']}), task: {run['task']}", "",
+             "## FACTS", "", "Written from recorded events; the agent did not write this part.", "",
+             f"- Branch: {branch or 'none (not a git repo)'}" + (" (its own copy)" if wt else ""),
+             f"- Start commit: {start or 'none'}",
+             f"- End commit: {end_commit or 'none'}"]
+        files = _files_changed(repo, dict(run, start_commit=start), mine)
+        L.append(f"- Files changed: {', '.join(files) if files else 'none recorded'}")
+        locked = locked_tests_changed(project, run, None if aid == "main" else aid)
+        L.append(f"- Locked test files changed: {', '.join(locked) if locked else 'none'}")
+        L += ["", "### Commands", ""]
+        if not cmds:
+            L.append("No commands recorded for this agent.")
+        for e in cmds:
+            d = e["data"]
+            L.append(f"- [#{e['i']}] `{redact(str(d['command']))}` -> exit {_code(d)}")
+            tail = redact("\n".join(str(d.get("output") or "").splitlines()[-20:]))
+            if tail:
+                L += _indent(tail)
+        L += ["", "### Last errors", ""]
+        if not errors:
+            L.append("None.")
+        for e in errors[-5:]:
+            d = e.get("data", {})
+            last = redact((str(d.get("output") or d.get("text") or "").splitlines() or [""])[-1])
+            L.append(f"- [#{e['i']}] {redact(str(d.get('command') or e['kind']))} -> exit {_code(d)}: {last}")
+        L += ["", "## CLAIMS", "", "Written by the agent.", ""]
+        if not claims:
+            L.append("No claims.")
+        for c in claims:
+            fact = f"fact #{c['fact']}" if c["fact"] is not None else "no fact"
+            L.append(f"- [{c['status']}] {c['text']} ({fact})")
+        L += ["", "## VERIFICATION", ""]
+        results = []
+        for c in claims:
+            v = verify_claim(c, events, aid)
+            results.append(v)
+            extra = ""
+            if v == "unsupported" and c["status"] == "done":
+                extra = " (shown as half-done)"
+            elif v == "contradicted":
+                extra = f" (fact #{c['fact']} exited {events[c['fact']]['data']['exit_code']}; facts win)"
+            L.append(f"- {c['text']}: {v}{extra}")
+        if not claims:
+            L.append("Nothing to verify.")
+        if locked:
+            L.append("- Locked test files were changed: ask the person before accepting this work.")
+        path = run_dir(project, run["id"]) / f"handoff-{aid}.md"
+        if not is_under(path, fdir(project) / "runs"):
+            raise FormationError(f"the hand-off note for {aid} would be written outside .formations/runs. "
+                                 "Fix: agent ids must be lower case letters, digits and dashes.")
+        _write_atomic(path, "\n".join(L) + "\n")
+        log_event(project, "handoff", {"path": str(path), "claims": len(claims),
+                                       "verification": results}, aid)
+        return path
+
+
+# ---------------------------------------------------------------------------
+# Stopping, switching, run records, deadlines
+# ---------------------------------------------------------------------------
+
+RESULTS = ("done", "failed", "stopped")
+
+
+def _checks(events: list[dict]) -> dict:
+    passed = failed = 0
+    for e in events:
+        d = e.get("data", {})
+        if e.get("kind") == "tool" and d.get("tool_name") == "Bash" and isinstance(d.get("exit_code"), int):
+            if d["exit_code"] == 0:
+                passed += 1
+            else:
+                failed += 1
+    return {"passed": passed, "failed": failed}
+
+
+def _durations(events: list[dict]) -> list[float]:
+    out = []
+    for e in events:
+        d = e.get("data", {})
+        dur = d.get("duration")
+        if e.get("kind") == "tool" and d.get("tool_name") == "Bash" and isinstance(dur, (int, float)) \
+                and not isinstance(dur, bool) and dur >= 0:
+            out.append(float(dur))
+    return out
+
+
+def build_record(project: Path, run: dict) -> dict:
+    events = read_events(project, run["id"])
+    ended = time.time()
+    return {
+        "id": run["id"], "task": run["task"], "risky": run_is_risky(project, run),
+        "requested": run.get("requested", run["formation"]), "warnings": run.get("warnings", []),
+        "formation": run["formation"], "custom": run.get("custom", False), "engine": run.get("engine"),
+        "picked_by": run["picked_by"], "reason": run.get("reason", ""), "mode": run.get("mode"),
+        "result": run.get("state"), "from_run": run.get("from_run"), "switches": run.get("switches", []),
+        "roles": [{k: a.get(k) for k in ("id", "role", "kind", "name", "label", "model", "state")}
+                  for a in run["agents"]],
+        "session_model": run.get("session_model", ""), "rounds": run.get("round", 1),
+        "max_rounds": run.get("max_rounds"), "round_cap": _cap_of(run),
+        "budget_steps": [s["action"] for s in run.get("budget_steps", []) if isinstance(s, dict)],
+        "time": {"started": run.get("started"), "ended": run.get("ended") or _now_iso(),
+                 "seconds": round(ended - run.get("started_ts", ended), 1)},
+        "checks": _checks(events), "check_durations": _durations(events),
+        "fallback_notes": run.get("fallback_notes", []), "branch": run.get("branch"),
+        "start_commit": run.get("start_commit"),
+        "end_commit": _git_out(project, "rev-parse", "HEAD") if is_git_repo(project) else None,
+        "files_touched": touched_paths(project, run["id"]),
+        "locked_tests_changed": _locked_tests_of_run(project, run),
+    }
+
+
+def _locked_tests_of_run(project: Path, run: dict) -> list[str]:
+    """Locked test files changed on the run branch, and on any agent's own branch.
+
+    Worktrees removed before the stop are found from the run's `worktrees`
+    events; for those only the branch (kept on removal) is read.
+    """
+    out = set(locked_tests_changed(project, run))
+    trees = {}
+    for ev in read_events(project, run["id"]):
+        if ev.get("kind") == "worktrees":
+            for w in ev.get("data", {}).get("entrants") or []:
+                if isinstance(w, dict) and isinstance(w.get("id"), str):
+                    trees[w["id"]] = {"branch": w.get("branch"), "base": w.get("base")}
+    trees.update(run.get("worktrees") or {})
+    for aid in sorted(trees):
+        out.update(locked_tests_changed(project, dict(run, worktrees=trees), aid))
+    return sorted(out)
+
+
+def _write_record(project: Path, run: dict) -> Path:
+    path = run_dir(project, run["id"]) / "record.json"
+    _write_atomic(path, json.dumps(build_record(project, run), indent=1))
+    return path
+
+
+def stop_run(project: Path, result: str) -> Path:
+    """Stop the active run: agents stopped, record.json written, active cleared."""
+    if result not in RESULTS:
+        raise FormationError(f"result '{result}' is unknown. Fix: use one of {', '.join(RESULTS)}.")
+    with _locked(project):
+        run = load_run(project)
+        for a in run["agents"]:
+            if a["state"] in ("waiting", "working"):
+                a["state"] = "stopped"
+        back = []
+        for item in run.get("queue") or []:  # unfinished tasks go back to the queue
+            if isinstance(item, dict) and item.get("state") == "taken":
+                item["state"], item["worker"] = "open", None
+                back.append(item.get("id"))
+        if back:
+            log_event(project, "queue-release", {"ids": back, "why": "run stopped"}, rid=run["id"])
+        run["state"] = result
+        run["ended"] = _now_iso()
+        save_run(project, run)
+        log_event(project, "stop", {"result": result}, rid=run["id"])
+        path = _write_record(project, run)
+        clear_active(project)
+        _update_index(project)
+        return path
+
+
+def switch_run(project: Path, new_name: str, reason: str, picked_by: str) -> str:
+    """Stop the active run and start `new_name` on the same task and branch."""
+    if formations_tracked(project):
+        raise tracked_error("switch runs")
+    with _locked(project):
+        old = load_run(project)
+        f = load_formation(new_name, project)
+        problems = validate(f)
+        if problems:
+            raise FormationError(f"formation '{new_name}' has problems: " + " ".join(problems))
+        log_event(project, "switch", {"to": new_name, "reason": reason or "", "picked_by": picked_by})
+        stop_run(project, "stopped")
+        new_id = start_run(project, new_name, old["task"], picked_by, reason, old.get("max_rounds"), None, None,
+                           session_model=old.get("session_model", ""), risky=run_is_risky(project, old),
+                           from_run=old["id"], keep_branch=old.get("branch") if _is_branch(old.get("branch")) else None)
+        old = load_run(project, old["id"])
+        old.setdefault("switches", []).append({"to": new_name, "to_run": new_id, "reason": reason or "",
+                                               "picked_by": picked_by, "at": _now_iso()})
+        save_run(project, old)
+        _write_record(project, old)
+        return new_id
+
+
+def stop_deadlines(project: Path) -> tuple[int, int]:
+    """Soft and hard stop deadlines in seconds: 90/180, or 2x/4x the median check time."""
+    durations: list[float] = []
+    runs = fdir(project) / "runs"
+    if runs.is_dir():
+        for d in sorted(p for p in runs.iterdir() if p.is_dir() and is_run_id(p.name)):
+            durations += _durations(read_events(project, d.name))
+    if len(durations) < 5:
+        return 90, 180
+    med = statistics.median(durations)
+    return max(90, round(2 * med)), max(180, round(4 * med))
+
+

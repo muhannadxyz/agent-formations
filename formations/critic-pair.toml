@@ -1,0 +1,33 @@
+name = "critic-pair"
+engine = "loop"            # one | split | steps | loop | copies-judge | shared
+summary = "A builder makes the change; a fresh critic checks it with proof."
+done = "all checks pass and the critic reports no proven problem"
+avoid_when = "low-risk or mechanical work (use solo)"
+shrink = ["fewer-rounds", "solo"]          # steps when a round would pass the round cap, in order
+cost_x_solo = [1.5, 3.0]
+
+[limits]
+agents = 2
+rounds = 3
+
+[[roles]]
+name = "builder"
+kind = "builder"
+model = "inherit"
+tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
+
+[[roles]]
+name = "critic"
+kind = "critic"
+model = "opus"
+tools = ["Read", "Grep", "Glob", "Bash"]
+
+[[wiring]]
+from = "builder"
+to = "critic"
+carries = "change"
+
+[[wiring]]
+from = "critic"
+to = "builder"
+carries = "proven findings"

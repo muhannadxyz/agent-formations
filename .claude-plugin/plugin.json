@@ -1,0 +1,25 @@
+{
+  "name": "formations",
+  "version": "0.1.0",
+  "description": "Run Claude Code sub-agents and agent teams in named formations (Solo, Critic pair, Contest, Hub, Team, Swarm) with round and agent caps, fact-based hand-off notes, run records and a live view.",
+  "author": {
+    "name": "Agent Formations contributors"
+  },
+  "homepage": "https://github.com/muhannadxyz/agent-formations",
+  "repository": "https://github.com/muhannadxyz/agent-formations",
+  "license": "Apache-2.0",
+  "keywords": [
+    "subagents",
+    "formations",
+    "code-review",
+    "critic",
+    "contest",
+    "parallel",
+    "swarm",
+    "round-caps",
+    "live-view"
+  ],
+  "network": {
+    "hosts": []
+  }
+}

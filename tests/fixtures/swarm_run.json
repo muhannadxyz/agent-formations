@@ -1,0 +1,512 @@
+{
+ "live": {
+  "id": "20261212-101500-swarm",
+  "formation": "swarm",
+  "custom": true,
+  "engine": "split",
+  "task": "Add input parsers for the import tool, one job per file",
+  "picked_by": "person",
+  "reason": "",
+  "state": "active",
+  "started": "2026-12-12T10:15:00",
+  "round": 1,
+  "round_cap": 1,
+  "limits": {
+   "agents": 6,
+   "rounds": 1
+  },
+  "agents": [
+   {
+    "id": "worker-1",
+    "role": "worker",
+    "kind": "worker",
+    "name": "worker-1",
+    "label": "worker-1",
+    "model": "haiku",
+    "tools": [
+     "Read",
+     "Grep",
+     "Glob",
+     "Edit",
+     "Write",
+     "Bash"
+    ],
+    "state": "done"
+   },
+   {
+    "id": "worker-2",
+    "role": "worker",
+    "kind": "worker",
+    "name": "worker-2",
+    "label": "worker-2",
+    "model": "haiku",
+    "tools": [
+     "Read",
+     "Grep",
+     "Glob",
+     "Edit",
+     "Write",
+     "Bash"
+    ],
+    "state": "done"
+   },
+   {
+    "id": "worker-3",
+    "role": "worker",
+    "kind": "worker",
+    "name": "worker-3",
+    "label": "worker-3",
+    "model": "haiku",
+    "tools": [
+     "Read",
+     "Grep",
+     "Glob",
+     "Edit",
+     "Write",
+     "Bash"
+    ],
+    "state": "working"
+   },
+   {
+    "id": "worker-4",
+    "role": "worker",
+    "kind": "worker",
+    "name": "worker-4",
+    "label": "worker-4",
+    "model": "haiku",
+    "tools": [
+     "Read",
+     "Grep",
+     "Glob",
+     "Edit",
+     "Write",
+     "Bash"
+    ],
+    "state": "working"
+   },
+   {
+    "id": "worker-5",
+    "role": "worker",
+    "kind": "worker",
+    "name": "worker-5",
+    "label": "worker-5",
+    "model": "haiku",
+    "tools": [
+     "Read",
+     "Grep",
+     "Glob",
+     "Edit",
+     "Write",
+     "Bash"
+    ],
+    "state": "failed"
+   },
+   {
+    "id": "worker-6",
+    "role": "worker",
+    "kind": "worker",
+    "name": "worker-6",
+    "label": "worker-6",
+    "model": "haiku",
+    "tools": [
+     "Read",
+     "Grep",
+     "Glob",
+     "Edit",
+     "Write",
+     "Bash"
+    ],
+    "state": "working"
+   }
+  ],
+  "branch": "formation/20261212-101500-swarm",
+  "queue": [
+   "importer/parse_phone.py",
+   "importer/parse_email.py",
+   "importer/parse_address.py",
+   "importer/parse_iban.py"
+  ],
+  "wiring": [
+   {
+    "from": "worker",
+    "to": "worker",
+    "carries": "jobs"
+   }
+  ]
+ },
+ "events": [
+  {
+   "i": 0,
+   "t": "2026-12-12T10:15:00",
+   "ts": 1765534500,
+   "kind": "start",
+   "agent": null,
+   "round": 1,
+   "data": {
+    "formation": "swarm",
+    "task": "Add input parsers for the import tool, one job per file",
+    "picked_by": "person",
+    "reason": "six independent files",
+    "branch": "formation/20261212-101500-swarm",
+    "from_run": null,
+    "warnings": [],
+    "model_notes": []
+   }
+  },
+  {
+   "i": 1,
+   "t": "2026-12-12T10:15:07",
+   "ts": 1765534507,
+   "kind": "agent",
+   "agent": "worker-1",
+   "round": 1,
+   "data": {
+    "state": "working",
+    "note": null
+   }
+  },
+  {
+   "i": 2,
+   "t": "2026-12-12T10:15:14",
+   "ts": 1765534514,
+   "kind": "agent",
+   "agent": "worker-2",
+   "round": 1,
+   "data": {
+    "state": "working",
+    "note": null
+   }
+  },
+  {
+   "i": 3,
+   "t": "2026-12-12T10:15:21",
+   "ts": 1765534521,
+   "kind": "agent",
+   "agent": "worker-3",
+   "round": 1,
+   "data": {
+    "state": "working",
+    "note": null
+   }
+  },
+  {
+   "i": 4,
+   "t": "2026-12-12T10:15:28",
+   "ts": 1765534528,
+   "kind": "agent",
+   "agent": "worker-4",
+   "round": 1,
+   "data": {
+    "state": "working",
+    "note": null
+   }
+  },
+  {
+   "i": 5,
+   "t": "2026-12-12T10:15:35",
+   "ts": 1765534535,
+   "kind": "agent",
+   "agent": "worker-5",
+   "round": 1,
+   "data": {
+    "state": "working",
+    "note": null
+   }
+  },
+  {
+   "i": 6,
+   "t": "2026-12-12T10:16:42",
+   "ts": 1765534542,
+   "kind": "agent",
+   "agent": "worker-6",
+   "round": 1,
+   "data": {
+    "state": "working",
+    "note": null
+   }
+  },
+  {
+   "i": 7,
+   "t": "2026-12-12T10:16:49",
+   "ts": 1765534549,
+   "kind": "tool",
+   "agent": "worker-1",
+   "round": 1,
+   "data": {
+    "tool_name": "Write",
+    "file_path": "importer/parse_dates.py",
+    "text": "# parser\n",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 8,
+   "t": "2026-12-12T10:16:56",
+   "ts": 1765534556,
+   "kind": "tool",
+   "agent": "worker-2",
+   "round": 1,
+   "data": {
+    "tool_name": "Write",
+    "file_path": "importer/parse_money.py",
+    "text": "# parser\n",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 9,
+   "t": "2026-12-12T10:16:03",
+   "ts": 1765534563,
+   "kind": "tool",
+   "agent": "worker-3",
+   "round": 1,
+   "data": {
+    "tool_name": "Write",
+    "file_path": "importer/parse_names.py",
+    "text": "# parser\n",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 10,
+   "t": "2026-12-12T10:16:10",
+   "ts": 1765534570,
+   "kind": "tool",
+   "agent": "worker-4",
+   "round": 1,
+   "data": {
+    "tool_name": "Write",
+    "file_path": "importer/parse_phone.py",
+    "text": "# parser\n",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 11,
+   "t": "2026-12-12T10:16:17",
+   "ts": 1765534577,
+   "kind": "tool",
+   "agent": "worker-5",
+   "round": 1,
+   "data": {
+    "tool_name": "Write",
+    "file_path": "importer/parse_email.py",
+    "text": "# parser\n",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 12,
+   "t": "2026-12-12T10:17:24",
+   "ts": 1765534584,
+   "kind": "tool",
+   "agent": "worker-6",
+   "round": 1,
+   "data": {
+    "tool_name": "Write",
+    "file_path": "importer/parse_address.py",
+    "text": "# parser\n",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 13,
+   "t": "2026-12-12T10:17:31",
+   "ts": 1765534591,
+   "kind": "tool",
+   "agent": "worker-1",
+   "round": 1,
+   "data": {
+    "tool_name": "Write",
+    "file_path": "tests/test_parse_dates.py",
+    "text": "# tests\n",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 14,
+   "t": "2026-12-12T10:17:38",
+   "ts": 1765534598,
+   "kind": "tool",
+   "agent": "worker-2",
+   "round": 1,
+   "data": {
+    "tool_name": "Write",
+    "file_path": "tests/test_parse_money.py",
+    "text": "# tests\n",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 15,
+   "t": "2026-12-12T10:17:45",
+   "ts": 1765534605,
+   "kind": "tool",
+   "agent": "worker-5",
+   "round": 1,
+   "data": {
+    "tool_name": "Write",
+    "file_path": "tests/test_parse_email.py",
+    "text": "# tests\n",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 16,
+   "t": "2026-12-12T10:17:52",
+   "ts": 1765534612,
+   "kind": "tool",
+   "agent": "worker-1",
+   "round": 1,
+   "data": {
+    "tool_name": "Bash",
+    "command": "python3 -m pytest -q tests/test_parse_dates.py",
+    "exit_code": 0,
+    "output": "4 passed in 0.03s",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 17,
+   "t": "2026-12-12T10:17:59",
+   "ts": 1765534619,
+   "kind": "agent",
+   "agent": "worker-1",
+   "round": 1,
+   "data": {
+    "state": "done",
+    "note": null
+   }
+  },
+  {
+   "i": 18,
+   "t": "2026-12-12T10:18:06",
+   "ts": 1765534626,
+   "kind": "handoff",
+   "agent": "worker-1",
+   "round": 1,
+   "data": {
+    "path": "handoff-worker-1.md",
+    "claims": 2,
+    "verification": [
+     "supported",
+     "supported"
+    ]
+   }
+  },
+  {
+   "i": 19,
+   "t": "2026-12-12T10:18:13",
+   "ts": 1765534633,
+   "kind": "tool",
+   "agent": "worker-2",
+   "round": 1,
+   "data": {
+    "tool_name": "Bash",
+    "command": "python3 -m pytest -q tests/test_parse_money.py",
+    "exit_code": 0,
+    "output": "4 passed in 0.03s",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 20,
+   "t": "2026-12-12T10:18:20",
+   "ts": 1765534640,
+   "kind": "agent",
+   "agent": "worker-2",
+   "round": 1,
+   "data": {
+    "state": "done",
+    "note": null
+   }
+  },
+  {
+   "i": 21,
+   "t": "2026-12-12T10:18:27",
+   "ts": 1765534647,
+   "kind": "handoff",
+   "agent": "worker-2",
+   "round": 1,
+   "data": {
+    "path": "handoff-worker-2.md",
+    "claims": 2,
+    "verification": [
+     "supported",
+     "supported"
+    ]
+   }
+  },
+  {
+   "i": 22,
+   "t": "2026-12-12T10:18:34",
+   "ts": 1765534654,
+   "kind": "tool",
+   "agent": "worker-5",
+   "round": 1,
+   "data": {
+    "tool_name": "Bash",
+    "command": "python3 -m pytest -q tests/test_parse_email.py",
+    "exit_code": 1,
+    "output": "FAILED tests/test_parse_email.py::test_plus_address - AssertionError\n1 failed, 3 passed",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 23,
+   "t": "2026-12-12T10:18:41",
+   "ts": 1765534661,
+   "kind": "agent",
+   "agent": "worker-5",
+   "round": 1,
+   "data": {
+    "state": "failed",
+    "note": "plus-addresses still rejected"
+   }
+  },
+  {
+   "i": 24,
+   "t": "2026-12-12T10:19:48",
+   "ts": 1765534668,
+   "kind": "handoff",
+   "agent": "worker-5",
+   "round": 1,
+   "data": {
+    "path": "handoff-worker-5.md",
+    "claims": 1,
+    "verification": [
+     "contradicted"
+    ]
+   }
+  },
+  {
+   "i": 25,
+   "t": "2026-12-12T10:19:55",
+   "ts": 1765534675,
+   "kind": "tool",
+   "agent": "worker-3",
+   "round": 1,
+   "data": {
+    "tool_name": "Edit",
+    "file_path": "importer/parse_names.py",
+    "text": "# parser v2\n",
+    "attributed": "hook"
+   }
+  },
+  {
+   "i": 26,
+   "t": "2026-12-12T10:19:02",
+   "ts": 1765534682,
+   "kind": "tool",
+   "agent": "worker-4",
+   "round": 1,
+   "data": {
+    "tool_name": "Bash",
+    "command": "python3 -m pytest -q tests/test_parse_phone.py",
+    "exit_code": null,
+    "output": "",
+    "attributed": "hook"
+   }
+  }
+ ]
+}

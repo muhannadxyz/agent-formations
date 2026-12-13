@@ -1,0 +1,17 @@
+name = "solo"
+engine = "one"
+summary = "One worker does the whole task, start to finish."
+done = "all checks pass"
+avoid_when = "risky work (login, payments, personal data) that deserves a second pair of eyes"
+shrink = []
+cost_x_solo = [1.0, 1.0]
+
+[limits]
+agents = 1
+rounds = 1
+
+[[roles]]
+name = "worker"
+kind = "worker"
+model = "inherit"
+tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]

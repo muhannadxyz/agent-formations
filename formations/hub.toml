@@ -1,0 +1,19 @@
+name = "hub"
+engine = "split"
+summary = "The main session splits the task into separate parts; helpers do them at once, each in its own copy, and report back."
+done = "every part is merged and all checks pass"
+avoid_when = "parts that touch the same files, or a task too small to split (use solo)"
+shrink = ["fewer-workers", "solo"]
+cost_x_solo = [1.5, 3.0]
+
+[limits]
+agents = 3
+rounds = 2
+
+[[roles]]
+name = "helper"
+kind = "worker"
+model = "inherit"
+copies = 3
+tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
+

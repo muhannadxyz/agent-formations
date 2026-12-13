@@ -1,0 +1,19 @@
+name = "swarm"
+engine = "split"
+queue = true               # workers pull small tasks from a queue until it is empty
+summary = "Many workers pull small, similar tasks from a queue until it is empty; no two touch the same file."
+done = "the queue is empty, every branch is merged, and all checks pass"
+avoid_when = "a few large or connected tasks (use hub or critic-pair)"
+shrink = ["fewer-workers", "solo"]
+cost_x_solo = [1.5, 5.0]
+
+[limits]
+agents = 4
+rounds = 2
+
+[[roles]]
+name = "worker"
+kind = "worker"
+model = "haiku"
+copies = 4
+tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]

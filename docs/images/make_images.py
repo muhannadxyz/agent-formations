@@ -1,0 +1,272 @@
+"""Draw the README pictures as static SVG files.
+
+The pixel characters are the same ones the live view draws (view/view.html).
+If you change a character there, change it here too, then run:
+
+    python3 docs/images/make_images.py
+"""
+from pathlib import Path
+
+OUT = Path(__file__).resolve().parent
+
+BLOB = [
+    "....oooooooo....",
+    "..oollbbbbbboo..",
+    ".olllbbbbbbbbbo.",
+    ".olbbbbbbbbbbbo.",
+    "obbbwwbbbbwwbbbo",
+    "obbbwkbbbbwkbbbo",
+    "obhhbbbmmbbbhhbo",
+    "obbbbbbbbbbbbbbo",
+    "obbbbbbbbbbbbbbo",
+    ".obbbbbbbbbbbbo.",
+    "..oobbbbbbbboo..",
+    "...ooo....ooo...",
+]
+PROP_COLORS = {"y": "#f5c518", "Y": "#fff1a8", "d": "#b8860b", "g": "#a9b2bc", "G": "#5b6470",
+               "n": "#9a6532", "N": "#5e3b1a", "c": "#c8e6ff", "r": "#d23c3c", "W": "#f6f6f2",
+               "V": "#c9c9c0", "k": "#1d1d2b"}
+PROPS = {
+    "hardhat": (5, 5, ["....yyyyyy....", "..yyYYyyyyyy..", ".yyYyyyyyyyyy.", ".yyyyyyyyyyyy.",
+                       "dddddddddddddd"]),
+    "hammer": (19, 10, ["ggggg", "gGGGg", "..n..", "..n..", "..n..", "..n..", "..N.."]),
+    "glass": (15, 12, [".GGGG...", "GccccG..", "GcWccG..", "GccccG..", "GccccG..", ".GGGGG..",
+                       ".....nn.", "......nn"]),
+    "wig": (4, 7, ["...WWWWWWWWWW...", "..WWVWWVWWVWWW..", ".WWV........VWW.", "WWV..........VWW",
+                   "WV............VW", "WW............WW"]),
+    "gavel": (19, 12, ["NnnnN", "NnnnN", "..n..", "..n..", "..n..", "..n..", "..N.."]),
+    "bib": (8, 16, ["rrrrrrrr", "WWWWWWWW", "WWWWWWWW", "WWWWWWWW"]),
+    "wrench": (19, 11, ["g.g", "ggg", ".g.", ".g.", ".g.", ".g.", ".G."]),
+    "star": (10, 3, ["..y..", ".yYy.", "yyyyy", ".y.y."]),
+    "book": (7, 16, ["rrrr..rrrr", "rWWWrrWWWr", "rWkWrrWkWr", "rWWWrrWWWr", "rrrrrrrrrr"]),
+}
+LOOKS = {
+    "builder": ("#4fb3a9", "#24625c", "#97e3d9", ["hardhat", "hammer"]),
+    "critic": ("#8e6ccf", "#4a3480", "#c4b0ee", ["glass"]),
+    "judge": ("#4a5480", "#232946", "#8791c0", ["wig", "gavel"]),
+    "entrant": ("#6cbf5a", "#33702a", "#ade39f", ["bib"]),
+    "worker": ("#4f8fd6", "#24507f", "#9cc4f0", ["wrench"]),
+    "main": ("#9aa3ad", "#525a63", "#cfd5db", ["star"]),
+}
+# A clipboard with a task list, for Team; and a small task card, for Swarm's queue.
+BOARD = [
+    ".....nnnnnn.....",
+    "NNNNNnGGGGnNNNNN",
+    "NnnnnnnnnnnnnnnN",
+    "NnWWWWWWWWWWWWnN",
+    "NnWgWkkkkkkkWWnN",
+    "NnWWWWWWWWWWWWnN",
+    "NnWgWkkkkkWWWWnN",
+    "NnWWWWWWWWWWWWnN",
+    "NnWWWkkkkkkkkWnN",
+    "NnWWWWWWWWWWWWnN",
+    "NnWWWkkkkkkWWWnN",
+    "NnWWWWWWWWWWWWnN",
+    "NnnnnnnnnnnnnnnN",
+    "NNNNNNNNNNNNNNNN",
+]
+BOARD_COLORS = dict(PROP_COLORS, g="#3fae5a", k="#9aa3ad")
+CARD = ["WWWWWWW", "WkkkkWW", "WWWWWWW", "WkkkWWW", "WWWWWWW"]
+CARD_COLORS = {"W": "#f6f6f2", "k": "#9aa3ad"}
+HIVE_COLORS = {"o": "#8a5a00", "h": "#f2b632", "d": "#d08f12", "k": "#3b2504"}
+BEE = [
+    "....CC...CC.....",
+    "...CccC.CccC....",
+    "...CccC.CccC....",
+    "....CC...CC.....",
+    "...kkkkkkkkkk...",
+    "..kyykyykyykkk..",
+    "kkyykyykyykwkk..",
+    "..kyykyykyykkk..",
+    "...kkkkkkkkkk...",
+    "....k..k..k.....",
+]
+BEE_COLORS = {"C": "#8fb6d8", "c": "#e1f2ff", "k": "#262626", "y": "#f5c518", "w": "#ffffff"}
+
+TEXT = "#8b949e"  # reads on both GitHub's light and dark backgrounds
+FONT = "-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
+
+
+def paint(x0, y0, rows, colors):
+    out = []
+    for y, row in enumerate(rows):
+        x = 0
+        while x < len(row):
+            ch, w = row[x], 1
+            while x + w < len(row) and row[x + w] == ch:
+                w += 1
+            if ch in colors:
+                out.append(f'<rect x="{x0 + x}" y="{y0 + y}" width="{w}" height="1" fill="{colors[ch]}"/>')
+            x += w
+    return out
+
+
+def character(kind, x, y, scale, letter=""):
+    """A 24x22 character placed at (x, y) in the parent, scaled up."""
+    body, line, light, props = LOOKS[kind]
+    parts = paint(4, 9, BLOB, {"o": line, "b": body, "l": light, "w": "#ffffff", "k": "#1d1d2b",
+                               "h": "#f29aa8", "m": line})
+    for name in props:
+        px, py, rows = PROPS[name]
+        parts += paint(px, py, rows, PROP_COLORS)
+    if letter:
+        parts.append(f'<text x="12" y="19.6" text-anchor="middle" font-size="3.6" font-weight="700" '
+                     f'font-family="Menlo, monospace" fill="#1d1d2b">{letter}</text>')
+    return f'<g transform="translate({x} {y}) scale({scale})">' + "".join(parts) + "</g>"
+
+
+def bee(x, y, scale):
+    return f'<g transform="translate({x} {y}) scale({scale})">' + "".join(paint(0, 1, BEE, BEE_COLORS)) + "</g>"
+
+
+def sprite(rows, colors, x, y, scale):
+    return f'<g transform="translate({x} {y}) scale({scale})">' + "".join(paint(0, 0, rows, colors)) + "</g>"
+
+
+def hive_rows():
+    """The same hexagon hive the live view draws."""
+    W, H, cx, cy, R, rows = 22, 24, 10.5, 11.5, 11.5, []
+
+    def inside(x, y, r):
+        dx, dy = abs(x - cx), abs(y - cy)
+        return dx <= r * 0.866 and dy <= r - dx * 0.577
+
+    for y in range(H):
+        row = ""
+        for x in range(W):
+            if not inside(x, y, R):
+                row += "."
+            elif not inside(x, y, R - 1.6):
+                row += "o"
+            elif 17 <= y <= 18 and abs(x - cx) < 2:
+                row += "k"
+            elif y % 4 == 1:
+                row += "d"
+            else:
+                row += "d" if (x + (0 if y % 8 < 4 else 2)) % 4 == 0 else "h"
+        rows.append(row)
+    return rows
+
+
+def label(x, y, text, size=15, weight=600):
+    return (f'<text x="{x}" y="{y}" text-anchor="middle" font-family="{FONT}" font-size="{size}" '
+            f'font-weight="{weight}" fill="{TEXT}">{text}</text>')
+
+
+def arrow(x1, y1, x2, y2):
+    return (f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{TEXT}" stroke-width="2.5" '
+            f'stroke-dasharray="6 5" marker-end="url(#head)"/>')
+
+
+def svg(w, h, body, title):
+    head = (f'<defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" '
+            f'orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="{TEXT}"/></marker></defs>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" '
+            f'shape-rendering="crispEdges" role="img" aria-label="{title}"><title>{title}</title>'
+            + head + "".join(body) + "</svg>\n")
+
+
+def cast():
+    s = 4  # one pixel = 4 units, so a character is 96 x 88
+    body = []
+    people = [("builder", "builder"), ("critic", "critic"), ("judge", "judge"),
+              ("entrant", "entrant"), ("worker", "worker")]
+    for i, (kind, name) in enumerate(people):
+        x = 20 + i * 130
+        body.append(character(kind, x, 10, s, "B" if kind == "entrant" else ""))
+        body.append(label(x + 48, 118, name, 18))
+    x = 20 + 5 * 130
+    body.append(bee(x + 8, 20, 3))
+    body.append(bee(x + 44, 54, 3))
+    body.append(label(x + 48, 118, "swarm", 18))
+    return svg(20 + 6 * 130, 132, body, "The cast: builder, critic, judge, entrant, worker and swarm bees")
+
+
+def scene_solo():
+    s = 3
+    body = [character("worker", 30, 10, s), label(66, 100, "worker", 14),
+            label(250, 50, "one agent does the whole task", 14, 400),
+            label(250, 72, "the main session checks it", 14, 400)]
+    return svg(420, 112, body, "Solo: one worker does the task")
+
+
+def scene_critic_pair():
+    s = 3
+    body = [character("builder", 20, 10, s), label(56, 100, "builder", 14),
+            character("critic", 300, 10, s), label(336, 100, "critic", 14),
+            arrow(100, 36, 292, 36), label(196, 28, "the change", 13, 400),
+            arrow(292, 66, 100, 66), label(196, 84, "proven findings", 13, 400)]
+    return svg(400, 112, body, "Critic pair: builder sends the change, critic sends back proven findings")
+
+
+def scene_contest():
+    s = 3
+    body = []
+    for i, letter in enumerate("ABC"):
+        y = 4 + i * 92
+        body.append(character("entrant", 20, y, s, letter))
+        body.append(label(56, y + 84, f"entrant-{letter.lower()}", 13))
+        body.append(arrow(98, y + 40, 300, 134))
+    body += [character("judge", 306, 96, s), label(342, 186, "judge", 14),
+             label(342, 210, "runs every entry's tests, picks one", 13, 400)]
+    return svg(470, 276, body, "Contest: three entrants build the same change, a judge picks one")
+
+
+def two_way(x1, y1, x2, y2):
+    return (f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{TEXT}" stroke-width="2.5" '
+            f'stroke-dasharray="6 5" marker-start="url(#head)" marker-end="url(#head)"/>')
+
+
+def scene_hub():
+    s = 3
+    body = [character("main", 20, 92, s), label(56, 182, "main session", 13)]
+    for i in range(3):
+        y = 4 + i * 92
+        body.append(character("worker", 330, y, s))
+        body.append(label(366, y + 84, f"helper-{i + 1}", 13))
+        body.append(two_way(100, 126 + i * 10, 322, y + 40))
+    body.append(label(180, 40, "task out, result back", 13, 400))
+    body.append(label(212, 290, "workers don't talk to each other", 13, 400))
+    return svg(440, 300, body, "Hub: the main session sends tasks to workers, who each report back")
+
+
+def scene_team():
+    s = 3
+    body = [character("main", 196, 0, s), label(232, 86, "lead", 13),
+            sprite(BOARD, BOARD_COLORS, 208, 112, 3), label(336, 146, "tasks", 13, 400),
+            arrow(232, 92, 232, 106)]
+    xs = [30, 196, 362]
+    for i, x in enumerate(xs):
+        body.append(character("worker", x, 200, s))
+        body.append(label(x + 36, 284, f"teammate-{i + 1}", 13))
+    body += [two_way(62, 218, 204, 156), two_way(232, 226, 232, 180), two_way(402, 218, 260, 156),
+             two_way(108, 262, 190, 262), two_way(274, 262, 356, 262),
+             label(232, 306, "teammates own areas and message each other", 13, 400)]
+    return svg(470, 316, body, "Team: a lead hands out tasks and teammates message each other")
+
+
+def scene_swarm():
+    body = []
+    for i in range(6):
+        body.append(sprite(CARD, CARD_COLORS, 20 + (i % 2) * 34, 20 + (i // 2) * 26, 4))
+    body.append(label(64, 120, "queue of small tasks", 13, 400))
+    spots = [(150, 30), (190, 70), (230, 20), (260, 80), (300, 40), (210, 110)]
+    for x, y in spots:
+        body.append(bee(x, y, 2.6))
+    body.append(sprite(hive_rows(), HIVE_COLORS, 356, 10, 4.4))
+    body.append(label(404, 128, "done", 13))
+    body.append(label(250, 160, "many workers pull tasks until the queue is empty", 13, 400))
+    return svg(470, 172, body, "Swarm: many bee workers pull small tasks from a queue")
+
+
+def main():
+    files = {"cast.svg": cast(), "solo.svg": scene_solo(), "critic-pair.svg": scene_critic_pair(),
+             "contest.svg": scene_contest(), "hub.svg": scene_hub(), "team.svg": scene_team(),
+             "swarm.svg": scene_swarm()}
+    for name, text in files.items():
+        (OUT / name).write_text(text)
+        print("wrote", name)
+
+
+if __name__ == "__main__":
+    main()

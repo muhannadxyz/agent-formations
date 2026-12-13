@@ -1,0 +1,30 @@
+name = "contest"
+engine = "copies-judge"
+summary = "Three entrants build the change separately; a judge picks the best by running their tests."
+done = "the judge picks an entry whose checks all pass"
+avoid_when = "small or obvious changes, or when usage must stay low (use solo or critic-pair)"
+shrink = ["drop-entry", "drop-entry", "solo"]
+cost_x_solo = [3.0, 4.0]
+
+[limits]
+agents = 4
+rounds = 1
+
+[[roles]]
+name = "entrant"
+kind = "builder"
+model = "inherit"
+copies = 3
+copy_names = "letters"     # entrant-a, entrant-b, entrant-c (keeps entries anonymous)
+tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
+
+[[roles]]
+name = "judge"
+kind = "judge"
+model = "sonnet"
+tools = ["Read", "Grep", "Glob", "Bash"]
+
+[[wiring]]
+from = "entrant"
+to = "judge"
+carries = "entry"

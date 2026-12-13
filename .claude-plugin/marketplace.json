@@ -1,0 +1,14 @@
+{
+  "name": "agent-formations",
+  "owner": {
+    "name": "Agent Formations contributors"
+  },
+  "description": "Agent Formations: choose how your Claude Code sub-agents and agent teams work together.",
+  "plugins": [
+    {
+      "name": "formations",
+      "source": "./",
+      "description": "Run Claude Code sub-agents and agent teams in named formations (Solo, Critic pair, Contest, Hub, Team, Swarm) with round and agent caps, fact-based hand-off notes, run records and a live view."
+    }
+  ]
+}

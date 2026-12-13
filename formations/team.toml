@@ -1,0 +1,24 @@
+name = "team"
+engine = "shared"
+needs = "agent-teams"      # Claude Code's experimental agent teams; without them it runs as hub
+summary = "Teammates each own an area and message each other; the main session leads and hands out tasks."
+done = "every teammate's tasks are completed, merged, and all checks pass"
+avoid_when = "work that splits cleanly with no need to talk (use hub), or when usage must stay low"
+shrink = ["fewer-workers", "solo"]
+cost_x_solo = [3.0, 7.0]
+
+[limits]
+agents = 3
+rounds = 2
+
+[[roles]]
+name = "teammate"
+kind = "worker"
+model = "inherit"
+copies = 3
+tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
+
+[[wiring]]
+from = "teammate"
+to = "teammate"
+carries = "messages and claimed tasks"

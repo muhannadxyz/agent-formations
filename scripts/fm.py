@@ -1,0 +1,508 @@
+#!/usr/bin/env python3
+"""Agent Formations command-line tool (stdlib only).
+
+Everything deterministic about formations lives here: loading and checking
+formation files, planning, starting and stopping runs, names, models,
+round caps, hand-off notes and run records. The `run` skill and the hooks
+call it; other scripts can `import fm` with `scripts/` on sys.path. The
+functions live in `scripts/fmlib/` and are all re-exported here, so
+`fm.start_run`, `fm.log_event` and so on work; this file holds the CLI.
+
+State lives only under `<project>/.formations/`:
+
+    .formations/.gitignore          "*"
+    .formations/active              id of the active run (absent = no run)
+    .formations/settings.json       {"mode": "suggest"}
+    .formations/formations/*.toml   custom formations
+    .formations/runs/index.js       window.FORMATION_RUNS = [...]
+    .formations/runs/<id>/run.json  current state of the run
+    .formations/runs/<id>/events.jsonl   one event per line (source of truth)
+    .formations/runs/<id>/events.js      window.FORMATION_EVENTS = [...]
+    .formations/runs/<id>/live.js        window.FORMATION_LIVE = {...}
+    .formations/runs/<id>/record.json    run record, written on stop
+    .formations/runs/<id>/handoff-<agent>.md
+    .formations/view.html           the live view page (`fm.py view`)
+    .formations/export-<date>.json  redacted export (`fm.py export`)
+    .formations/hook-errors.log     internal hook problems (hooks never fail Claude Code)
+    .formations/.lock               lock file (hooks and fm.py may run at the same time)
+    .formations/worktrees/<id>/<agent>/   one git worktree per agent working at the same time
+
+Event shape: {"i": n, "t": iso-time, "ts": epoch, "kind": str,
+"agent": agent id or None, "round": n, "data": {...}}. A `tool` event's data
+uses the keys tool_name, file_path, text, command, exit_code, output
+(last 20 lines) and, when known, duration (seconds).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+if sys.version_info < (3, 11):
+    print(f"error: Agent Formations needs Python 3.11 or newer; this is {sys.version.split()[0]}. "
+          "Fix: install a newer Python (for example from python.org or Homebrew) so that `python3` "
+          "is 3.11 or newer, then try again.", file=sys.stderr)
+    sys.exit(1)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from fmlib.common import *  # noqa: E402,F401,F403  (re-exported: `import fm` gives every name)
+from fmlib.formations import *  # noqa: E402,F401,F403
+from fmlib.planning import *  # noqa: E402,F401,F403
+from fmlib.store import *  # noqa: E402,F401,F403
+from fmlib.runs import *  # noqa: E402,F401,F403
+from fmlib.tools import *  # noqa: E402,F401,F403
+from fmlib.worktrees import *  # noqa: E402,F401,F403
+from fmlib.parallel import *  # noqa: E402,F401,F403
+from fmlib.common import FormationError  # noqa: E402
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def _print_notices(f: dict) -> None:
+    for n in formation_notices(f):
+        print(f"notice: {n}", file=sys.stderr)
+
+
+def _cmd_validate(args) -> int:
+    target = args.target
+    p = Path(target)
+    if target.endswith(".toml") or p.is_file():
+        f = read_formation_file(p)
+    else:
+        f = load_formation(target, args.project)
+    _print_notices(f)
+    problems = validate(f)
+    if not problems:
+        print("ok")
+        return 0
+    for prob in problems:
+        print(f"- {prob}")
+    return 1
+
+
+def _cmd_list(args) -> int:
+    for x in list_formations(args.project):
+        print(f"{x['name']:<16} {x['source']:<9} {x['summary']}")
+    return 0
+
+
+def _print_warnings(name: str, project: Path) -> None:
+    for w in formation_warnings(name, project):
+        print(f"warning: {w}", file=sys.stderr)
+
+
+def _text_arg(args, key: str) -> str:
+    """--<key> text, or the UTF-8 text of --<key>-file (one trailing newline dropped)."""
+    path = getattr(args, f"{key}_file", None)
+    if path is None:
+        return getattr(args, key) or ""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise FormationError(f"--{key}-file {path} does not exist. Fix: write the {key} to that file first, "
+                             f"or pass --{key} \"...\".") from None
+    except (OSError, UnicodeDecodeError) as e:
+        raise FormationError(f"--{key}-file {path} cannot be read as UTF-8 text ({e}). "
+                             "Fix: save the file as plain UTF-8 text.") from None
+    return text[:-1] if text.endswith("\n") else text
+
+
+def _unavailable(args) -> set[str]:
+    return {x.strip() for x in (args.unavailable or "").split(",") if x.strip()}
+
+
+def _cmd_plan(args) -> int:
+    f = load_formation(args.name, args.project)
+    _print_warnings(args.name, args.project)
+    if f.get("needs") == "agent-teams" and not agent_teams_on():
+        print(f"notice: {args.name} needs Claude Code's agent teams, which are off ({TEAMS_ENV} is not 1); "
+              "it would run as hub. This is hub's plan.", file=sys.stderr)
+        f = load_formation("hub", args.project)
+    _print_notices(f)
+    plan = make_plan(f, args.max_rounds, args.names, args.models, args.session_model, args.risky,
+                     _unavailable(args))
+    if args.json:
+        print(json.dumps(plan, indent=1))
+    else:
+        print(format_plan(plan))
+    return 0
+
+
+def _clear_stale(args) -> str | None:
+    rid = clear_stale_active(args.project)
+    if rid:
+        print(stale_notice(rid), file=sys.stderr)
+    return rid
+
+
+def _cmd_start(args) -> int:
+    task, reason = _text_arg(args, "task"), _text_arg(args, "reason")
+    if formations_tracked(args.project):
+        raise tracked_error("start a run")
+    _clear_stale(args)
+    _print_notices(load_formation(args.name, args.project))
+    _print_warnings(args.name, args.project)
+    rid = start_run(args.project, args.name, task, args.picked_by, reason, args.max_rounds,
+                    args.names, args.models, session_model=args.session_model,
+                    unavailable=_unavailable(args), risky=args.risky)
+    _print_run(load_run(args.project, rid))
+    return 0
+
+
+def _print_run(run: dict) -> None:
+    """What the main session needs after start or switch: agents, start commit, warnings."""
+    print(run["id"])
+    for a in run["agents"]:
+        print(f"  {a['label']} - model {a['model']}")
+    if run.get("start_commit"):
+        print(f"start commit: {run['start_commit']}")
+    for w in run.get("warnings", []):
+        print(f"warning: {w}", file=sys.stderr)
+    for n in run.get("fallback_notes", []):
+        print(f"model note: {n}", file=sys.stderr)
+
+
+def _cmd_agent(args) -> int:
+    a = set_agent(args.project, args.agent, args.state, args.note)
+    print(f"{a['label']}: {a['state']}")
+    return 0
+
+
+def _cmd_round(args) -> int:
+    """Start round n, unless it would go past the round cap: then print the shrink step due."""
+    action = next_shrink_step(args.project, args.n)
+    if action:
+        cap = load_run(args.project).get("round_cap")
+        print(f"shrink: {action} (round cap reached: {cap} round{'' if cap == 1 else 's'})")
+        return 0
+    set_round(args.project, args.n)
+    print(f"round {args.n}")
+    return 0
+
+
+def _cmd_mode(args) -> int:
+    if args.mode:
+        set_mode(args.project, args.mode)
+    print(get_mode(args.project))
+    return 0
+
+
+def _cmd_handoff(args) -> int:
+    claims = load_json_file(args.claims, "claims")
+    print(write_handoff(args.project, args.agent, claims))
+    return 0
+
+
+def _cmd_switch(args) -> int:
+    reason = _text_arg(args, "reason")
+    if formations_tracked(args.project):
+        raise tracked_error("switch runs")
+    if _clear_stale(args):
+        raise FormationError(f"there is no run to switch from. Fix: start one with "
+                             f"`fm.py start {args.name} --task \"...\"`.")
+    new_id = switch_run(args.project, args.name, reason, args.picked_by)
+    _print_run(load_run(args.project, new_id))
+    return 0
+
+
+def _cmd_stop(args) -> int:
+    result = getattr(args, "result", "stopped")
+    stale = _clear_stale(args)
+    if stale:
+        if result == "stopped":  # `off`: nothing left to stop
+            return 0
+        raise FormationError(f"run {stale} could not be recorded as {result}: its folder is missing. "
+                             "Fix: start a new run if the work goes on.")
+    if result == "stopped" and not active_id(args.project):
+        print("no formation is running")
+        return 0
+    path = stop_run(args.project, result)
+    print(path)
+    _warn_locked_tests(path)
+    return 0
+
+
+def _warn_locked_tests(record: Path) -> None:
+    try:
+        changed = json.loads(Path(record).read_text()).get("locked_tests_changed") or []
+    except (OSError, ValueError, AttributeError):
+        return
+    if changed:
+        print("warning: locked test files were changed during the run: " + ", ".join(map(str, changed))
+              + ". Ask the person before accepting this work.", file=sys.stderr)
+
+
+def _cmd_blame(args) -> int:
+    print(format_blame(blame(args.project, args.file)))
+    return 0
+
+
+def _cmd_export(args) -> int:
+    print(export(args.project))
+    return 0
+
+
+def _cmd_records(args) -> int:
+    if args.action == "clear":
+        n = records_clear(args.project, args.yes)
+        print(f"deleted {n} run folder(s)")
+        return 0
+    rows = list_records(args.project)
+    if not rows:
+        print("no runs recorded")
+    for r in rows:
+        print(f"{r['id']:<36} {str(r['formation']):<14} {str(r['result']):<8} {r['task']}")
+    return 0
+
+
+def _cmd_statusline(args) -> int:
+    line = statusline(find_project_up(args.project))
+    if line:
+        print(line)
+    return 0
+
+
+def _cmd_statusline_install(args) -> int:
+    msg, _ = statusline_install(args.apply)
+    print(msg)
+    return 0
+
+
+def _cmd_view(args) -> int:
+    print(view(args.project, open_page=not args.no_open))
+    return 0
+
+
+def _cmd_worktrees(args) -> int:
+    if args.remove:
+        removed = remove_worktrees(args.project, args.run)
+        print(f"removed {len(removed)} worktree(s); their branches are kept")
+        return 0
+    if args.n is None:
+        raise FormationError("say how many worktrees to make. Fix: `fm.py worktrees <run> 3`.")
+    warnings: list[str] = []
+    for w in make_worktrees(args.project, args.run, args.n, warnings):
+        print(f"{w['id']} {w['path']} {w['branch']}")
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    return 0
+
+
+def _cmd_events(args) -> int:
+    run = load_run(args.project, args.run)
+    who = find_agent(run, args.agent)["id"] if args.agent else None
+    events = [e for e in read_events(args.project, run["id"]) if who is None or e.get("agent") == who]
+    for e in events[-args.last:] if args.last else events:
+        d = e.get("data") or {}
+        what = d.get("command") or d.get("file_path") or d.get("tool_name") or ""
+        code = f" -> exit {d['exit_code']}" if isinstance(d.get("exit_code"), int) else ""
+        print(f"#{e.get('i')} {e.get('kind')} {e.get('agent') or 'main'} {what}{code}".rstrip())
+    return 0
+
+
+def _cmd_assign(args) -> int:
+    parts = assign_parts(args.project, load_json_file(args.parts, "parts"))
+    for aid, p in parts.items():
+        print(f"{aid}: {', '.join(p['files'])} - {p['task']}")
+    return 0
+
+
+def _cmd_queue(args) -> int:
+    if args.action == "add":
+        if not args.arg:
+            raise FormationError("say which file holds the tasks. Fix: `fm.py queue add tasks.json`.")
+        new = queue_add(args.project, load_json_file(args.arg, "tasks"))
+        print(f"added {len(new)} task(s)")
+        return 0
+    if args.action == "status":
+        run = load_run(args.project)
+        c = queue_counts(run)
+        print(" ".join(f"{k} {v}" for k, v in c.items()))
+        for item in run.get("queue") or []:
+            who = f" ({item['worker']})" if item.get("worker") else ""
+            print(f"{item['id']} {item['state']}{who}: {item['task']}")
+        return 0
+    if args.action == "merged":
+        print(f"file owners cleared; {queue_merged(args.project)} open task(s) left")
+        return 0
+    if not args.arg:
+        raise FormationError(f"say which worker. Fix: `fm.py queue {args.action} worker-1`.")
+    if args.action == "next":
+        item = queue_next(args.project, args.arg)
+        if item is None:
+            print("empty: no task left for you. Stop and give your claims.")
+        else:
+            print(f"task {item['id']}: {item['task']}")
+            print(f"files: {', '.join(item['files'])}")
+            print(f"when finished: queue done {args.arg} {item['id']} (add --failed --note 'why' if it failed)")
+        return 0
+    if args.action == "done":
+        if not args.qid:
+            raise FormationError(f"say which task. Fix: `fm.py queue done {args.arg} q1`.")
+        item = queue_done(args.project, args.arg, args.qid, args.failed, args.note)
+        print(f"{item['id']}: {item['state']}")
+        return 0
+    back = queue_release(args.project, args.arg)
+    print(f"back in the queue: {', '.join(back) if back else 'nothing'}")
+    return 0
+
+
+def _cmd_deadlines(args) -> int:
+    soft, hard = stop_deadlines(args.project)
+    print(f"soft {soft} hard {hard}")
+    return 0
+
+
+def _add_run_flags(p, task: bool) -> None:
+    p.add_argument("name")
+    if task:
+        g = p.add_mutually_exclusive_group(required=True)
+        g.add_argument("--task", help="the task, as text")
+        g.add_argument("--task-file", metavar="PATH", help="read the task from this UTF-8 text file")
+        p.add_argument("--picked-by", choices=("person", "ai"), default="person")
+        _add_reason_flags(p)
+    p.add_argument("--max-rounds", type=int, metavar="N",
+                   help="at most N rounds (lowers the formation's own round limit)")
+    p.add_argument("--names", help="friendly, or role=Name,role=Name")
+    p.add_argument("--models", help="role=model,role=model")
+    p.add_argument("--session-model", default=os.environ.get("FORMATIONS_SESSION_MODEL", ""),
+                   help="the main session's model, so checkers can differ from it")
+    p.add_argument("--unavailable", help="models that cannot be used, comma separated")
+    p.add_argument("--risky", action="store_true", help="treat the work as risky")
+
+
+def _add_reason_flags(p) -> None:
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--reason", default="", help="why this formation, as text")
+    g.add_argument("--reason-file", metavar="PATH", help="read the reason from this UTF-8 text file")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="fm.py", description="Agent Formations tool")
+    ap.add_argument("--project", type=Path, default=Path.cwd(),
+                    help="project folder (default: current folder)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("validate", help="check a formation file or name")
+    p.add_argument("target")
+    p.set_defaults(func=_cmd_validate)
+
+    p = sub.add_parser("list", help="list formations")
+    p.set_defaults(func=_cmd_list)
+
+    p = sub.add_parser("plan", help="show what a run would do (runs nothing)")
+    _add_run_flags(p, task=False)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=_cmd_plan)
+
+    p = sub.add_parser("start", help="start a run")
+    _add_run_flags(p, task=True)
+    p.set_defaults(func=_cmd_start)
+
+    p = sub.add_parser("agent", help="set an agent's state")
+    p.add_argument("agent")
+    p.add_argument("state", choices=AGENT_STATES)
+    p.add_argument("--note")
+    p.set_defaults(func=_cmd_agent)
+
+    p = sub.add_parser("round", help="start round N, or print the shrink step due if N is past the round cap")
+    p.add_argument("n", type=int)
+    p.set_defaults(func=_cmd_round)
+
+    p = sub.add_parser("mode", help="show or set who picks the formation")
+    p.add_argument("mode", nargs="?", choices=MODES)
+    p.set_defaults(func=_cmd_mode)
+
+    p = sub.add_parser("handoff", help="write an agent's hand-off note")
+    p.add_argument("agent")
+    p.add_argument("--claims", required=True, help="JSON file with the agent's claims")
+    p.set_defaults(func=_cmd_handoff)
+
+    p = sub.add_parser("switch", help="switch the active run to another formation")
+    p.add_argument("name")
+    _add_reason_flags(p)
+    p.add_argument("--picked-by", choices=("person", "ai"), default="person")
+    p.set_defaults(func=_cmd_switch)
+
+    p = sub.add_parser("off", help="stop the active run (result: stopped)")
+    p.set_defaults(func=_cmd_stop)
+
+    p = sub.add_parser("stop", help="stop the active run with a result")
+    p.add_argument("--result", choices=RESULTS, required=True)
+    p.set_defaults(func=_cmd_stop)
+
+    p = sub.add_parser("blame", help="show which agent wrote each line of a file")
+    p.add_argument("file")
+    p.set_defaults(func=_cmd_blame)
+
+    p = sub.add_parser("export", help="write all records and events, with secrets redacted")
+    p.set_defaults(func=_cmd_export)
+
+    p = sub.add_parser("records", help="list run records, or clear them (needs --yes)")
+    p.add_argument("action", nargs="?", choices=("list", "clear"), default="list")
+    p.add_argument("--yes", action="store_true", help="really delete .formations/runs")
+    p.set_defaults(func=_cmd_records)
+
+    p = sub.add_parser("statusline", help="print the one-line status of the active run")
+    p.set_defaults(func=_cmd_statusline)
+
+    p = sub.add_parser("statusline-install", help="show (or with --apply write) the status line setting")
+    p.add_argument("--apply", action="store_true", help="write ~/.claude/settings.json (keeps a .bak)")
+    p.set_defaults(func=_cmd_statusline_install)
+
+    p = sub.add_parser("worktrees", help="make (or --remove) a git worktree per agent working at the same time")
+    p.add_argument("run", help="run id")
+    p.add_argument("n", nargs="?", type=int, help="how many entrants get a worktree")
+    p.add_argument("--remove", action="store_true", help="remove the worktrees, keeping their branches")
+    p.set_defaults(func=_cmd_worktrees)
+
+    p = sub.add_parser("events", help="list a run's events, to find fact numbers for hand-off claims")
+    p.add_argument("--agent", help="only this agent's events (id, name or label)")
+    p.add_argument("--run", help="run id (default: the active run)")
+    p.add_argument("--last", type=int, help="only the last N events")
+    p.set_defaults(func=_cmd_events)
+
+    p = sub.add_parser("assign", help="give hub or team agents their part and the files they own")
+    p.add_argument("parts", help='JSON file: [{"agent": "helper-1", "task": "...", "files": ["src/a.py"]}]')
+    p.set_defaults(func=_cmd_assign)
+
+    p = sub.add_parser("queue", help="swarm task queue: add, next, done, release, merged, status")
+    p.add_argument("action", choices=("add", "next", "done", "release", "merged", "status"))
+    p.add_argument("arg", nargs="?", help="tasks file (add) or worker id (next, done, release)")
+    p.add_argument("qid", nargs="?", help="task id (done)")
+    p.add_argument("--failed", action="store_true", help="done: the task could not be finished")
+    p.add_argument("--note", help="done: a short note")
+    p.set_defaults(func=_cmd_queue)
+
+    p = sub.add_parser("deadlines", help="print the soft and hard stop deadlines in seconds")
+    p.set_defaults(func=_cmd_deadlines)
+
+    p = sub.add_parser("view", help="copy the live view page into .formations/ and open it")
+    p.add_argument("--no-open", action="store_true", help="only print the page's file:// address")
+    p.set_defaults(func=_cmd_view)
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    args.project = Path(args.project).resolve()
+    if not args.project.is_dir():
+        print(f"error: project folder {args.project} does not exist. "
+              "Fix: pass an existing folder with --project, or run from inside the project.", file=sys.stderr)
+        return 1
+    try:
+        return args.func(args)
+    except FormationError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    except Exception as e:  # never show a traceback to the person
+        print(f"error: unexpected problem ({type(e).__name__}: {e}). "
+              "Fix: check the files under .formations/ and try again.", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
