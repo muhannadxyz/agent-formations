@@ -85,7 +85,8 @@ def _cmd_validate(args) -> int:
 
 def _cmd_list(args) -> int:
     for x in list_formations(args.project):
-        print(f"{x['name']:<16} {x['source']:<9} {x['summary']}")
+        off = " (agent teams are off, so it runs as hub)" if x.get("needs") == "agent-teams" and not agent_teams_on() else ""
+        print(f"{x['name']:<16} {x['source']:<9} {x['summary']}{off}")
     return 0
 
 

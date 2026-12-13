@@ -108,10 +108,11 @@ def list_formations(project: Path) -> list[dict]:
         for p in sorted(d.glob("*.toml")):
             try:
                 f = read_formation_file(p)
-                summary = str(f.get("summary", ""))
+                summary, needs = str(f.get("summary", "")), f.get("needs")
             except FormationError:
-                summary = "(file has errors; run validate)"
-            found[p.stem] = {"name": p.stem, "source": source, "summary": summary, "path": str(p)}
+                summary, needs = "(file has errors; run validate)", None
+            found[p.stem] = {"name": p.stem, "source": source, "summary": summary, "path": str(p),
+                             "needs": needs}
     return [found[k] for k in sorted(found)]
 
 

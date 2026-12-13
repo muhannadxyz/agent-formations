@@ -73,6 +73,24 @@ class TestTeamFallback(ProjectCase):
         self.assertIn("it would run as hub", r.stderr)
         self.assertIn("Formation: hub", r.stdout)
 
+    def test_list_marks_team_when_agent_teams_off(self):
+        env = dict(os.environ)
+        env.pop(fm.TEAMS_ENV, None)
+        with mock.patch.dict(os.environ, env, clear=True):
+            r = run_cli(self.project, "list")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        team = [line for line in r.stdout.splitlines() if line.startswith("team ")]
+        self.assertEqual(len(team), 1, r.stdout)
+        self.assertIn("(agent teams are off, so it runs as hub)", team[0])
+        hub = [line for line in r.stdout.splitlines() if line.startswith("hub ")]
+        self.assertNotIn("agent teams", hub[0])
+
+    def test_list_plain_when_agent_teams_on(self):
+        with mock.patch.dict(os.environ, {fm.TEAMS_ENV: "1"}):
+            r = run_cli(self.project, "list")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("agent teams are off", r.stdout)
+
 
 class TestAreas(ProjectCase):
     def setUp(self):
