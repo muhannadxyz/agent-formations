@@ -156,6 +156,7 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 | **Hub** | 1.5–3× | ●●●● | ●● | ●● | Separate parts in separate files | Parts that turn out to depend on each other |
 | **Team** | 3–7× | ●●● | ●●● | ●●●● | Work that needs discussion | The most expensive; needs agent teams |
 | **Swarm** | 2–10×, grows with tasks | ●●●●● | ● | ● | Many small, similar tasks | Tasks that share files wait for each other |
+| **Factory line** | 4–7× | ●● | ●●●●● | ●● | Features that need a spec, several reviews and your sign-off | The slowest; risky changes always come back to you |
 
 **Solo.** One worker does the whole task and the main session checks it.
 
@@ -198,6 +199,17 @@ files for the run, so two workers never edit the same file. Their branches
 are merged one at a time, with checks after every few, and a branch that
 breaks the checks is found and left out.
 
+**Factory line.** A software-factory line in one formation. A spec writer
+turns the request into numbered acceptance criteria; a builder builds it;
+the checks run; then four reviewers look at the change at the same time
+(security on Opus; code, UX and UI design on Sonnet, with UX and UI skipped
+when no screen files changed). Every finding must come with a command that
+fails because of the problem, and it stays open until that same command
+passes after the fix, for up to 2 fix rounds. An approver ticks each
+criterion with a passing command and says ready or needs you. Login,
+payments, migrations, CI or deploy files and new dependencies always need
+you. Nothing is merged until you type `approve`, and nothing is ever pushed.
+
 ## Commands
 
 Every command starts with `/formations:run`.
@@ -217,6 +229,9 @@ Every command starts with `/formations:run`.
 | `records clear` | Delete all run records (asks first) |
 | `export` | Write a shareable copy of run records with secrets removed |
 | `statusline` | Add a one-line run status to your status line (asks first) |
+| `approve <run>` | Merge a finished run's branch into the branch it started from. Never pushes |
+| `rework <run> "<what to change>"` | Send a finished run back: a new run on the same branch with your note |
+| `reject <run>` | Drop a finished run; its branch is kept |
 
 With nothing after it, the command shows the current mode, the formations
 you can use and this list.

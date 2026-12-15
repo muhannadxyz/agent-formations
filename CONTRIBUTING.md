@@ -7,7 +7,8 @@ Thanks for helping. Issues and pull requests are welcome.
 - **Standard library only.** Python 3.11+, no third-party packages, no
   network calls, no telemetry.
 - **State only under `.formations/`** in the user's project. Never write to
-  the user's main branch.
+  the user's main branch, except `approve`, which merges a finished run only
+  when the person types it, and never pushes.
 - **No tracebacks for users.** Errors are one line, `error: ... Fix: ...`,
   with exit code 1 (a mistyped command or option gets the usual usage
   message and exit code 2). Hooks always exit 0 and stay fast when no run is active.

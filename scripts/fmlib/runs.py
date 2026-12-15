@@ -16,6 +16,7 @@ from .store import (_git_out, _is_branch, _is_commit, _locked, _now_iso, _prepar
                     _write_atomic, active_id, clear_active, clear_stale_active, fdir, find_agent, formations_tracked,
                     get_mode, is_git_repo, is_run_id, is_under, load_run, log_event, read_events, run_dir, save_run,
                     tracked_error)
+from .line import open_findings, track_findings
 from .testfiles import locked_tests_changed
 from .tools import redact
 
@@ -41,7 +42,8 @@ def _new_run_id(project: Path, name: str) -> str:
 
 def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, max_rounds, names: str | None,
               models: str | None, *, session_model: str = "", unavailable=(), risky: bool = False,
-              from_run: str | None = None, keep_branch: str | None = None, effort: str | None = None) -> str:
+              from_run: str | None = None, keep_branch: str | None = None, effort: str | None = None,
+              base_branch: str | None = None) -> str:
     """Start a run: write its files, mark it active, make its branch. Returns the run id.
 
     `max_rounds` (None, or a whole number) lowers the formation's own round limit.
@@ -75,6 +77,8 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
             raise FormationError(f"run {cur} is already active. Fix: use `fm.py switch {name}` "
                                  "or stop it first with `fm.py off`.")
         rid = _new_run_id(project, name)
+        if base_branch is None and is_git_repo(project):
+            base_branch = _git_out(project, "branch", "--show-current") or None  # where `approve` merges to
         branch, start_commit, warnings = _prepare_branch(project, rid, keep_branch)
         if fallback:
             warnings.insert(0, fallback)
@@ -87,11 +91,13 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
             "round": 1, "limits": limits, "shrink": list(f.get("shrink", [])),
             "done_rule": f.get("done", ""), "risky": bool(risky), "session_model": session_model,
             "models": picked, "efforts": efforts, "fallback_notes": notes, "agents": agents,
-            "branch": branch, "start_commit": start_commit, "from_run": from_run,
+            "branch": branch, "base_branch": base_branch, "start_commit": start_commit, "from_run": from_run,
             "switches": [], "warnings": warnings, "needs": f.get("needs"),
             "wiring": [{k: str(w.get(k, "")) for k in ("from", "to", "carries")}
                        for w in f.get("wiring", []) if isinstance(w, dict)],
         }
+        if f["engine"] == "line":
+            run["findings"] = []
         if f.get("queue"):
             run["queue"], run["owners"] = [], {}
             if f.get("tasks_per_worker"):
@@ -194,8 +200,8 @@ def _check_claims(claims) -> list[dict]:
                                  "Fix: use \"fail\" only for a command that is meant to fail, such as a new test "
                                  "run on the old code.")
         item = {"status": c["status"], "text": c["text"], "fact": fact}
-        if expect == "fail":
-            item["expect"] = "fail"
+        if expect == "fail" or (c["status"] == "failed" and c.get("expect") == "pass"):
+            item["expect"] = expect
         out.append(item)
     return out
 
@@ -205,6 +211,9 @@ def verify_claim(claim: dict, events: list[dict], agent: str | None = None) -> s
 
     A fact supports a claim only if it is a `tool` event recorded for the
     claiming agent; the run's start event or another agent's event never does.
+    A `failed` claim (a finding) must point to a command that failed because
+    of the problem; one that passed supports it only when the claim says
+    `"expect": "pass"` (its output is the proof, for a person to read).
     """
     fact = claim["fact"]
     ev = events[fact] if fact is not None and 0 <= fact < len(events) else None
@@ -215,6 +224,11 @@ def verify_claim(claim: dict, events: list[dict], agent: str | None = None) -> s
         failed = code != 0
         if failed != (claim.get("expect") == "fail"):
             return "contradicted"
+    if claim["status"] == "failed":
+        if not ev.get("data", {}).get("command"):
+            return "unsupported"  # a finding's proof is a command, not a file read
+        if code == 0 and claim.get("expect") != "pass":
+            return "unsupported"
     return "supported"
 
 
@@ -302,11 +316,23 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
             extra = ""
             if v == "unsupported" and c["status"] == "done":
                 extra = " (shown as half-done)"
+            elif v == "unsupported" and c["status"] == "failed":
+                extra = (" (a finding needs a command of this agent's that fails because of the problem; "
+                         "not proven, so it does not block)")
+            elif v == "supported" and c["status"] == "failed" and c.get("expect") == "pass":
+                extra = " (its command passed: the output is the proof, so read it before acting)"
             elif v == "contradicted":
                 extra = f" (fact #{c['fact']} exited {events[c['fact']]['data']['exit_code']}; facts win)"
             L.append(f"- {c['text']}: {v}{extra}")
         if not claims:
             L.append("Nothing to verify.")
+        if "findings" in run:
+            changed = track_findings(run, aid, (find_agent(run, aid) if aid != "main" else {}).get("kind"),
+                                     claims, results, events)
+            if changed:
+                L += ["", "## FINDINGS", "", "Proven findings stay open until their own command passes again.", ""]
+                L += [f"- {x}" for x in changed]
+                save_run(project, run)
         if locked:
             L.append("- Locked test files were changed: ask the person before accepting this work.")
         path = run_dir(project, run["id"]) / f"handoff-{aid}.md"
@@ -371,7 +397,10 @@ def build_record(project: Path, run: dict) -> dict:
         "checks": _checks(events), "check_durations": _durations(events),
         "fallback_notes": run.get("fallback_notes", []), "branch": run.get("branch"),
         "start_commit": run.get("start_commit"),
-        "end_commit": _git_out(project, "rev-parse", "HEAD") if is_git_repo(project) else None,
+        "end_commit": (_git_out(project, "rev-parse", "--verify", "--quiet", f"refs/heads/{run['branch']}")
+                       if _is_branch(run.get("branch")) else None)
+                      or (_git_out(project, "rev-parse", "HEAD") if is_git_repo(project) else None),
+        "base_branch": run.get("base_branch"), "findings": run.get("findings"), "decision": run.get("decision"),
         "files_touched": touched_paths(project, run["id"]),
         "locked_tests_changed": _locked_tests_of_run(project, run),
     }
@@ -408,6 +437,12 @@ def stop_run(project: Path, result: str) -> Path:
         raise FormationError(f"result '{result}' is unknown. Fix: use one of {', '.join(RESULTS)}.")
     with _locked(project):
         run = load_run(project)
+        still = open_findings(run)
+        if result == "done" and still:
+            raise FormationError(
+                f"{len(still)} proven finding(s) are still open ({', '.join(f['id'] for f in still)}), so the run "
+                "can't finish as done. Fix: re-run each finding's command after the fix and close it "
+                "(`fm.py findings`), or finish with --result failed and hand the findings to the person.")
         for a in run["agents"]:
             if a["state"] in ("waiting", "working"):
                 a["state"] = "stopped"
@@ -442,7 +477,8 @@ def switch_run(project: Path, new_name: str, reason: str, picked_by: str) -> str
         stop_run(project, "stopped")
         new_id = start_run(project, new_name, old["task"], picked_by, reason, old.get("max_rounds"), None, None,
                            session_model=old.get("session_model", ""), risky=run_is_risky(project, old),
-                           from_run=old["id"], keep_branch=old.get("branch") if _is_branch(old.get("branch")) else None)
+                           from_run=old["id"], keep_branch=old.get("branch") if _is_branch(old.get("branch")) else None,
+                           base_branch=old.get("base_branch"))
         old = load_run(project, old["id"])
         old.setdefault("switches", []).append({"to": new_name, "to_run": new_id, "reason": reason or "",
                                                "picked_by": picked_by, "at": _now_iso()})

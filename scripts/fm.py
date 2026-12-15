@@ -55,6 +55,7 @@ from fmlib.runs import *  # noqa: E402,F401,F403
 from fmlib.tools import *  # noqa: E402,F401,F403
 from fmlib.worktrees import *  # noqa: E402,F401,F403
 from fmlib.parallel import *  # noqa: E402,F401,F403
+from fmlib.line import *  # noqa: E402,F401,F403
 from fmlib.common import FormationError  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -354,6 +355,64 @@ def _cmd_queue(args) -> int:
     return 0
 
 
+def _cmd_findings(args) -> int:
+    if args.action == "close":
+        if not args.id or args.fact is None:
+            raise FormationError("say which finding and which event closes it. "
+                                 "Fix: `fm.py findings close f1 --fact 42`.")
+        f = close_finding(args.project, args.id, args.fact)
+        print(f"{f['id']}: {f['state']}")
+        return 0
+    run = load_run(args.project, args.run)
+    rows = run.get("findings")
+    if rows is None:
+        print("this run does not track findings (only Factory line does)")
+        return 0
+    if not rows:
+        print("no proven findings")
+    for f in rows:
+        extra = f" by #{f['closed_by']}" if f.get("closed_by") is not None else ""
+        repeat = " REPEAT: it came back after a fix; stop and hand it to the person" if f.get("repeat") else ""
+        print(f"{f['id']} {f['state']}{extra} ({f['agent']}, round {f['round']}, fact #{f['fact']}): {f['text']}")
+        print(f"   command: {f['command']}{repeat}")
+    return 0
+
+
+def _cmd_risk(args) -> int:
+    rep = risk_report(args.project, load_run(args.project, args.run))
+    print(f"screen files changed: {'yes' if rep['screens'] else 'no'}")
+    if not rep["reasons"]:
+        print("low risk")
+    for r in rep["reasons"]:
+        print(f"needs the person: {r}")
+    return 0
+
+
+def _cmd_approve(args) -> int:
+    out = approve_run(args.project, args.run)
+    print(f"merged {out['branch']} into {out['base']} ({out['commit']}). Nothing was pushed.")
+    if out["open"]:
+        print(f"warning: {len(out['open'])} proven finding(s) were still open: "
+              + ", ".join(f["id"] for f in out["open"]), file=sys.stderr)
+    return 0
+
+
+def _cmd_reject(args) -> int:
+    run = reject_run(args.project, args.run, _text_arg(args, "note"))
+    print(f"{run['id']}: rejected; branch {run.get('branch') or 'none'} is kept")
+    return 0
+
+
+def _cmd_rework(args) -> int:
+    if formations_tracked(args.project):
+        raise tracked_error("start a run")
+    if active_id(args.project):
+        raise FormationError(f"run {active_id(args.project)} is active. Fix: stop it first with `fm.py off`.")
+    rid = rework_run(args.project, args.run, _text_arg(args, "note"))
+    _print_run(load_run(args.project, rid))
+    return 0
+
+
 def _cmd_deadlines(args) -> int:
     soft, hard = stop_deadlines(args.project)
     print(f"soft {soft} hard {hard}")
@@ -481,6 +540,35 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--failed", action="store_true", help="done: the task could not be finished")
     p.add_argument("--note", help="done: a short note")
     p.set_defaults(func=_cmd_queue)
+
+    p = sub.add_parser("findings", help="Factory line: list proven findings, or close one with a passing re-run")
+    p.add_argument("action", nargs="?", choices=("list", "close"), default="list")
+    p.add_argument("id", nargs="?", help="finding id (close)")
+    p.add_argument("--fact", type=int, help="close: the event number of the passing re-run")
+    p.add_argument("--run", help="run id (default: the active run)")
+    p.set_defaults(func=_cmd_findings)
+
+    p = sub.add_parser("risk", help="Factory line: why the run needs the person, and whether screens changed")
+    p.add_argument("--run", help="run id (default: the active run)")
+    p.set_defaults(func=_cmd_risk)
+
+    p = sub.add_parser("approve", help="the person approves a finished run: merge its branch locally, no push")
+    p.add_argument("run", help="run id")
+    p.set_defaults(func=_cmd_approve)
+
+    p = sub.add_parser("reject", help="the person rejects a finished run; its branch is kept")
+    p.add_argument("run", help="run id")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--note", default="", help="why, as text")
+    g.add_argument("--note-file", metavar="PATH", help="read the note from this UTF-8 text file")
+    p.set_defaults(func=_cmd_reject)
+
+    p = sub.add_parser("rework", help="send a finished run back with the person's note, as a new run on its branch")
+    p.add_argument("run", help="run id")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--note", help="what to change, as text")
+    g.add_argument("--note-file", metavar="PATH", help="read the note from this UTF-8 text file")
+    p.set_defaults(func=_cmd_rework)
 
     p = sub.add_parser("deadlines", help="print the soft and hard stop deadlines in seconds")
     p.set_defaults(func=_cmd_deadlines)

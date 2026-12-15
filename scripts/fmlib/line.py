@@ -1,0 +1,249 @@
+"""Factory line (engine "line"): proven findings, the risk check, and the person's approve, rework or reject.
+
+Findings. When a critic's hand-off note has a `failed` claim that its facts
+support, it becomes an open finding, keyed by its command. It closes only
+when a later recorded run of the same command (by any agent, or the main
+session) passes. A finding whose command comes back after it was closed is
+a repeat: the line stops and hands it to the person.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from .common import FormationError
+from .formations import ALWAYS_ASK, load_formation
+from .planning import RISKY_RE
+from .store import (_git, _git_out, _is_branch, _locked, _now_iso, is_git_repo, load_run, log_event,
+                    read_events, run_dir, save_run)
+
+# what each always_ask word means, by changed file path
+ASK_RE = {
+    "migrations": re.compile(r"(^|/)(migrations?|migrate|alembic|db/migrate)/|\.sql$", re.IGNORECASE),
+    "ci": re.compile(r"(^|/)\.github/|(^|/)\.gitlab-ci\.yml$|(^|/)\.circleci/|(^|/)Jenkinsfile$"
+                     r"|(^|/)azure-pipelines\.yml$|(^|/)\.buildkite/", re.IGNORECASE),
+    "deploy": re.compile(r"(^|/)(Dockerfile|docker-compose[^/]*\.ya?ml|Procfile|vercel\.json|netlify\.toml"
+                         r"|fly\.toml|app\.ya?ml)$|(^|/)(deploy|k8s|kubernetes|helm|terraform|infra)/|\.tf$",
+                         re.IGNORECASE),
+    "new-dependency": re.compile(r"(^|/)(package\.json|package-lock\.json|yarn\.lock|pnpm-lock\.yaml"
+                                 r"|requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|uv\.lock|Pipfile(\.lock)?"
+                                 r"|go\.mod|go\.sum|Cargo\.toml|Cargo\.lock|Gemfile(\.lock)?|composer\.json"
+                                 r"|pom\.xml|build\.gradle(\.kts)?)$", re.IGNORECASE),
+}
+ASK_WORDS = {"migrations": "a database migration", "ci": "CI configuration", "deploy": "deploy configuration",
+             "new-dependency": "dependencies"}
+SCREEN_RE = re.compile(r"\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less|html?|erb|hbs|ejs|njk|liquid"
+                       r"|swift|xib|storyboard|kt|dart)$|(^|/)(components?|views?|pages|screens|ui|templates)/",
+                       re.IGNORECASE)
+
+
+# ---------------------------------------------------------------------------
+# Findings
+# ---------------------------------------------------------------------------
+
+def _command_of(ev: dict | None) -> str | None:
+    cmd = (ev or {}).get("data", {}).get("command")
+    return cmd.strip() if isinstance(cmd, str) and cmd.strip() else None
+
+
+def _passed(ev: dict | None) -> bool:
+    return bool(ev) and ev.get("kind") == "tool" and ev.get("data", {}).get("exit_code") == 0
+
+
+def track_findings(run: dict, aid: str, kind: str | None, claims: list[dict], results: list[str],
+                   events: list[dict]) -> list[str]:
+    """Update run["findings"] from one hand-off note. Returns what changed, as short lines."""
+    findings = run.setdefault("findings", [])
+    changed = []
+    if kind == "critic":
+        for c, v in zip(claims, results):
+            if c["status"] != "failed" or v != "supported":
+                continue
+            ev = events[c["fact"]]
+            cmd = _command_of(ev)
+            same = [f for f in findings if f["command"] == cmd]
+            if any(f["state"] == "open" for f in same):
+                continue  # already open: the same finding from another reviewer or round
+            f = {"id": f"f{len(findings) + 1}", "agent": aid, "text": c["text"], "command": cmd,
+                 "fact": c["fact"], "round": run.get("round", 1), "state": "open", "closed_by": None,
+                 "repeat": bool(same)}
+            findings.append(f)
+            changed.append(f"{f['id']} open{' (REPEAT)' if f['repeat'] else ''}: {f['text']}")
+    for c, v in zip(claims, results):  # a passing re-run of a finding's command closes it
+        if c["status"] == "done" and v == "supported":
+            changed += _close_by(findings, events, c["fact"])
+    return changed
+
+
+def _close_by(findings: list[dict], events: list[dict], fact: int | None) -> list[str]:
+    ev = events[fact] if isinstance(fact, int) and 0 <= fact < len(events) else None
+    cmd = _command_of(ev)
+    if not cmd or not _passed(ev):
+        return []
+    out = []
+    for f in findings:
+        if f["state"] == "open" and f["command"] == cmd and fact > f["fact"]:
+            f["state"], f["closed_by"] = "closed", fact
+            out.append(f"{f['id']} closed by #{fact}")
+    return out
+
+
+def open_findings(run: dict) -> list[dict]:
+    return [f for f in run.get("findings") or [] if f.get("state") == "open"]
+
+
+def close_finding(project: Path, fid: str, fact: int) -> dict:
+    """Close a finding with a recorded passing run of its own command (by the main session or any agent)."""
+    with _locked(project):
+        run = load_run(project)
+        f = next((x for x in run.get("findings") or [] if x["id"] == fid), None)
+        if f is None:
+            raise FormationError(f"there is no finding {fid}. Fix: use an id from `fm.py findings`.")
+        if f["state"] != "open":
+            return f
+        events = read_events(project, run["id"])
+        ev = events[fact] if 0 <= fact < len(events) else None
+        if _command_of(ev) != f["command"] or not _passed(ev) or fact <= f["fact"]:
+            raise FormationError(
+                f"event #{fact} is not a passing run of `{f['command']}` recorded after the finding (#{f['fact']}). "
+                "Fix: run exactly that command again after the fix, then pass its event number from "
+                "`fm.py events --last 5`.")
+        f["state"], f["closed_by"] = "closed", fact
+        save_run(project, run)
+        log_event(project, "finding", {"id": fid, "state": "closed", "fact": fact})
+        return f
+
+
+# ---------------------------------------------------------------------------
+# Risk
+# ---------------------------------------------------------------------------
+
+def changed_files(project: Path, run: dict) -> list[str]:
+    """Files the run changed: its branch against the start commit, plus new files."""
+    if not is_git_repo(project) or not run.get("start_commit"):
+        return []
+    files = set((_git_out(project, "diff", "--name-only", "--end-of-options", run["start_commit"]) or "")
+                .splitlines())
+    files |= set((_git_out(project, "ls-files", "--others", "--exclude-standard") or "").splitlines())
+    return sorted(f for f in files if f and not f.startswith(".formations/"))
+
+
+def risk_report(project: Path, run: dict | None = None) -> dict:
+    """Why the approver must hand this run to the person (empty = low risk), and whether screens changed."""
+    run = run or load_run(project)
+    files = changed_files(project, run)
+    try:
+        ask = load_formation(run["formation"], project).get("always_ask", [])
+    except FormationError:
+        ask = list(ALWAYS_ASK)
+    reasons = []
+    if run.get("risky"):
+        reasons.append("the work was marked risky when it started")
+    risky = [p for p in files if RISKY_RE.search(p)]
+    if risky:
+        reasons.append("touches login, payments, sessions, secrets or personal data: " + ", ".join(risky[:5]))
+    for word in ask:
+        hits = [p for p in files if ASK_RE[word].search(p)]
+        if hits:
+            reasons.append(f"changes {ASK_WORDS[word]}: " + ", ".join(hits[:5]))
+    still = open_findings(run)
+    if still:
+        reasons.append(f"{len(still)} proven finding(s) still open: " + ", ".join(f["id"] for f in still))
+    if any(f.get("repeat") for f in run.get("findings") or []):
+        reasons.append("a finding came back after it was fixed")
+    return {"files": files, "reasons": reasons, "screens": any(SCREEN_RE.search(p) for p in files)}
+
+
+# ---------------------------------------------------------------------------
+# The person's decision on a finished run
+# ---------------------------------------------------------------------------
+
+def _local_branch(project: Path, name) -> bool:
+    """`name` is a plain local branch that exists (the branch a run started from)."""
+    return (isinstance(name, str) and bool(name) and not name.startswith("-") and ".." not in name
+            and bool(_git_out(project, "rev-parse", "--verify", "--quiet", f"refs/heads/{name}")))
+
+
+def _finished(project: Path, rid: str) -> dict:
+    run = load_run(project, rid)
+    if run.get("state") == "active":
+        raise FormationError(f"run {rid} is still running. Fix: wait until it finishes, or stop it with `fm.py off`.")
+    return run
+
+
+def _decide(project: Path, run: dict, choice: str, note: str = "") -> None:
+    from .runs import _write_record  # runs imports this module
+    run["decision"] = {"choice": choice, "by": "person", "note": note, "at": _now_iso()}
+    save_run(project, run)
+    log_event(project, "decision", {"choice": choice, "note": note}, rid=run["id"])
+    _write_record(project, run)
+
+
+def approve_run(project: Path, rid: str) -> dict:
+    """The person's approve: merge the run's branch into the branch it started from. Never pushes."""
+    project = Path(project)
+    with _locked(project):
+        run = _finished(project, rid)
+        branch, base = run.get("branch"), run.get("base_branch")
+        if not is_git_repo(project) or not branch or not _is_branch(branch):
+            raise FormationError(f"run {rid} has no branch to merge. Fix: its changes are already in place.")
+        if not _local_branch(project, base) or base == branch:
+            raise FormationError(f"run {rid} does not know which branch it started from. "
+                                 f"Fix: merge it yourself: `git checkout <your branch>` then `git merge --no-ff {branch}`.")
+        if _git_out(project, "status", "--porcelain"):
+            raise FormationError("the project has uncommitted changes, so nothing was merged. "
+                                 "Fix: commit or stash them, then approve again.")
+        if not _git_out(project, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"):
+            raise FormationError(f"branch {branch} is gone. Fix: nothing to merge.")
+        r = _git(project, "checkout", "-q", base)
+        if r is None or r.returncode != 0:
+            raise FormationError(f"could not switch to {base} ({(r.stderr.strip() if r else 'git not found')}). "
+                                 "Fix: resolve that, then approve again.")
+        title = (run.get("task") or "").strip().splitlines()[0][:72] if (run.get("task") or "").strip() else rid
+        r = _git(project, "merge", "--no-ff", "-m", f"Merge {branch}: {title}", "--end-of-options", branch)
+        if r is None or r.returncode != 0:
+            conflict = bool(_git_out(project, "diff", "--name-only", "--diff-filter=U"))
+            _git(project, "merge", "--abort")
+            if conflict:
+                raise FormationError(f"{branch} does not merge cleanly into {base}, so nothing was merged. "
+                                     "Fix: send it back with rework, or merge it by hand.")
+            err = (r.stderr.strip().splitlines() or ["git not found"])[-1] if r is not None else "git not found"
+            raise FormationError(f"git could not merge {branch} into {base} ({err}), so nothing was merged. "
+                                 "Fix: resolve that, then approve again.")
+        merged = _git_out(project, "rev-parse", "HEAD")
+        _decide(project, run, "approved")
+        return {"base": base, "branch": branch, "commit": merged, "open": open_findings(run)}
+
+
+def reject_run(project: Path, rid: str, note: str = "") -> dict:
+    with _locked(project):
+        run = _finished(project, rid)
+        _decide(project, run, "rejected", note)
+        return run
+
+
+def rework_run(project: Path, rid: str, note: str) -> str:
+    """Send a finished run back: a new run of the same formation on the same branch, with the person's note."""
+    from .runs import start_run  # runs imports this module
+    if not note.strip():
+        raise FormationError("rework needs a note saying what to change. Fix: pass --note-file with the note.")
+    project = Path(project)
+    run = _finished(project, rid)
+    branch = run.get("branch")
+    if is_git_repo(project) and branch and _is_branch(branch):
+        if _git_out(project, "status", "--porcelain"):
+            raise FormationError("the project has uncommitted changes. Fix: commit or stash them, then rework again.")
+        r = _git(project, "checkout", "-q", branch)
+        if r is None or r.returncode != 0:
+            raise FormationError(f"could not switch to {branch}. Fix: check that the branch still exists.")
+    task = f"{run.get('task', '')}\n\nRework requested by the person:\n{note.strip()}"
+    with _locked(project):
+        _decide(project, load_run(project, rid), "rework", note.strip())
+    return start_run(project, run["formation"], task, "person", "rework of " + rid, run.get("max_rounds"), None,
+                     None, session_model=run.get("session_model", ""), risky=bool(run.get("risky")),
+                     from_run=rid, keep_branch=branch if branch and _is_branch(branch) else None,
+                     base_branch=run.get("base_branch"))
+
+
+__all__ = ["approve_run", "changed_files", "close_finding", "open_findings", "reject_run", "rework_run",
+           "risk_report", "track_findings"]

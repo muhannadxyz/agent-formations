@@ -8,7 +8,7 @@
     {
       "name": "formations",
       "source": "./",
-      "description": "Run Claude Code sub-agents and agent teams in named formations (Solo, Critic pair, Relay, Contest, Hub, Team, Swarm) with round and agent caps, fact-based hand-off notes, run records and a live view."
+      "description": "Run Claude Code sub-agents and agent teams in named formations (Solo, Critic pair, Relay, Contest, Hub, Team, Swarm, Factory line) with round and agent caps, fact-based hand-off notes, run records and a live view."
     }
   ]
 }

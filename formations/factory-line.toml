@@ -1,0 +1,103 @@
+name = "factory-line"
+engine = "line"            # stations in order; roles at the same station run at once
+summary = "A spec writer, a builder, four reviewers at once and an approver; you approve the merge."
+done = "the approver passes every criterion, all checks pass, and no proven finding is open"
+avoid_when = "small, clear changes (use solo or critic-pair)"
+shrink = ["fewer-rounds"]   # past the round cap: stop and hand the open findings to you
+cost_x_solo = [4.0, 7.0]
+always_ask = ["migrations", "ci", "deploy", "new-dependency"]  # besides login, payments and the like
+
+[limits]
+agents = 7
+rounds = 3                 # the first build and at most 2 fix rounds
+parallel = 4
+
+[[roles]]
+name = "spec-writer"
+kind = "reader"
+station = 1
+model = "opus"
+tools = ["Read", "Grep", "Glob"]
+
+[[roles]]
+name = "builder"
+kind = "builder"
+station = 2
+model = "inherit"
+tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
+
+[[roles]]
+name = "security-review"
+kind = "critic"
+station = 3
+model = "opus"
+focus = "security: input handling, secrets, access checks, injection, unsafe defaults"
+tools = ["Read", "Grep", "Glob", "Bash"]
+
+[[roles]]
+name = "code-review"
+kind = "critic"
+station = 3
+model = "sonnet"
+focus = "correctness and the acceptance criteria: edge cases, errors, tests that prove each criterion"
+tools = ["Read", "Grep", "Glob", "Bash"]
+
+[[roles]]
+name = "ux-review"
+kind = "critic"
+station = 3
+model = "sonnet"
+focus = "user experience: flows, empty and error states, wording, keyboard use"
+only_if = "screen-files"
+tools = ["Read", "Grep", "Glob", "Bash"]
+
+[[roles]]
+name = "ui-review"
+kind = "critic"
+station = 3
+model = "sonnet"
+focus = "visual design: layout, spacing, colour contrast, consistency with the existing screens"
+only_if = "screen-files"
+tools = ["Read", "Grep", "Glob", "Bash"]
+
+[[roles]]
+name = "approver"
+kind = "judge"
+station = 4
+model = "opus"
+tools = ["Read", "Grep", "Glob", "Bash"]
+
+[[wiring]]
+from = "spec-writer"
+to = "builder"
+carries = "spec and acceptance criteria"
+
+[[wiring]]
+from = "builder"
+to = "security-review"
+carries = "change"
+
+[[wiring]]
+from = "builder"
+to = "code-review"
+carries = "change"
+
+[[wiring]]
+from = "builder"
+to = "ux-review"
+carries = "change"
+
+[[wiring]]
+from = "builder"
+to = "ui-review"
+carries = "change"
+
+[[wiring]]
+from = "code-review"
+to = "builder"
+carries = "proven findings"
+
+[[wiring]]
+from = "code-review"
+to = "approver"
+carries = "verdicts"

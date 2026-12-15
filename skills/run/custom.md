@@ -8,8 +8,9 @@ a formation file. `fm` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fm.py"`.
 1. Pick the closest built-in as a starting point and read it from
    `<plugin root>/formations/<name>.toml`: `solo` (engine `one`),
    `critic-pair` (engine `loop`), `contest` (engine `copies-judge`), `hub`
-   (engine `split`), `swarm` (engine `split` with `queue = true`) or `team`
-   (engine `shared`, `needs = "agent-teams"`).
+   (engine `split`), `swarm` (engine `split` with `queue = true`), `team`
+   (engine `shared`, `needs = "agent-teams"`), `relay` (engine `steps`) or
+   `factory-line` (engine `line`).
 2. Draft the TOML from the person's words only. Choose a name: lower case
    letters, digits and dashes, no `:` (for example `two-critics`).
 3. Write the draft to a temp file **outside** the project and run
@@ -33,7 +34,7 @@ somewhere outside `.formations/` (which git ignores) and copy it in.
 
 ```toml
 name = "two-critics"
-engine = "loop"          # one | split | steps | loop | copies-judge | shared
+engine = "loop"          # one | split | steps | loop | copies-judge | shared | line
 summary = "A builder makes the change; two critics check it, one for security."
 done = "all checks pass and no critic reports a proven problem"
 avoid_when = "small, low-risk changes (use solo)"
@@ -89,6 +90,13 @@ carries = "change"
 - `queue = true` needs `engine = "split"`; `needs` may only be
   `"agent-teams"`. `tasks_per_worker` (1 to 50) needs `queue = true`: a
   worker stops after that many tasks and a fresh one takes over.
+- Engine `line` (like `factory-line`): every role has a `station` (1, 2,
+  3 ... with no gap); roles at the same station run at once, so a station
+  can't have more agents than `limits.parallel`. It needs a role of kind
+  `builder`. A role may have `focus = "..."` (what a reviewer looks for) and
+  `only_if = "screen-files"`. `always_ask` lists changes the approver always
+  hands to the person: `migrations`, `ci`, `deploy`, `new-dependency`.
+  These keys only work with engine `line`.
 - `limits.agents` is at most 50 and `limits.parallel` at most 16, and
   `parallel` can't be more than `agents`. A formation with more than 8
   agents asks the person before it starts.

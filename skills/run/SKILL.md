@@ -1,7 +1,7 @@
 ---
 name: run
-description: Run sub-agents in a named formation (solo, critic-pair, relay, contest, hub, team, swarm, or a custom one), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a plan-build-test relay, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, or a named formation.
-argument-hint: <name|off|plan|mode|auto|new|view|panel|blame|export|records|statusline> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...]
+description: Run sub-agents in a named formation (solo, critic-pair, relay, contest, hub, team, swarm, factory-line, or a custom one), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a plan-build-test relay, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, a software-factory line of spec, build, reviews and approval, or approves, reworks or rejects a finished run.
+argument-hint: <name|off|plan|mode|auto|new|view|panel|blame|export|records|statusline|approve|rework|reject> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...]
 ---
 
 # Formations
@@ -45,6 +45,9 @@ read the first word:
 | `records [list]` | `fm records` |
 | `records clear` | Ask "Delete all run records in .formations/runs? This cannot be undone." Only on a clear yes: `fm records clear --yes` |
 | `statusline` | `fm statusline-install`, show what it would write, ask; only on a yes: `fm statusline-install --apply` |
+| `approve <run>` | Only when the person typed it: `fm approve <run>`. It merges the run's branch into the branch the run started from and never pushes. Show the output and any warning |
+| `rework <run> "<note>"` | Write the note to a temp file outside the project, `fm rework <run> --note-file <file>`, then run the new run's formation from the start |
+| `reject <run> ["<why>"]` | `fm reject <run> --note-file <file>` (or no note). The branch is kept |
 
 Unknown first word: say so and show `fm list`.
 
@@ -69,7 +72,9 @@ right → `contest`. Two or three independent parts that touch different
 files → `hub`. Parts that need to talk to each other while they work →
 `team` (needs agent teams; if `fm list` says they are off, suggest `hub`
 instead). Many small, similar
-tasks, such as one fix per file → `swarm`. Parallel formations need git and
+tasks, such as one fix per file → `swarm`. A feature that should go through
+a spec, several kinds of review and a sign-off before it reaches the main
+branch → `factory-line`. Parallel formations need git and
 parts that don't share files. Custom formations in `fm list` can be picked too. A poor
 fit named by the person gets a one-line hint, never a refusal.
 
@@ -163,7 +168,10 @@ Limits in every mode:
 1. **Hand-off note.** Take the claims block from its reply. For each claim
    with a `command`, find that command's event number in
    `fm events --agent <id>` and set `"fact": <number>`; claims without one
-   get `"fact": null`. Keep `"expect": "fail"` on claims that have it. Use the
+   get `"fact": null`. Keep `"expect": "fail"` on claims that have it. A
+   critic's finding is a `failed` claim; its command must have failed
+   because of the problem. If the command passed and its output is the
+   proof, add `"expect": "pass"` and read that output yourself. Use the
    agent id (`builder`, `helper-2`), never the run id. Write the list to a temp file outside the project and
    run `fm handoff <id> --claims <file>`. Read the VERIFICATION part: facts
    win over claims. "contradicted" or "unsupported" means not done.
