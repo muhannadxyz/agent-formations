@@ -365,9 +365,11 @@ settings, which sub-agents follow like the main session.
   each one (its type and the id of the call that started it), never the
   conversation. `scripts/fm.py` runs local `git` commands in your project
   (branches, worktrees, status and diffs) and, for `view`, opens the local
-  replay page in your browser. The agents panel reads only the run files in
+  replay page in your browser. The page is served by a small server on
+  `127.0.0.1` that only this computer can reach, answers only for the page and
+  the run files, and stops after an hour unused (`view --file` skips it). The agents panel reads only the run files in
   `.formations/` and the git index, and sends nothing anywhere.
-- No telemetry and no network calls. Run records stay in `.formations/` in
+- No telemetry and no calls to the internet. Run records stay in `.formations/` in
   your project, which ignores itself in git. `export` writes a copy with
   secrets removed, for you to share if you choose.
 

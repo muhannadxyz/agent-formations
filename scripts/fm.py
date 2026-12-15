@@ -275,7 +275,13 @@ def _cmd_statusline_install(args) -> int:
 
 
 def _cmd_view(args) -> int:
-    print(view(args.project, open_page=not args.no_open))
+    print(view(args.project, open_page=not args.no_open, serve=not (args.no_open or args.file)))
+    return 0
+
+
+def _cmd_serve(args) -> int:
+    from fmlib.viewserver import serve
+    serve(args.project, args.port)
     return 0
 
 
@@ -598,7 +604,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("view", help="copy the live view page into .formations/ and open it")
     p.add_argument("--no-open", action="store_true", help="only print the page's file:// address")
+    p.add_argument("--file", action="store_true", help="open the page from its file:// address, without the local server")
     p.set_defaults(func=_cmd_view)
+
+    p = sub.add_parser("serve", help="(used by view) serve the view page on 127.0.0.1 until an hour without requests")
+    p.add_argument("--port", type=int, required=True)
+    p.set_defaults(func=_cmd_serve)
     return ap
 
 

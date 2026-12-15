@@ -131,11 +131,11 @@ async function sessionDir($: any): Promise<string> {
   return ''
 }
 
-// The desktop app (or another app beside the terminal) draws the panel well; the terminal opens it
-// only when asked.
+// Open the panel by itself unless the session is drawn in a terminal. The desktop app reports no
+// surface at all until its client attaches, so an empty list counts as the app, not the terminal.
 async function inApp($: any): Promise<boolean> {
   try {
-    return (await $.session.surfaces()).some((s: string) => s !== 'terminal')
+    return !(await $.session.surfaces()).includes('terminal')
   } catch {
     return false
   }

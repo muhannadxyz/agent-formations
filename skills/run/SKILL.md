@@ -38,7 +38,7 @@ read the first word:
 | `mode [pick\|suggest\|decide]` | `fm mode [value]` and say what the mode means |
 | `auto <task>` | Choose a formation yourself for this one task, as in decide mode |
 | `new "<words>"` | Draft a custom formation: follow [custom.md](custom.md) |
-| `view` | `fm view` and give the person the `file://` address |
+| `view` | `fm view` and give the person the address it prints (`http://127.0.0.1:...`: a small server only this computer can reach, which stops after an hour unused) |
 | `panel` | The agents panel answers this itself, before this skill runs. If you see it, the panel did not load (Claude Code before 2.1.287): say so and offer `view` |
 | `blame <file>` | `fm blame <file>` and show it |
 | `export` | `fm export`; say the file is theirs to share and has secrets removed |

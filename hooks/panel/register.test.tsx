@@ -254,6 +254,17 @@ test('in the desktop app the panel opens by itself once per run', async ($, on) 
   expect(opened.length).toBe(2)
 })
 
+test('a desktop session that reports no surface yet still opens the panel', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  files(on, live())
+  on('session.surfaces', () => ({ value: [] }) as any)
+  const { opened } = panes(on)
+  await start($, on)
+  await clock.advance(1000)
+  await clock.advance(1000)
+  expect(opened.length).toBe(1)
+})
+
 test('in the terminal the panel never opens by itself', async ($, on) => {
   const clock = mock.clock(on, { now: 1_134_000 })
   const tree = live()
