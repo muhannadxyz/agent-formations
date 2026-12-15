@@ -158,7 +158,12 @@ Round 1:
    commit and run the checks (step 4). Then re-check: start only the
    reviewers that have an open finding, plus code-review, and any reviewer
    whose files changed. Each re-runs its finding's exact command; a `done`
-   claim pointing to that passing run closes the finding. You may also run
+   claim pointing to that passing run closes the finding. If that command
+   can't pass any more for a reason that isn't the problem (say it
+   hard-coded the old values), the same reviewer re-checks the same
+   criterion with a new command; its `done` claim names the finding
+   (`"closes": "f1"`) and closes it. Only the reviewer that opened a
+   finding can close it this way. You may also run
    the exact command yourself and close it:
    `fm findings close <id> --fact <event number>`. A finding marked REPEAT
    came back after a fix: stop the loop and hand it to the person.

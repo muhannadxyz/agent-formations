@@ -44,10 +44,16 @@ async function readEvents($: any, path: string): Promise<string> {
   }
 }
 
-async function toggle($: any): Promise<boolean> {
-  // A pane opened unasked in a narrow terminal is listed but waits undrawn: asking opens it.
+// Whether the panel is open and drawn. A pane opened unasked in a narrow window is listed but
+// waits undrawn (isPlaced false).
+async function isDrawn($: any): Promise<boolean> {
   const pane = (await $.ui.panes()).find((p: { id: string }) => p.id === PANE)
-  if (pane && pane.isPlaced !== false) {
+  return !!pane && pane.isPlaced !== false
+}
+
+async function toggle($: any): Promise<boolean> {
+  // A pane listed but undrawn counts as closed: asking opens it.
+  if (await isDrawn($)) {
     await $.ui.close({ id: PANE })
     return false
   }
@@ -149,6 +155,24 @@ function startsRun(first: string): boolean {
   return !NOT_A_RUN.has(first) && !first.startsWith('-')
 }
 
+// The desktop app can keep showing an open pane's old drawing after the run moves on. When what
+// the panel shows changes in a way that matters (a run starts or ends, a round, an agent's state),
+// closing and reopening the drawn pane makes it draw the new picture. Never in the terminal.
+let painted = ''
+
+function shapeOf(v: PanelView): string {
+  return JSON.stringify([v.runId, v.isLive, v.pill, v.round?.now, (v.agents ?? []).map(a => `${a.id}:${a.state}`)])
+}
+
+async function repaintOnChange($: any, v: PanelView): Promise<void> {
+  const shape = shapeOf(v)
+  if (shape === painted) return
+  painted = shape
+  if (!(await inApp($)) || !(await isDrawn($))) return
+  await $.ui.close({ id: PANE })
+  await $.ui.open({ id: PANE, title: TITLE })
+}
+
 async function refresh($: any): Promise<void> {
   const cwd = await sessionDir($)
   if (!cwd) return
@@ -201,12 +225,15 @@ async function refresh($: any): Promise<void> {
     await update($, view, () => next)
     $.ui.invalidate('ui.render')  // an open pane draws the new run at once, not on the next click
   }
+  await repaintOnChange($, next).catch(() => {})
   // In the desktop app the panel opens by itself once per run; in the terminal progress shows in the
   // chat, and `/formations:run panel` or the band's button opens it.
   if (next.isLive && (await read($, openedFor)) !== next.runId) {
     await update($, openedFor, () => next.runId)
-    if (await inApp($)) await $.ui.open({ id: PANE, title: TITLE })
-    else await $.ui.toast(TERMINAL_HINT)
+    if (await inApp($)) {
+      // Already drawn (opened by the command that started the run): leave it be.
+      if (!(await isDrawn($))) await $.ui.open({ id: PANE, title: TITLE })
+    } else await $.ui.toast(TERMINAL_HINT)
   }
 }
 

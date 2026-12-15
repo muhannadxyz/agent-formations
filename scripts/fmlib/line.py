@@ -3,8 +3,12 @@
 Findings. When a critic's hand-off note has a `failed` claim that its facts
 support, it becomes an open finding, keyed by its command. It closes only
 when a later recorded run of the same command (by any agent, or the main
-session) passes. A finding whose command comes back after it was closed is
-a repeat: the line stops and hands it to the person.
+session) passes, or when the reviewer who opened it re-checks the same
+criterion with a passing command of its own and names the finding
+(`"closes": "f1"` on a `done` claim). A proof command can go stale after a
+fix (say it hard-coded the old values), so the reviewer's own re-check
+counts. A finding whose command comes back after it was closed is a repeat:
+the line stops and hands it to the person.
 """
 from __future__ import annotations
 
@@ -71,8 +75,22 @@ def track_findings(run: dict, aid: str, kind: str | None, claims: list[dict], re
             changed.append(f"{f['id']} open{' (REPEAT)' if f['repeat'] else ''}: {f['text']}")
     for c, v in zip(claims, results):  # a passing re-run of a finding's command closes it
         if c["status"] == "done" and v == "supported":
+            if c.get("closes"):
+                changed += _close_named(findings, events, c["fact"], c["closes"], aid)
             changed += _close_by(findings, events, c["fact"])
     return changed
+
+
+def _close_named(findings: list[dict], events: list[dict], fact: int | None, fid: str, aid: str) -> list[str]:
+    """The reviewer who opened finding `fid` re-checked it with a passing command of its own."""
+    ev = events[fact] if isinstance(fact, int) and 0 <= fact < len(events) else None
+    f = next((x for x in findings if x["id"] == fid), None)
+    if f is None or f["state"] != "open" or not _passed(ev) or not _command_of(ev):
+        return []
+    if f["agent"] != aid or ev.get("agent") != aid or fact <= f["fact"]:
+        return []  # only the reviewer that opened it, with its own run recorded after the finding
+    f["state"], f["closed_by"], f["closed_with"] = "closed", fact, _command_of(ev)
+    return [f"{fid} closed by #{fact} ({aid}'s re-check)"]
 
 
 def _close_by(findings: list[dict], events: list[dict], fact: int | None) -> list[str]:

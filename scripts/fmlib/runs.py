@@ -200,7 +200,13 @@ def _check_claims(claims) -> list[dict]:
             raise FormationError(f"claim {k} expect must be \"pass\" or \"fail\". "
                                  "Fix: use \"fail\" only for a command that is meant to fail, such as a new test "
                                  "run on the old code.")
+        closes = c.get("closes")
+        if closes is not None and (not isinstance(closes, str) or not re.fullmatch(r"f[0-9]{1,4}", closes)):
+            raise FormationError(f"claim {k} closes must be a finding id such as \"f1\". "
+                                 "Fix: use an id from `fm.py findings`, or leave closes out.")
         item = {"status": c["status"], "text": c["text"], "fact": fact}
+        if closes is not None and c["status"] == "done":
+            item["closes"] = closes
         if expect == "fail" or (c["status"] == "failed" and c.get("expect") == "pass"):
             item["expect"] = expect
         out.append(item)

@@ -315,6 +315,50 @@ test('in the terminal, a command that starts a run leaves the panel closed', asy
   expect(opened.length).toBe(0)
 })
 
+test('in the desktop app an open panel is redrawn when the run moves on, and only then', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  const tree: Record<string, string> = {}
+  files(on, tree)
+  on('session.surfaces', () => ({ value: ['desktop'] }) as any)
+  const { opened, open } = panes(on)
+  on('command.run', () => ({ text: 'skill ran' }))
+  await start($, on)
+  await clock.advance(1000)
+  await $.command.run({ ...CMD, command: 'formations:run', args: 'critic-pair add median()' })
+  expect(opened.length).toBe(1)
+
+  Object.assign(tree, live())  // the run starts: the open pane is redrawn, not opened twice
+  await clock.advance(1000)
+  expect(opened.length).toBe(2)
+
+  await clock.advance(1000)  // nothing changed
+  await clock.advance(1000)
+  expect(opened.length).toBe(2)
+
+  const ev = `/project/.formations/runs/${RID}/events.jsonl`
+  tree[ev] += JSON.stringify({ i: 6, kind: 'agent', agent: 'critic', data: { state: 'done' } }) + '\n'
+  await clock.advance(1000)  // an agent finished
+  expect(opened.length).toBe(3)
+  expect(open.has('formations-agents')).toBe(true)
+})
+
+test('in the terminal an open panel is never closed and reopened', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  const tree: Record<string, string> = {}
+  files(on, tree)
+  on('session.surfaces', () => ({ value: ['terminal'] }) as any)
+  const { opened } = panes(on)
+  await start($, on)
+  await clock.advance(1000)
+  expect((await $.command.run({ ...CMD, command: 'formations:run', args: 'panel' }))?.text).toBe('Agents panel opened.')
+  const first = opened.length
+  Object.assign(tree, live())
+  await clock.advance(1000)
+  tree[`/project/.formations/runs/${RID}/events.jsonl`] += JSON.stringify({ i: 6, kind: 'agent', agent: 'critic', data: { state: 'done' } }) + '\n'
+  await clock.advance(1000)
+  expect(opened.length).toBe(first)
+})
+
 test('a panel loaded after the session started still finds the run', async ($, on) => {
   const clock = mock.clock(on, { now: 1_134_000 })
   files(on, live())
