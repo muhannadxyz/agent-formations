@@ -7,7 +7,7 @@ import type { Register } from 'claude-code'
 import { buildView, parseEvents } from './view.js'
 import type { Details, PanelView } from './view.js'
 import { stageSvg } from './stage.js'
-import { agentLine, cardsSvg, rowsFor } from './cards.js'
+import { agentLine, cardsSvg, listedOf, rowsFor, waitingLine } from './cards.js'
 
 const PANE = 'formations-agents'
 const TITLE = 'Agents'
@@ -16,7 +16,6 @@ const RUN_ID = /^[0-9]{8}-[0-9]{6}-[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const view = atom({ plugin: 'formations', key: 'view' } as const, null, { shape: 'view-2' })
 const lastRun = atom({ plugin: 'formations', key: 'lastRun' } as const, '')
-const openedFor = atom({ plugin: 'formations', key: 'openedFor' } as const, '')
 const now = atom({ plugin: 'formations', key: 'now' } as const, 0)
 const project = atom({ plugin: 'formations', key: 'project' } as const, '')
 const openAgents = atom({ plugin: 'formations', key: 'openAgents' } as const, [] as string[])
@@ -159,10 +158,8 @@ async function refresh($: any): Promise<void> {
   seenDir = dir
   const old = await read($, view)
   if (JSON.stringify(old) !== JSON.stringify(next)) await update($, view, () => next)
-  if (next.isLive && (await read($, openedFor)) !== next.runId) {
-    await update($, openedFor, () => next.runId)
-    await $.ui.open({ id: PANE, title: TITLE })
-  }
+  // The panel never opens by itself: progress shows in the chat, and `/formations:run panel` or the
+  // band's button opens it.
 }
 
 // The terminal's marks, in the person's own theme colors.
@@ -227,11 +224,6 @@ function elapsed(fromSeconds: number, nowMs: number): string {
   const m = Math.floor(Math.max(0, nowMs / 1000 - fromSeconds) / 60)
   if (m < 1) return 'under 1m'
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`
-}
-
-function bar(progress: number): string {
-  const n = Math.max(0, Math.min(20, Math.round(progress * 20)))
-  return '█'.repeat(n) + '░'.repeat(20 - n)
 }
 
 export const register: Register = on => {
@@ -315,6 +307,7 @@ export const register: Register = on => {
                 </Button>
               </Box>
             ))}
+            {waitingLine(v) && <Text key="waiting" dimColor>{waitingLine(v)}</Text>}
           </Box>
           {parts.checks && (
             <Box key="checks" height={rowsFor(parts.checks.height)}>
@@ -331,7 +324,7 @@ export const register: Register = on => {
           <Text dimColor wrap="truncate-end">{v.now}</Text>
         </Box>
         <Box flexDirection="column">
-          {v.agents.map(a => {
+          {listedOf(v).map(a => {
             const line = agentLine(a)
             const mark: Mark = (MARKS as Record<string, Mark | undefined>)[a.state] ?? MARKS.waiting
             return (
@@ -346,6 +339,7 @@ export const register: Register = on => {
               </Box>
             )
           })}
+          {waitingLine(v) && <Text key="waiting" dimColor>{waitingLine(v)}</Text>}
         </Box>
         {v.chips.length > 0 && (
           <Box flexDirection="column">
@@ -375,12 +369,12 @@ export const register: Register = on => {
     const busy = !!v && v.isLive && v.agents.some(a => a.state === 'working')
     if (!busy || (e.props as any).hasSurvey) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
-    const n = v.agents.length
+    // One line of words ("Swarm · 19 of 48 done · ..."), cut at the edge rather than wrapped, and a
+    // button that says what it opens.
     return (
       <Box gap={1}>
-        <Text>{v.band.text}</Text>
-        <Text dimColor>{bar(v.band.progress)}</Text>
-        <Button key="agents" label={n === 1 ? '1 agent' : `${n} agents`} onPress={() => toggle($)} />
+        <Text wrap="truncate-end">{v.band.text}</Text>
+        <Button key="agents" label="Agents panel" onPress={() => toggle($)} />
       </Box>
     )
   })

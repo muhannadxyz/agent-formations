@@ -18,6 +18,7 @@ work on its own branch and records what every agent actually did.
 - [The formations](#the-formations)
 - [Commands](#commands)
 - [Agents panel](#agents-panel)
+- [Lessons](#lessons)
 - [When something goes wrong](#when-something-goes-wrong)
 - [What's inside](#whats-inside)
 - [Making your own](#making-your-own)
@@ -232,6 +233,7 @@ Every command starts with `/formations:run`.
 | `approve <run>` | Merge a finished run's branch into the branch it started from. Never pushes |
 | `rework <run> "<what to change>"` | Send a finished run back: a new run on the same branch with your note |
 | `reject <run>` | Drop a finished run; its branch is kept |
+| `lessons` | Show the private lessons file: mistakes from earlier runs that agents are told about next time |
 
 With nothing after it, the command shows the current mode, the formations
 you can use and this list.
@@ -259,13 +261,25 @@ their folders, a team around a shared task list, a swarm of bees working
 through a queue. A one-line band above the prompt shows the round and the
 current step.
 
-The panel opens by itself once when a run starts. `/formations:run panel`
-opens or closes it, and so does the agents button in the band. In the
-terminal, the same panel shows as text.
+The panel stays closed unless you ask for it: progress shows in the chat
+instead, one line as each station or group of agents starts and finishes.
+`/formations:run panel` opens or closes it, and so does the agents button in
+the band. In the terminal, the same panel shows as text. Claude Code's own
+list of running agents (under the prompt in the terminal, the Background
+tasks pane in the desktop app) shows each agent too.
 
 The panel needs Claude Code 2.1.287 or later. It reads the run files in
 `.formations/` (and the git index, to skip a `.formations` folder that git
 tracks), sends nothing anywhere and shows no token or cost counts.
+
+## Lessons
+
+When a mistake costs a round and could happen again (a finding that came
+back after a fix, the same check failing twice, a claim the facts
+contradicted, or you correcting the work), Claude adds one line to
+`.formations/lessons.md` and tells you. At the start of later runs the agents
+it fits get those lessons. The file is yours: it stays on your machine,
+git ignores it, and you can edit or delete any line.
 
 ## When something goes wrong
 

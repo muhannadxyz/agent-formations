@@ -56,6 +56,7 @@ from fmlib.tools import *  # noqa: E402,F401,F403
 from fmlib.worktrees import *  # noqa: E402,F401,F403
 from fmlib.parallel import *  # noqa: E402,F401,F403
 from fmlib.line import *  # noqa: E402,F401,F403
+from fmlib.lessons import *  # noqa: E402,F401,F403
 from fmlib.common import FormationError  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -378,6 +379,22 @@ def _cmd_findings(args) -> int:
     return 0
 
 
+def _cmd_lessons(args) -> int:
+    if args.action == "add":
+        text = " ".join(args.text)
+        line, dropped = add_lesson(args.project, text, args.source)
+        print(f"lesson kept in .formations/lessons.md (git ignores it): {line}")
+        for d in dropped:
+            print(f"dropped the oldest: {d}")
+        return 0
+    lessons = read_lessons(args.project)
+    if not lessons:
+        print("no lessons yet")
+    for k, line in enumerate(lessons, 1):
+        print(f"{k}. {line}")
+    return 0
+
+
 def _cmd_risk(args) -> int:
     rep = risk_report(args.project, load_run(args.project, args.run))
     print(f"screen files changed: {'yes' if rep['screens'] else 'no'}")
@@ -471,6 +488,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("state", choices=AGENT_STATES)
     p.add_argument("--note")
     p.set_defaults(func=_cmd_agent)
+
+    p = sub.add_parser("lessons", help="list the private lessons file, or add a lesson to it")
+    p.add_argument("action", nargs="?", choices=["list", "add"], default="list")
+    p.add_argument("text", nargs="*", help="add: the lesson, one line")
+    p.add_argument("--source", help="add: where it came from, such as a run id")
+    p.set_defaults(func=_cmd_lessons)
 
     p = sub.add_parser("round", help="start round N, or print the shrink step due if N is past the round cap")
     p.add_argument("n", type=int)

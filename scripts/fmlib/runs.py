@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import statistics
 import time
 from datetime import datetime
@@ -206,6 +207,19 @@ def _check_claims(claims) -> list[dict]:
     return out
 
 
+_QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
+_PIPE = re.compile(r"(?<![|>])\|(?![|&])")
+
+
+def piped(command) -> bool:
+    """Does this shell command pipe one command into another without `pipefail`? Then its exit code
+    is only the last command's: `npm test | tail` exits 0 even when the tests fail."""
+    if not isinstance(command, str) or "|" not in command:
+        return False
+    bare = _QUOTED.sub("", command)
+    return bool(_PIPE.search(bare)) and "pipefail" not in bare
+
+
 def verify_claim(claim: dict, events: list[dict], agent: str | None = None) -> str:
     """supported | unsupported | contradicted (facts win over claims).
 
@@ -214,12 +228,16 @@ def verify_claim(claim: dict, events: list[dict], agent: str | None = None) -> s
     A `failed` claim (a finding) must point to a command that failed because
     of the problem; one that passed supports it only when the claim says
     `"expect": "pass"` (its output is the proof, for a person to read).
+    A piped command without `pipefail` that exited 0 proves nothing about the commands before the last
+    one, so it supports no claim unless the claim says `"expect": "pass"`.
     """
     fact = claim["fact"]
     ev = events[fact] if fact is not None and 0 <= fact < len(events) else None
     if ev is None or ev.get("kind") != "tool" or ev.get("agent") != agent:
         return "unsupported"
     code = ev.get("data", {}).get("exit_code")
+    if code == 0 and piped(ev.get("data", {}).get("command")) and claim.get("expect") != "pass":
+        return "unsupported"  # exit 0 from a pipe only says the last command passed
     if claim["status"] == "done" and isinstance(code, int):
         failed = code != 0
         if failed != (claim.get("expect") == "fail"):
@@ -314,7 +332,12 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
             v = verify_claim(c, events, aid)
             results.append(v)
             extra = ""
-            if v == "unsupported" and c["status"] == "done":
+            fe = events[c["fact"]] if c["fact"] is not None and 0 <= c["fact"] < len(events) else {}
+            fd = fe.get("data") if isinstance(fe.get("data"), dict) else {}
+            if v == "unsupported" and fe.get("agent") == aid and fd.get("exit_code") == 0 and piped(fd.get("command")):
+                extra = (" (its command was piped, so exit 0 covers only the last command: run it again "
+                         "without the pipe, or start it with `set -o pipefail;`)")
+            elif v == "unsupported" and c["status"] == "done":
                 extra = " (shown as half-done)"
             elif v == "unsupported" and c["status"] == "failed":
                 extra = (" (a finding needs a command of this agent's that fails because of the problem; "

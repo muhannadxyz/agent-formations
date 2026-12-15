@@ -490,6 +490,66 @@ def pre_spawn(fm, project: Path, payload: dict, ti: dict) -> None:
         _commit(fm, project, run, quiet=True)
 
 
+def _cc_key(x) -> str | None:
+    """A sub-agent id as hooks and the Agent tool's reply spell it, with or without an `agent-` prefix."""
+    if not isinstance(x, str) or not x:
+        return None
+    return x[6:] if x.startswith("agent-") else x
+
+
+def _claim_slot(run: dict, cc: str, target: str) -> None:
+    """Give `target` to sub-agent `cc` for sure: a holder that was only a guess takes `cc`'s old slot."""
+    amap = run.setdefault("agent_map", {})
+    unsure = run.setdefault("unsure", {})
+    finished = run.get("finished") or []
+    mine = amap.get(cc)
+    for h in [k for k, v in amap.items() if v == target and k != cc and k not in finished]:
+        if mine is None:
+            amap.pop(h, None)
+        else:
+            amap[h] = mine
+            unsure.setdefault(h, {"seen": []})
+    amap[cc] = target
+    unsure.pop(cc, None)
+    tgt = _agent(run, target)
+    if tgt is not None and tgt.get("state") == "waiting":
+        tgt["state"] = "working"
+        run.setdefault("_wake", []).append(target)
+    run["_dirty"] = True
+
+
+def _confirm_launch(run: dict, payload: dict) -> None:
+    """The main session's Agent call came back naming the sub-agent it started (`agentId`). That settles
+    which run agent the sub-agent is, even when several of the same kind started together and their
+    start-up match was a guess. If the sub-agent has not started yet, the match waits in run["launched"]."""
+    tid = payload.get("tool_use_id")
+    resp = payload.get("tool_response")
+    if _is_sub(payload) or payload.get("tool_name") not in SPAWN_TOOLS or not isinstance(tid, str):
+        return
+    if not isinstance(resp, dict):
+        return
+    key = _cc_key(resp.get("agentId"))
+    if not key:
+        return
+    pend = next((s for s in _live_spawns(run) if s["tool_use_id"] == tid), None)
+    target = pend["aid"] if pend else (run.get("spawned") or {}).get(tid)
+    if not isinstance(target, str) or _agent(run, target) is None:
+        return
+    amap = run.setdefault("agent_map", {})
+    cc = next((k for k in amap if _cc_key(k) == key), None)
+    if cc is None:
+        launched = run.setdefault("launched", {})
+        launched[key] = target
+        for k in list(launched)[:-50]:
+            launched.pop(k, None)
+        run["_dirty"] = True
+        return
+    if cc in (run.get("finished") or []):
+        return
+    if amap.get(cc) != target or cc in (run.get("unsure") or {}):
+        _claim_slot(run, cc, target)
+
+
 def _drop_spawn(run: dict, payload: dict) -> None:
     """The main session's Agent call has ended: its waiting entry, if still there, is no longer needed."""
     tid = payload.get("tool_use_id")
@@ -927,9 +987,12 @@ def post_tool(fm, project: Path, payload: dict) -> None:
         run = fm.load_run(project)
         # a call that ran (it was allowed) may settle an unconfirmed match, as at PreToolUse
         aid, how = attribute(run, payload, project, settle=tool in EDIT_TOOLS or tool == "Bash")
+        _confirm_launch(run, payload)
         _drop_spawn(run, payload)
         _commit(fm, project, run)
         data["attributed"] = how
+        if _is_sub(payload):
+            data["cc"] = payload["agent_id"]
         if tool == "Bash":
             data["command"] = str(ti.get("command", ""))[:TEXT_MAX]
             data["exit_code"] = _exit_code(resp)
@@ -964,6 +1027,8 @@ def post_tool_failure(fm, project: Path, payload: dict) -> None:
         _drop_spawn(run, payload)
         _commit(fm, project, run)
         data["attributed"] = how
+        if _is_sub(payload):
+            data["cc"] = payload["agent_id"]
         if tool == "Bash":
             data["command"] = str(ti.get("command", ""))[:TEXT_MAX]
             data["exit_code"] = _failure_code(error, interrupted)
@@ -984,8 +1049,15 @@ def subagent_start(fm, project: Path, payload: dict) -> None:
         unsure = run.setdefault("unsure", {})
         finished = run.get("finished") or []
         target, hits, took = None, [], None
+        known = (run.get("launched") or {}).pop(_cc_key(aid_cc), None) if isinstance(aid_cc, str) else None
         if isinstance(aid_cc, str) and aid_cc in amap:
             target = amap[aid_cc]
+        elif isinstance(known, str) and _agent(run, known) is not None:
+            _claim_slot(run, aid_cc, known)  # the Agent call already named this sub-agent
+            run.pop("_wake", None)
+            run.pop("_dirty", None)
+            target = known
+            run["spawns"] = [s for s in _live_spawns(run) if s["aid"] != known]
         elif isinstance(aid_cc, str) and aid_cc:
             took = _take_spawn(run, payload, aid_cc)
         if took:

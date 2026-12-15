@@ -5,6 +5,15 @@ notes, checking rules, the round cap, the stop protocol and finishing. `fm`
 means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fm.py"`. `<id>` is the run id
 from `fm start`.
 
+## Progress in the chat
+
+The agents panel stays closed unless the person opens it, so the chat is
+where they watch the run. Every formation: as agents start and as they
+finish, write one plain line, for example "Station 3 of 4: security, code,
+UX and UI reviews working (Fable, Sonnet)" or "Code review done: no proven
+problems". Name each agent by its label and say which model it runs on.
+One line per group, never one per tool call, and nothing else around it.
+
 ## Solo (engine `one`)
 
 ```
@@ -158,7 +167,10 @@ Round 1:
    its exit code, and answers `READY` or `NEEDS YOU` with the reason. Any
    `needs the person:` line from `fm risk` means `NEEDS YOU`, whatever the
    reviews say. Hand-off note: one `done` claim per criterion, each pointing
-   to its passing command.
+   to its passing command. Record its answer for the panel and the run
+   record: `fm agent approver done --note 'READY: <reason>'` or
+   `--note 'NEEDS YOU: <reason>'`, the reason in your own plain words and
+   `.,:-` only.
 9. **Finish.** `fm stop --result done` (it refuses while a finding is open),
    then tell the person the outcome in one line, with the run id:
    - READY: "Ready for you: `/formations:run approve <run>` merges it into

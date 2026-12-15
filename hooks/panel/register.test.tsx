@@ -237,7 +237,7 @@ test('a half-written run file keeps the last good view', async ($, on) => {
   await ui.unmount()
 })
 
-test('the panel opens by itself once per run', async ($, on) => {
+test('the panel never opens by itself', async ($, on) => {
   const clock = mock.clock(on, { now: 1_134_000 })
   const tree = live()
   files(on, tree)
@@ -245,12 +245,11 @@ test('the panel opens by itself once per run', async ($, on) => {
   await start($, on)
   await clock.advance(1000)
   await clock.advance(1000)
-  await clock.advance(1000)
-  expect(opened.length).toBe(1)
+  expect(opened.length).toBe(0)
 
   Object.assign(tree, live(OTHER))
   await clock.advance(1000)
-  expect(opened.length).toBe(2)
+  expect(opened.length).toBe(0)
 })
 
 test('the band shows while a run is live, and its button toggles the panel', async ($, on) => {
@@ -262,7 +261,9 @@ test('the band shows while a run is live, and its button toggles the panel', asy
 
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await band.find({ type: 'Text', text: /Round 1 of 3/ })).toBeDefined()
-  expect((await band.find({ type: 'Button', key: 'agents' }))?.text).toBe('2 agents')
+  expect((await band.find({ type: 'Button', key: 'agents' }))?.text).toBe('Agents panel')
+  expect(open.has('formations-agents')).toBe(false)
+  await band.press({ key: 'agents' })
   expect(open.has('formations-agents')).toBe(true)
   await band.press({ key: 'agents' })
   expect(open.has('formations-agents')).toBe(false)
@@ -310,7 +311,7 @@ test('a session started in a subfolder finds the run above it', async ($, on) =>
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await drawings(ui))[2]).toMatch(/^Ash: Done/)
-  expect(opened.length).toBe(1)
+  expect(opened.length).toBe(0)
   await ui.unmount()
 })
 

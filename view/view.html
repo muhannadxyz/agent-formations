@@ -502,10 +502,17 @@
     return st;
   }
 
+  function reasonOf(note) {
+    var m = /\bNEEDS YOU\b[\s:\-\u2014]*(.*)/.exec(note);
+    return m && m[1].trim() ? " (" + m[1].trim().slice(0, 80) + ")" : "";
+  }
+
   function verdictOf(st, live) {
     var checkers = ((live && live.agents) || []).filter(function (a) { return a.kind === "critic" || a.kind === "judge"; });
     if (!checkers.length) { return null; }
     var a = checkers[checkers.length - 1], who = nameOf(live, a.id), state = st.agents[a.id], note = str(st.notes[a.id]);
+    if (a.kind === "judge" && /\bNEEDS YOU\b/.test(note)) { return { status: "bad", text: who + ": needs you" + reasonOf(note) }; }
+    if (a.kind === "judge" && /\bREADY\b/.test(note)) { return { status: "ok", text: who + ": ready for you to approve" }; }
     if (/\bNOT DONE\b/.test(note)) { return { status: "bad", text: who + " found a proven problem" }; }
     if (a.kind === "critic" && /\bDONE\b/.test(note)) { return { status: "ok", text: who + " found no proven problems" }; }
     if (state === "failed") { return { status: "bad", text: who + " could not finish" }; }
