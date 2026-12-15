@@ -259,15 +259,20 @@ test('in the terminal the panel never opens by itself', async ($, on) => {
   const tree = live()
   files(on, tree)
   on('session.surfaces', () => ({ value: ['terminal'] }) as any)
+  const toasts: string[] = []
+  on('ui.toast', (_, e: any) => { toasts.push(e.text); return { value: undefined } as any })
   const { opened } = panes(on)
   await start($, on)
   await clock.advance(1000)
   await clock.advance(1000)
   expect(opened.length).toBe(0)
+  expect(toasts.length).toBe(1)
+  expect(toasts[0]).toContain('/formations:run panel (recommended)')
 
   Object.assign(tree, live(OTHER))
   await clock.advance(1000)
   expect(opened.length).toBe(0)
+  expect(toasts.length).toBe(2)
 })
 
 test('a panel loaded after the session started still finds the run', async ($, on) => {

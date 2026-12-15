@@ -11,6 +11,8 @@ import { agentLine, cardsSvg, listedOf, rowsFor, waitingLine } from './cards.js'
 
 const PANE = 'formations-agents'
 const TITLE = 'Agents'
+// Said once per run in the terminal, where the panel stays closed unless asked for.
+const TERMINAL_HINT = 'Agents panel: /formations:run panel (recommended) shows the formation and what each agent is doing.'
 const MAX_READ = 4 * 1024 * 1024
 const RUN_ID = /^[0-9]{8}-[0-9]{6}-[a-z0-9]+(?:-[a-z0-9]+)*$/
 
@@ -193,9 +195,10 @@ async function refresh($: any): Promise<void> {
   }
   // In the desktop app the panel opens by itself once per run; in the terminal progress shows in the
   // chat, and `/formations:run panel` or the band's button opens it.
-  if (next.isLive && (await read($, openedFor)) !== next.runId && (await inApp($))) {
+  if (next.isLive && (await read($, openedFor)) !== next.runId) {
     await update($, openedFor, () => next.runId)
-    await $.ui.open({ id: PANE, title: TITLE })
+    if (await inApp($)) await $.ui.open({ id: PANE, title: TITLE })
+    else await $.ui.toast(TERMINAL_HINT)
   }
 }
 

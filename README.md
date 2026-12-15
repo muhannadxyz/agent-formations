@@ -262,7 +262,8 @@ through a queue. A one-line band above the prompt shows the round and the
 current step.
 
 In the desktop app the panel opens by itself once when a run starts. In the
-terminal it stays closed unless you ask for it, and progress shows in the
+terminal it stays closed unless you ask for it (a note at the start of each
+run says `/formations:run panel`, recommended), and progress shows in the
 chat instead, one line as each station or group of agents starts and
 finishes. `/formations:run panel` opens or closes it anywhere, and so does
 the Agents panel button in the band. Factory line draws its stations left to

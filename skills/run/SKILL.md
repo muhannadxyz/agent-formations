@@ -128,10 +128,13 @@ Limits in every mode:
    formation that replaces a built-in one. If `fm start` refuses because
    files in `.formations/` are tracked by git, show the person the error
    and its Fix; don't work around it.
-3. **Lessons.** `fm lessons`. If any fit this task, give them, word for
+3. **Panel hint.** In the terminal, tell the person in one line:
+   "Agents panel: `/formations:run panel` (recommended) shows the formation
+   and what each agent is doing." The desktop app opens it by itself.
+4. **Lessons.** `fm lessons`. If any fit this task, give them, word for
    word, to each agent they concern as information ("Earlier runs in this
    project learned: ..."). Skip the ones that don't fit.
-4. **Run it:** follow the formation's steps in [running.md](running.md).
+5. **Run it:** follow the formation's steps in [running.md](running.md).
    Custom formations: read the file (`.formations/formations/<name>.toml`)
    and follow the steps for its `engine` in running.md.
 
