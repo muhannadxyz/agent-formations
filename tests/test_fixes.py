@@ -32,7 +32,7 @@ class TestValidateRejectsCrashes(ProjectCase):
     def test_letters_up_to_26_ok(self):
         f = self.contest()
         f["roles"][0]["copies"] = 26
-        f["limits"]["agents"] = 27
+        f["limits"]["agents"] = 26
         problems = fm.validate(f)  # only the agents cap; letters themselves reach z
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("limits.agents", problems[0])

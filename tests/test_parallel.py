@@ -29,7 +29,7 @@ class TestBuiltIns(ProjectCase):
     def test_agent_names(self):
         for name, ids in (("hub", ["helper-1", "helper-2", "helper-3"]),
                           ("team", ["teammate-1", "teammate-2", "teammate-3"]),
-                          ("swarm", [f"worker-{k}" for k in range(1, 9)])):
+                          ("swarm", [f"worker-{k}" for k in range(1, 25)])):
             f = fm.load_formation(name, self.project)
             self.assertEqual([a["id"] for a in fm.assign_names(f, None, False)], ids)
 

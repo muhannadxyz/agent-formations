@@ -40,9 +40,10 @@ avoid_when = "small, low-risk changes (use solo)"
 shrink = ["fewer-rounds", "solo"]   # steps past the round cap: fewer-rounds, drop-entry, fewer-workers, solo
 cost_x_solo = [2.0, 4.0]   # rough relative cost, shown in the plan
 
-[limits]                 # required: both, positive whole numbers
-agents = 3
-rounds = 3
+[limits]                 # required: agents and rounds, positive whole numbers
+agents = 3               # in total over the run, at most 50
+rounds = 3               # at most 10
+# parallel = 3           # optional: working at the same time, at most 16; default is agents, up to 8
 
 [[roles]]
 name = "builder"
@@ -86,7 +87,11 @@ carries = "change"
 - `shrink` lists only `fewer-rounds`, `drop-entry`, `fewer-workers` and
   `solo`; `cost_x_solo` is two numbers.
 - `queue = true` needs `engine = "split"`; `needs` may only be
-  `"agent-teams"`.
+  `"agent-teams"`. `tasks_per_worker` (1 to 50) needs `queue = true`: a
+  worker stops after that many tasks and a fresh one takes over.
+- `limits.agents` is at most 50 and `limits.parallel` at most 16, and
+  `parallel` can't be more than `agents`. A formation with more than 8
+  agents asks the person before it starts.
 
 The same stop protocol, hand-off notes and locked tests apply to custom
 formations as to the built-in ones. Never weaken a rule to make a draft pass;

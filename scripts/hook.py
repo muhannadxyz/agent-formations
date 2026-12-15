@@ -14,8 +14,9 @@ TaskCreated, TaskCompleted and TeammateIdle with the hook JSON on stdin.
 - PostToolUseFailure: record a failed `tool` event; for Bash the exit code is
   read from the error text ("Exit code N"), else 1.
 - SubagentStart / SubagentStop: map Claude Code's agent id to the run's agent
-  and set its state. The main session's Agent call (PreToolUse, never
-  blocked) names the run agent in its `description`; SubagentStart pairs the
+  and set its state. The main session's Agent call (PreToolUse, blocked only
+  when the run's agents-at-once limit is full) names the run agent in its
+  `description`; SubagentStart pairs the
   new sub-agent with that call through Claude Code's start record
   (`subagents/agent-<id>.meta.json`) when it is there, else with the oldest
   waiting call that fits.
@@ -445,15 +446,35 @@ def _confirm_by_meta(run: dict, cc: str) -> None:
     run["_dirty"] = True
 
 
+def _over_parallel(fm, run: dict, target: str) -> str | None:
+    """A reason to refuse starting `target` when the run's agents-at-once limit is already full, else None.
+    Busy = agents working now plus Agent calls still on their way to a SubagentStart."""
+    busy = {a["id"] for a in run.get("agents") or [] if a.get("state") == "working"}
+    busy |= {s["aid"] for s in _live_spawns(run)}
+    busy.discard(target)
+    most = fm.parallel_of(run.get("limits") or {})
+    if len(busy) < most:
+        return None
+    return (f"Agent Formations: this run allows {most} agents at once and {len(busy)} are already started "
+            f"({', '.join(sorted(busy))}), so {target} was not started. Start it when one of them has "
+            "stopped. If one has really stopped but still shows as working, mark it with "
+            "`fm.py agent <id> failed --note 'stopped'` first.")
+
+
 def pre_spawn(fm, project: Path, payload: dict, ti: dict) -> None:
-    """The main session is starting a sub-agent: note which run agent it is for. Never blocks the call;
-    sub-agents' Agent calls are not noted."""
+    """The main session is starting a sub-agent: note which run agent it is for. The only refusal is a
+    start past the run's agents-at-once limit; sub-agents' Agent calls are not noted."""
     tid = payload.get("tool_use_id")
     if _is_sub(payload) or not (isinstance(tid, str) and tid):
         return
     with fm.locked(project):
         run = fm.load_run(project)
         target = spawn_target(run, ti)
+        if target:
+            reason = _over_parallel(fm, run, target)
+            if reason:
+                _deny(reason)
+                return
         old = run.get("spawns") or []
         spawns = [s for s in _live_spawns(run) if s["tool_use_id"] != tid and s["aid"] != target]
         if target:
