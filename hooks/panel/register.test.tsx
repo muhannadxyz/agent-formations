@@ -337,6 +337,8 @@ test('in the desktop app an open panel is redrawn when the run moves on, and onl
 
   const ev = `/project/.formations/runs/${RID}/events.jsonl`
   tree[ev] += JSON.stringify({ i: 6, kind: 'agent', agent: 'critic', data: { state: 'done' } }) + '\n'
+  const rj = `/project/.formations/runs/${RID}/run.json`
+  tree[rj] = tree[rj].replace('"state":"working"', '"state":"done"')  // as fm records it in run.json too
   await clock.advance(1000)  // an agent finished
   expect(opened.length).toBe(3)
   expect(open.has('formations-agents')).toBe(true)
