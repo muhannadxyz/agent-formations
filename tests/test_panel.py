@@ -229,7 +229,7 @@ def crowd(name, n, character):
     v = view_of(name)
     base = next(a for a in v["agents"] if a["character"] == character)
     others = [a for a in v["agents"] if a["character"] != character]
-    clones = [{**base, "id": f"{base['id']}-{k}", "name": f"{base['name']} {k}", "letter": "ABCDEFGH"[k]}
+    clones = [{**base, "id": f"{base['id']}-{k}", "name": f"{base['name']} {k}", "letter": chr(65 + k % 26)}
               for k in range(n)]
     v["agents"] = clones + others
     return v
@@ -394,6 +394,24 @@ class TestStage(unittest.TestCase):
 
     def test_fits_a_big_swarm(self):
         self.assert_fits(stage_of(crowd("swarm", 8, "bee"), 240), 240)
+
+    def test_fits_the_largest_swarms(self):
+        for n in (24, 50):
+            for width in (240, 560):
+                out = stage_of(crowd("swarm", n, "bee"), width)
+                self.assert_fits(out, width)
+                self.assertIn(f"+{n - 12} more", out["source"])  # 12 bees drawn, the rest counted
+                self.assertEqual(sum(1 for b in out["boxes"] if b["id"] not in ("queue", "hive")), 12)
+
+    def test_a_big_swarm_draws_its_working_bees(self):
+        v = crowd("swarm", 30, "bee")
+        for k, a in enumerate(v["agents"]):
+            a["state"] = "working" if k >= 25 else "done"
+        out = stage_of(v, 560)
+        drawn = {b["id"] for b in out["boxes"]}
+        for a in v["agents"][25:]:
+            self.assertIn(a["id"], drawn)
+        self.assertIn("+18 more (18 done)", out["source"])
 
     def test_fits_a_big_contest(self):
         self.assert_fits(stage_of(crowd("contest", 5, "entrant"), 240), 240)

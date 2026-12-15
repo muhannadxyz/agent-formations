@@ -183,7 +183,8 @@ def queue_next(project: Path, who: str) -> dict | None:
 
     A worker gets back a task it already holds; otherwise the first open
     task whose files no other worker owns. Taking a task makes the worker the
-    owner of its files.
+    owner of its files. A worker that has had its share (the run's
+    `tasks_per_worker`) gets None, so a fresh worker takes over.
     """
     with _locked(project):
         run = load_run(project)
@@ -193,6 +194,8 @@ def queue_next(project: Path, who: str) -> dict | None:
         for item in q:
             if item["state"] == "taken" and item["worker"] == aid:
                 return item
+        if _share_used(run, aid):
+            return None
         for item in q:
             if item["state"] == "open" and _free_for(owners, item["files"], aid):
                 item["state"], item["worker"] = "taken", aid
@@ -202,6 +205,19 @@ def queue_next(project: Path, who: str) -> dict | None:
                 log_event(project, "queue-take", {"id": item["id"], "task": item["task"]}, aid)
                 return item
         return None
+
+
+def _share_used(run: dict, aid: str) -> bool:
+    share = run.get("tasks_per_worker")
+    if not isinstance(share, int) or isinstance(share, bool) or share < 1:
+        return False
+    return sum(1 for item in run.get("queue") or [] if item.get("worker") == aid) >= share
+
+
+def queue_share_used(project: Path, who: str) -> bool:
+    """True when this worker has taken as many tasks as the run allows one worker."""
+    run = load_run(project)
+    return _share_used(run, _worker(run, who))
 
 
 def queue_done(project: Path, who: str, qid: str, failed: bool = False, note: str | None = None) -> dict:
@@ -295,4 +311,5 @@ def load_json_file(path: str, what: str):
 
 
 __all__ = ["assign_parts", "covers", "edit_allowed", "load_json_file", "norm_area", "overlaps",
-           "queue_add", "queue_counts", "queue_done", "queue_merged", "queue_next", "queue_release"]
+           "queue_add", "queue_counts", "queue_done", "queue_merged", "queue_next", "queue_release",
+           "queue_share_used"]

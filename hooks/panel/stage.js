@@ -11,6 +11,8 @@ const STYLE = "<style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe U
 // Characters XML 1.0 does not allow (control codes, lone surrogates, U+FFFE/U+FFFF) are dropped.
 const NOT_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
+const SWARM_SHOW = 12; // bees drawn in the swarm picture; the rest are counted
+
 export function escapeXml(s) {
   return String(s === undefined || s === null ? "" : s).replace(NOT_XML, "").replace(/[&<>"']/g,
     c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -286,7 +288,12 @@ function layoutSwarm(W, v) {
   const hx = W - PAD - hw, hy = H / 2 - hh / 2;
   svg += `<g transform="translate(${n1(hx)},${n1(hy)}) scale(${hs})" shape-rendering="crispEdges">${hiveSvg()}</g>`;
   const boxes = [{ id: "queue", x: PAD, y: 6, w: n1(qw), h: H - 12 }, { id: "hive", x: n1(hx), y: n1(hy), w: n1(hw), h: n1(hh) }];
-  const x0 = PAD + qw + 8, x1 = hx - 22, n = v.agents.length;
+  // A big swarm shows its busiest bees (working, then failed, waiting, finished) and counts the rest.
+  const rank = { working: 0, failed: 1, waiting: 2 };
+  const order = v.agents.map((a, k) => [rank[a.state] ?? 3, k]).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const keep = new Set(order.slice(0, SWARM_SHOW).map(p => p[1]));
+  const shown = v.agents.filter((a, k) => keep.has(k)), rest = v.agents.filter((a, k) => !keep.has(k));
+  const x0 = PAD + qw + 8, x1 = hx - 22, n = shown.length;
   const rows = n > 3 ? 2 : 1, cols = Math.max(1, Math.ceil(n / rows)), cell = (x1 - x0) / cols;
   const scale = clamp((cell - 6) / 16, 0.8, 2.2), show = cell >= 56;
   // Each row of bees hangs from a rail just above it, with a short drop from each bee; the rails meet
@@ -297,7 +304,7 @@ function layoutSwarm(W, v) {
   const railYs = [];
   for (let row = 0; row < rows; row++) {
     const cy = rows === 1 ? H / 2 - 4 : H / 2 - 40 + row * 82;
-    const members = v.agents.slice(row * cols, (row + 1) * cols);
+    const members = shown.slice(row * cols, (row + 1) * cols);
     const placed = members.map((a, col) => node(W, a, x0 + cell * (col + 0.5), cy, scale, cell - 4, show));
     if (!placed.length) continue;
     const isLive = members.some(a => live.has(a.id));
@@ -314,6 +321,12 @@ function layoutSwarm(W, v) {
   rails += rail([[trunkX, Math.min(hiveY, ...railYs)], [trunkX, Math.max(hiveY, ...railYs)]], anyLive, "trunk");
   rails += `<path d="M${n1(trunkX)} ${n1(hiveY)}H${n1(hx - 2)}" fill="none" stroke="${anyLive ? LIVE : IDLE}" ` +
     `stroke-width="${anyLive ? 2 : 1.2}"${anyLive ? ' class="f"' : ' stroke-dasharray="3 3"'} marker-end="url(#${anyLive ? "al" : "ai"})"/>`;
+  if (rest.length) {
+    const done = rest.filter(a => a.state === "done").length, waiting = rest.filter(a => a.state === "waiting").length;
+    const parts = [done && done + " done", waiting && waiting + " waiting"].filter(Boolean);
+    const words = "+" + rest.length + " more" + (parts.length ? " (" + parts.join(", ") + ")" : "");
+    svg += label((x0 + x1) / 2, H - 5, words, x1 - x0, { fill: MUTED });
+  }
   return { svg: svg + rails + bees, boxes };
 }
 

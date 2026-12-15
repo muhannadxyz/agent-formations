@@ -166,10 +166,10 @@ class TestFormations(ProjectCase):
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("limits.rounds", problems[0])
         self.assertIn("Fix: set rounds = 10 or lower", problems[0])
-        f["limits"]["rounds"], f["limits"]["agents"] = 10, 9
+        f["limits"]["rounds"], f["limits"]["agents"] = 10, 51
         problems = fm.validate(f)
         self.assertEqual(len(problems), 1, problems)
-        self.assertIn("Fix: set agents = 8 or lower", problems[0])
+        self.assertIn("Fix: set agents = 50 or lower", problems[0])
         for x in fm.list_formations(self.project):
             self.assertEqual(fm.validate(fm.load_formation(x["name"], self.project)), [], x["name"])
 

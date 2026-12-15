@@ -333,7 +333,10 @@ def _cmd_queue(args) -> int:
         raise FormationError(f"say which worker. Fix: `fm.py queue {args.action} worker-1`.")
     if args.action == "next":
         item = queue_next(args.project, args.arg)
-        if item is None:
+        if item is None and queue_share_used(args.project, args.arg):
+            print("empty: you have done your share of tasks; a fresh worker takes the rest. "
+                  "Stop and give your claims.")
+        elif item is None:
             print("empty: no task left for you. Stop and give your claims.")
         else:
             print(f"task {item['id']}: {item['task']}")

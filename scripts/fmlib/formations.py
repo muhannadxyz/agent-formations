@@ -31,7 +31,13 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\Z")
 CUSTOM_KEY = "_custom"  # set by load_formation; not part of the file format
 LIMIT_KEYS = ("agents", "rounds")
-LIMIT_MAX = {"agents": 8, "rounds": 10}
+OPTIONAL_LIMIT_KEYS = ("parallel",)  # agents working at the same time; defaults to parallel_of()
+# agents = in total over a run; parallel = at the same time. Claude Code runs at least 20
+# sub-agents at once by default, so 16 leaves room for the person's own work.
+LIMIT_MAX = {"agents": 50, "rounds": 10, "parallel": 16}
+DEFAULT_PARALLEL = 8   # the old single cap, so formations without `parallel` run as before
+BIG_RUN = 8            # a plan with more agents than this asks the person before starting
+TASKS_PER_WORKER_MAX = 50
 NEEDS = ("agent-teams",)
 OLD_LIMIT_KEYS = ("tokens",)  # older files may still have it; ignored with a notice
 
@@ -155,6 +161,18 @@ def validate(f: dict) -> list[str]:
                     f"limits.{key} is {limits[key]}, more than the most allowed ({LIMIT_MAX[key]}). "
                     f"Fix: set {key} = {LIMIT_MAX[key]} or lower."
                 )
+        if "parallel" in limits:
+            par = limits["parallel"]
+            if not _pos_int(par):
+                problems.append("limits.parallel must be a positive whole number. "
+                                "Fix: set parallel = <number> greater than 0, or leave it out.")
+            elif par > LIMIT_MAX["parallel"]:
+                problems.append(f"limits.parallel is {par}, more than the most allowed ({LIMIT_MAX['parallel']}). "
+                                f"Fix: set parallel = {LIMIT_MAX['parallel']} or lower.")
+            elif _pos_int(limits.get("agents")) and par > limits["agents"]:
+                problems.append(f"limits.parallel is {par} but limits.agents is {limits['agents']}, "
+                                "and no more agents can work at once than the run has. "
+                                f"Fix: set parallel = {limits['agents']} or lower.")
     roles = f.get("roles")
     if not isinstance(roles, list) or not roles:
         problems.append("there are no roles. Fix: add at least one [[roles]] table with name, kind and tools.")
@@ -183,6 +201,13 @@ def validate(f: dict) -> list[str]:
     needs = f.get("needs")
     if needs is not None and needs not in NEEDS:
         problems.append(f"needs {needs!r} is unknown. Fix: remove it, or write needs = \"agent-teams\".")
+    if "tasks_per_worker" in f:
+        tpw = f["tasks_per_worker"]
+        if not _pos_int(tpw) or tpw > TASKS_PER_WORKER_MAX:
+            problems.append(f"tasks_per_worker must be a whole number from 1 to {TASKS_PER_WORKER_MAX}, not {tpw!r}. "
+                            "Fix: write tasks_per_worker = 5, or leave it out.")
+        elif not f.get("queue"):
+            problems.append("tasks_per_worker needs queue = true. Fix: add queue = true or remove tasks_per_worker.")
     if "queue" in f:
         if not isinstance(f["queue"], bool):
             problems.append(f"queue must be true or false, not {f['queue']!r}. Fix: write queue = true.")
@@ -214,14 +239,24 @@ def formation_notices(f: dict) -> list[str]:
     limits = f.get("limits") if isinstance(f, dict) else None
     if not isinstance(limits, dict):
         return []
-    return [f"limits.{k} is ignored; limits are agents and rounds only. "
+    return [f"limits.{k} is ignored; limits are agents, rounds and parallel only. "
             "For actual usage, see Claude Code's /usage and /cost."
             for k in OLD_LIMIT_KEYS if k in limits]
 
 
 def limits_of(f: dict) -> dict:
     """The formation's limits without ignored keys."""
-    return {k: f["limits"][k] for k in LIMIT_KEYS if k in f.get("limits", {})}
+    return {k: f["limits"][k] for k in LIMIT_KEYS + OPTIONAL_LIMIT_KEYS if k in f.get("limits", {})}
+
+
+def parallel_of(limits: dict) -> int:
+    """How many agents may wait or work at the same time: limits.parallel, else the
+    smaller of limits.agents and DEFAULT_PARALLEL."""
+    limits = limits if isinstance(limits, dict) else {}
+    if _pos_int(limits.get("parallel")):
+        return limits["parallel"]
+    agents = limits.get("agents")
+    return min(agents, DEFAULT_PARALLEL) if _pos_int(agents) else DEFAULT_PARALLEL
 
 
 def _validate_role(i: int, role, names: set[str]) -> list[str]:

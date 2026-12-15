@@ -79,6 +79,11 @@ Limits in every mode:
   and `fm plan`, and never raise it without asking. The plugin does not
   measure usage; if the person asks about it, point to Claude Code's
   `/usage` and `/cost`.
+- **Agent caps:** a formation has `agents` in total and at most `parallel`
+  at once (`fm plan` shows both). If the plan prints `Large run`, ask the
+  person before starting, even in decide mode, and say both numbers. The
+  hook refuses an Agent call that would go past the at-once limit: wait for
+  one agent to stop, then start the next.
 - **Never quietly weaker:** stepping down on risky work (critic-pair to solo,
   dropping a critic) always asks first, even in decide mode. Stepping up may
   happen on its own in decide mode; in suggest mode, ask.

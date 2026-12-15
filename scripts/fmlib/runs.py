@@ -94,6 +94,8 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
         }
         if f.get("queue"):
             run["queue"], run["owners"] = [], {}
+            if f.get("tasks_per_worker"):
+                run["tasks_per_worker"] = f["tasks_per_worker"]
         _write_atomic(fdir(project) / "active", rid + "\n")
         save_run(project, run)
         log_event(project, "start", {"formation": name, "task": task, "picked_by": picked_by,

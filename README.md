@@ -155,7 +155,7 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 | **Contest** | 3–4× | ●●● | ●●● | ●●●●● | When the best approach is unclear | Several entries to read |
 | **Hub** | 1.5–3× | ●●●● | ●● | ●● | Separate parts in separate files | Parts that turn out to depend on each other |
 | **Team** | 3–7× | ●●● | ●●● | ●●●● | Work that needs discussion | The most expensive; needs agent teams |
-| **Swarm** | 1.5–5×, grows with tasks | ●●●●● | ● | ● | Many small, similar tasks | Tasks that share files wait for each other |
+| **Swarm** | 2–10×, grows with tasks | ●●●●● | ● | ● | Many small, similar tasks | Tasks that share files wait for each other |
 
 **Solo.** One worker does the whole task and the main session checks it.
 
@@ -191,9 +191,12 @@ your shell or your settings' `env`, then restart Claude Code. Without it,
 Hub if you agree.
 
 **Swarm.** Claude breaks the work into many small tasks, each naming its
-files, and up to eight workers (on Haiku) keep taking the next one until the
-queue is empty. A worker that takes a task owns its files for the run, so
-two workers never edit the same file.
+files, and workers (on Haiku) keep taking the next one until the queue is
+empty: up to 24 workers in total, 6 at a time. Each worker takes at most 5
+tasks, then a fresh one takes its place. A worker that takes a task owns its
+files for the run, so two workers never edit the same file. Their branches
+are merged one at a time, with checks after every few, and a branch that
+breaks the checks is found and left out.
 
 ## Commands
 
@@ -282,8 +285,9 @@ tracks), sends nothing anywhere and shows no token or cost counts.
 **Formations**: one TOML file each in `formations/`, naming the roles, their
 tools and models, who hands what to whom, the caps and what counts as done.
 
-**Hooks**: record what agents run and edit, and stop agents' edits outside
-their own copy, part or queue task.
+**Hooks**: record what agents run and edit, stop agents' edits outside
+their own copy, part or queue task, and refuse to start more agents at once
+than the formation allows.
 
 **Tool**: `scripts/fm.py` keeps each run's state, branches, worktrees, round
 caps, hand-off notes and records. Plain Python, no dependencies.
@@ -301,7 +305,8 @@ Claude drafts a formation file, checks it, shows it to you and saves it to
 `.formations/formations/<name>.toml` only after you approve. You can also
 copy a built-in file from `formations/` and change it.
 
-Every custom formation must have caps, no role may get more tools than its
+Every custom formation must have caps (up to 50 agents in total and 16 at
+once; more than 8 asks you first), no role may get more tools than its
 kind allows, and a role that reads web pages can't also edit files or run
 commands. A file that breaks a rule is refused with the reason and a
 suggested fix. During a run, each role gets exactly the tools its file

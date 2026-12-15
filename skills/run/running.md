@@ -238,14 +238,22 @@ Teammates are not started in non-interactive mode (`claude -p`).
 ### Swarm (engine `split`, with a queue)
 
 ```
-queue of small tasks <-- worker-1, worker-2, worker-3, worker-4 (pull until empty)
+queue of small tasks <-- worker-1 ... worker-6 working (pull until empty or their share is done)
+                         worker-7 ... worker-24 wait for a free slot
 ```
+
+The swarm's limits: `agents` workers in total, at most `parallel` working at
+once (24 and 6 by default; `fm plan swarm` shows them), and each worker takes
+at most `tasks_per_worker` tasks, so it stops with a fresh context and the
+next worker takes over.
 
 1. Break the work into many small, similar tasks, each naming the files it
    changes (for example one lint fix per file). Write
    `[{"task": "...", "files": ["src/a.py"]}, ...]` to a temp file outside the
    project and run `fm queue add <file>`.
-2. Copies for as many workers as there is work for (at most 4).
+2. **How many workers.** Enough to cover the tasks: about one per
+   `tasks_per_worker` tasks, never more than the formation's `agents`. Make
+   all their copies at once: `fm worktrees <id> <n>`.
 3. Each worker's prompt has the shared prompt above (no fixed files) plus:
    "Repeat until it says empty: run exactly
    `python3 "<plugin root>/scripts/fm.py" --project "<main project folder>" queue next <agent>`
@@ -259,13 +267,27 @@ queue of small tasks <-- worker-1, worker-2, worker-3, worker-4 (pull until empt
    merging. Run the fm.py command on its own, never after `cd ... &&`."
    Use the real absolute paths. The hook lets a worker run only
    those two fm.py commands.
-4. When all have stopped: `fm queue status`. Merge every branch, run the
-   checks, then `fm queue merged` (it prints how many tasks are still open;
-   tasks wait when their files belong to another worker).
-5. Open tasks left: `fm worktrees <id> --remove`, `fm round 2`, then one
+4. **Waves.** Start the first `parallel` workers together (one message, as
+   in the shared steps). When one stops, write its hand-off note and start
+   the next worker, so that up to `parallel` keep working while
+   `fm queue status` shows open tasks. The hook refuses an Agent call past
+   the limit; that is the signal to wait for one to stop, never to work
+   around it.
+5. **Merge line.** When all have stopped: `fm queue status`. Merge the
+   branches one at a time, in the order the workers started, with
+   `git merge --no-ff`. After every 5 merges, and after the last one, run the
+   cheap checks. If a check fails, find the branch that broke it: undo that
+   batch (`git reset --hard` to the commit before it, on the run branch
+   only), then merge its first half and check, and so on, halving until one
+   branch is left. Leave that branch out, mark its tasks failed in your
+   summary with the check's output, and go on with the rest. Then run every
+   check command and `fm queue merged` (it prints how many tasks are still
+   open; tasks wait when their files belong to another worker).
+6. Open tasks left: `fm worktrees <id> --remove`, `fm round 2`, then one
    worker on the run branch takes them with the same queue commands. A
    `shrink` step means finish them yourself or hand them to the person.
-6. Failed tasks: list them with their notes for the person. Finish.
+7. Failed tasks and left-out branches: list them with their notes for the
+   person. Finish.
 
 Stop protocol for these: a stopped worker's unfinished queue tasks go back
 with `fm queue release <agent>`.

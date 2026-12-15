@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from .common import FormationError
-from .formations import EFFORTS, formation_notices, is_custom, limits_of, role_copies, validate
+from .formations import BIG_RUN, EFFORTS, formation_notices, is_custom, limits_of, parallel_of, role_copies, validate
 
 # ---------------------------------------------------------------------------
 # Names, models, risk, round caps, plan
@@ -228,23 +228,45 @@ def make_plan(f: dict, max_rounds=None, names: str | None = None, models: str | 
         "summary": f.get("summary", ""), "avoid_when": f.get("avoid_when", ""),
         "agents": [{k: a[k] for k in ("id", "role", "kind", "name", "label", "model", "effort", "tools")} for a in agents],
         "cost_x_solo": list(f.get("cost_x_solo", [])), "limits": limits, "max_rounds": max_rounds,
+        "parallel": parallel_of(limits), "big": limits["agents"] > BIG_RUN,
+        "tasks_per_worker": f.get("tasks_per_worker"),
         "round_cap": cap, "shrink": shrink, "done": f.get("done", ""), "stop": stop, "model_notes": notes,
         "notices": formation_notices(f), "usage_note": USAGE_NOTE,
     }
 
 
+def _plan_groups(agents: list[dict]) -> list[list[dict]]:
+    """Runs of agents in a row with the same role, model, effort and tools."""
+    groups: list[list[dict]] = []
+    for a in agents:
+        key = (a["role"], a["model"], a.get("effort"), tuple(a["tools"]))
+        if groups and (groups[-1][0]["role"], groups[-1][0]["model"], groups[-1][0].get("effort"),
+                       tuple(groups[-1][0]["tools"])) == key:
+            groups[-1].append(a)
+        else:
+            groups.append([a])
+    return groups
+
+
 def format_plan(plan: dict) -> str:
     lines = [f"Formation: {plan['formation']}{' (custom)' if plan['custom'] else ''} - {plan['summary']}",
              "Agents:"]
-    for a in plan["agents"]:
-        effort = f"effort {a['effort']:<7}" if a.get("effort") else ""
-        lines.append(f"  {a['label']:<22} model {a['model']:<8} {effort}tools {', '.join(a['tools'])}")
+    for group in _plan_groups(plan["agents"]):
+        # many copies of one role: one line, not one each
+        rows = [(group[0], f"{group[0]['label']} to {group[-1]['label']} ({len(group)})")] if len(group) > 3 \
+            else [(a, a["label"]) for a in group]
+        for a, label in rows:
+            effort = f"effort {a['effort']:<7}" if a.get("effort") else ""
+            lines.append(f"  {label:<22} model {a['model']:<8} {effort}tools {', '.join(a['tools'])}")
     lim = plan["limits"]
     rounds = f"Rounds: at most {plan['round_cap']}"
     if plan["max_rounds"]:
         rounds += f" (--max-rounds {plan['max_rounds']}; formation limit {lim['rounds']})"
     lines.append(rounds)
-    lines.append(f"Agents limit: {lim['agents']}")
+    at_once = f", at most {plan['parallel']} at once" if plan["parallel"] < lim["agents"] else ""
+    lines.append(f"Agents limit: {lim['agents']} in total{at_once}")
+    if plan.get("tasks_per_worker"):
+        lines.append(f"Each worker takes at most {plan['tasks_per_worker']} tasks, then a fresh worker takes over")
     lo, hi = (plan["cost_x_solo"] + [None, None])[:2]
     if lo is not None:
         lines.append(f"Relative cost: about {lo}x to {hi}x a Solo run (a rough guide)")
@@ -252,6 +274,9 @@ def format_plan(plan: dict) -> str:
     lines.append(f"Stops: {plan['stop']}")
     for n in plan["model_notes"]:
         lines.append(f"Model note: {n}")
+    if plan.get("big"):
+        lines.append(f"Large run: up to {lim['agents']} agents in total. Usage grows with every agent; "
+                     "ask the person before starting, even in decide mode.")
     lines.append(plan["usage_note"])
     lines.append("Nothing has been run.")
     return "\n".join(lines)
