@@ -13,7 +13,7 @@ BUILTIN_DIR = PLUGIN_ROOT / "formations"
 # Formation files
 # ---------------------------------------------------------------------------
 
-ENGINES = ("one", "split", "steps", "loop", "copies-judge", "shared")
+ENGINES = ("one", "split", "steps", "loop", "copies-judge", "shared", "line")
 KINDS = ("builder", "critic", "judge", "reader", "worker")
 WEB_TOOLS = {"WebFetch", "WebSearch"}
 WRITE_TOOLS = {"Edit", "Write", "Bash"}
@@ -39,6 +39,10 @@ DEFAULT_PARALLEL = 8   # the old single cap, so formations without `parallel` ru
 BIG_RUN = 8            # a plan with more agents than this asks the person before starting
 TASKS_PER_WORKER_MAX = 50
 NEEDS = ("agent-teams",)
+# engine "line": roles run station by station; roles at the same station run at once
+STATION_MAX = 10
+ONLY_IF = ("screen-files",)                                       # a role that runs only when that is true
+ALWAYS_ASK = ("migrations", "ci", "deploy", "new-dependency")     # changes the approver always hands over
 OLD_LIMIT_KEYS = ("tokens",)  # older files may still have it; ignored with a notice
 
 
@@ -213,6 +217,7 @@ def validate(f: dict) -> list[str]:
             problems.append(f"queue must be true or false, not {f['queue']!r}. Fix: write queue = true.")
         elif f["queue"] and f.get("engine") != "split":
             problems.append("queue = true needs engine = \"split\". Fix: set engine = \"split\" or remove queue.")
+    problems += _validate_line(f, roles, limits)
     for key in ("summary", "done", "avoid_when"):
         if key in f and not isinstance(f[key], str):
             problems.append(f"{key} must be text. Fix: write {key} = \"...\".")
@@ -232,6 +237,55 @@ def validate(f: dict) -> list[str]:
                     f"Fix: use one of {', '.join(sorted(names)) or 'the role names'}."
                 )
     return problems
+
+
+def _validate_line(f: dict, roles: list, limits: dict) -> list[str]:
+    """Stations, focus, only_if and always_ask: the keys of engine \"line\"."""
+    out: list[str] = []
+    line = f.get("engine") == "line"
+    roles = [r for r in roles if isinstance(r, dict)]
+    for r in roles:
+        label = f"role {r.get('name')!r}"
+        if "station" in r and not line:
+            out.append(f"{label} has a station, which only engine \"line\" uses. "
+                       "Fix: set engine = \"line\" or remove station.")
+        elif line and (not _pos_int(r.get("station")) or r["station"] > STATION_MAX):
+            out.append(f"{label} needs a station from 1 to {STATION_MAX}. "
+                       "Fix: add station = 1 for the first station, 2 for the next, and so on.")
+        if "focus" in r and (not isinstance(r["focus"], str) or not r["focus"].strip()):
+            out.append(f"{label} focus must be text. Fix: write focus = \"security\", or leave it out.")
+        if "only_if" in r:
+            if not line:
+                out.append(f"{label} has only_if, which only engine \"line\" uses. Fix: remove it.")
+            elif r["only_if"] not in ONLY_IF:
+                out.append(f"{label} only_if {r['only_if']!r} is unknown. Fix: use {', '.join(ONLY_IF)}.")
+    if "always_ask" in f:
+        ask = f["always_ask"]
+        if not line:
+            out.append("always_ask only works with engine \"line\". Fix: remove it or set engine = \"line\".")
+        elif not isinstance(ask, list) or any(a not in ALWAYS_ASK for a in ask):
+            out.append(f"always_ask must be a list from {', '.join(ALWAYS_ASK)}, not {ask!r}. "
+                       "Fix: write always_ask = [\"migrations\", \"ci\"].")
+    if not line:
+        return out
+    stations = sorted({r["station"] for r in roles if _pos_int(r.get("station"))})
+    if stations and stations != list(range(1, len(stations) + 1)):
+        out.append(f"stations must run 1, 2, 3 ... with no gap, not {stations}. Fix: number them in order from 1.")
+    if not any(r.get("kind") in ("builder", "worker") for r in roles):
+        out.append("a line needs a role that builds. Fix: add a role with kind = \"builder\".")
+    most = parallel_of(limits)
+    for st in stations:
+        n = sum(role_copies(r) for r in roles if r.get("station") == st)
+        if n > most:
+            out.append(f"station {st} has {n} agents, but only {most} may work at once. "
+                       f"Fix: raise limits.parallel to {n} or move a role to another station.")
+    return out
+
+
+def stations_of(f: dict) -> list[list[dict]]:
+    """Engine line: the roles at each station, in order."""
+    roles = [r for r in f.get("roles", []) if isinstance(r, dict) and _pos_int(r.get("station"))]
+    return [[r for r in roles if r["station"] == st] for st in sorted({r["station"] for r in roles})]
 
 
 def formation_notices(f: dict) -> list[str]:
