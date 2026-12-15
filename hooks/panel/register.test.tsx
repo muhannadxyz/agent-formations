@@ -286,6 +286,35 @@ test('in the terminal the panel never opens by itself', async ($, on) => {
   expect(toasts.length).toBe(2)
 })
 
+test('in the desktop app, a command that starts a run opens the panel at once', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  files(on, {})
+  on('session.surfaces', () => ({ value: ['desktop'] }) as any)
+  const { opened } = panes(on)
+  on('command.run', () => ({ text: 'skill ran' }))
+  await start($, on)
+  await clock.advance(1000)
+  for (const args of ['plan swarm', 'view', 'off', 'mode', 'lessons', 'approve x', '', 'records clear'])
+    expect((await $.command.run({ ...CMD, command: 'formations:run', args }))?.text).toBe('skill ran')
+  expect(opened.length).toBe(0)
+  expect((await $.command.run({ ...CMD, command: 'formations:run', args: 'Swarm fix the tests' }))?.text).toBe('skill ran')
+  expect(opened.length).toBe(1)
+  expect((await $.command.run({ ...CMD, command: 'formations:run', args: 'auto tidy the docs' }))?.text).toBe('skill ran')
+  expect(opened.length).toBe(2)
+})
+
+test('in the terminal, a command that starts a run leaves the panel closed', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  files(on, {})
+  on('session.surfaces', () => ({ value: ['terminal'] }) as any)
+  const { opened } = panes(on)
+  on('command.run', () => ({ text: 'skill ran' }))
+  await start($, on)
+  await clock.advance(1000)
+  expect((await $.command.run({ ...CMD, command: 'formations:run', args: 'swarm fix the tests' }))?.text).toBe('skill ran')
+  expect(opened.length).toBe(0)
+})
+
 test('a panel loaded after the session started still finds the run', async ($, on) => {
   const clock = mock.clock(on, { now: 1_134_000 })
   files(on, live())

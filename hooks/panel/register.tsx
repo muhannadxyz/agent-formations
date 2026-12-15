@@ -141,6 +141,14 @@ async function inApp($: any): Promise<boolean> {
   }
 }
 
+// First words of /formations:run that don't start a run; any other word names a formation.
+const NOT_A_RUN = new Set(['', 'off', 'plan', 'mode', 'new', 'view', 'panel', 'blame', 'export', 'records',
+  'statusline', 'lessons', 'approve', 'reject'])
+
+function startsRun(first: string): boolean {
+  return !NOT_A_RUN.has(first) && !first.startsWith('-')
+}
+
 async function refresh($: any): Promise<void> {
   const cwd = await sessionDir($)
   if (!cwd) return
@@ -295,7 +303,15 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'formations:run' }, async ($, e, next) => {
-    if (e.args.trim().toLowerCase() !== 'panel') return next(e)
+    const args = (e.args ?? '').trim().toLowerCase()
+    if (args !== 'panel') {
+      const first = args.split(/\s+/)[0] ?? ''
+      // The desktop app draws a pane opened from a command at any width, but one opened by the clock
+      // only in a wide window. So a command that starts a run opens the panel here; the clock's open
+      // in refresh() stays as the fallback for runs the model starts on its own.
+      if (startsRun(first) && (await inApp($))) await $.ui.open({ id: PANE, title: TITLE }).catch(() => {})
+      return next(e)
+    }
     try {
       return { text: (await toggle($)) ? 'Agents panel opened.' : 'Agents panel closed.' }
     } catch {
