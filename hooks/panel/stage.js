@@ -388,7 +388,64 @@ function layoutRow(W, v) {
   return { svg: svg + placed.map(N => N.svg).join(""), boxes: placed.map(N => N.box) };
 }
 
-const LAYOUTS = { pair: layoutPair, solo: layoutSolo, contest: layoutContest, hub: layoutHub, team: layoutTeam,
+// Factory line: one column per station, left to right (spec, build, reviews, approval), with the
+// station's name on top, an arrow from each station to the next, and a dashed way back from the
+// reviews to the builder for fix rounds. A station with more than two agents puts them two across.
+const STATION_WORD = { reader: "Spec", builder: "Build", worker: "Build", critic: "Review", judge: "Approve" };
+
+function layoutLine(W, v) {
+  const nums = [...new Set(v.agents.map(a => a.station).filter(n => Number.isInteger(n)))].sort((p, q) => p - q);
+  const cols = nums.map(n => {
+    const list = v.agents.filter(a => a.station === n);
+    const kinds = [...new Set(list.map(a => a.kind))];
+    const word = kinds.length === 1 && STATION_WORD[kinds[0]] ? STATION_WORD[kinds[0]] : "Station";
+    return { n, list, word, across: list.length > 2 ? 2 : 1 };
+  });
+  const units = cols.reduce((t, c) => t + c.across, 0) || 1, GAP = 18;
+  const unit = (W - 2 * PAD - GAP * Math.max(0, cols.length - 1)) / units;
+  const [uw, uh] = SIZES.character;
+  const headY = 16, top = 26, bottom = H - 16;
+  let x = PAD, svg = "";
+  const placed = [];
+  cols.forEach(c => {
+    c.x0 = x;
+    c.x1 = x + unit * c.across;
+    x = c.x1 + GAP;
+    const rows = Math.ceil(c.list.length / c.across);
+    const cellW = unit, cellH = (bottom - top) / Math.max(1, rows);
+    const showText = cellW >= 56 && cellH >= 52;
+    const scale = clamp(Math.min((cellW - 8) / uw, (cellH - (showText ? 30 : 6)) / uh), 0.8, 2);
+    const textW = Math.min(110, cellW - 6);
+    svg += label((c.x0 + c.x1) / 2, headY, `${c.n} ${c.word}`, c.x1 - c.x0 + GAP - 4,
+      { size: 10, bold: true, fill: c.list.some(a => a.state === "working") ? LIVE : MUTED });
+    c.list.forEach((a, k) => {
+      const col = k % c.across, row = Math.floor(k / c.across);
+      const cx = c.x0 + unit * (col + 0.5);
+      const cy = top + cellH * row + (uh * scale) / 2 + 4;
+      const N = node(W, a, cx, cy, scale, textW, showText);
+      placed.push(N);
+    });
+  });
+  // An arrow between stations, half-way down, lit while the next station works.
+  const midY = top + (uh * 1.2) / 2 + 4;
+  for (let k = 0; k + 1 < cols.length; k++) {
+    const a = cols[k], b = cols[k + 1];
+    const live = b.list.some(x => x.state === "working");
+    svg += arrow(a.x1 + 2, midY, b.x0 - 2, midY, live, "", 0, false, { link: `station ${a.n} ${b.n}` });
+  }
+  // Fix rounds: from the review station back to the build station, along the bottom.
+  const build = cols.find(c => c.word === "Build"), review = cols.find(c => c.word === "Review");
+  if (build && review && review.n > build.n) {
+    const fixing = (v.round && v.round.now > 1) && build.list.some(a => a.state === "working");
+    const y = H - 8, xa = (review.x0 + review.x1) / 2, xb = (build.x0 + build.x1) / 2;
+    svg += rail([[xa, bottom], [xa, y], [xb, y]], fixing, "fixes") +
+      arrow(xb, y, xb, bottom, fixing, "", 0, false, { link: "fixes" });
+    if (xa - xb > 60) { svg += label((xa + xb) / 2, y - 3, "fix rounds", xa - xb - 20, { fill: fixing ? LIVE : MUTED }); }
+  }
+  return { svg: svg + placed.map(N => N.svg).join(""), boxes: placed.map(N => N.box) };
+}
+
+const LAYOUTS = { line: layoutLine, pair: layoutPair, solo: layoutSolo, contest: layoutContest, hub: layoutHub, team: layoutTeam,
   swarm: layoutSwarm, row: layoutRow };
 
 export function stageSvg(view, width) {

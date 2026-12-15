@@ -16,6 +16,7 @@ const RUN_ID = /^[0-9]{8}-[0-9]{6}-[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const view = atom({ plugin: 'formations', key: 'view' } as const, null, { shape: 'view-2' })
 const lastRun = atom({ plugin: 'formations', key: 'lastRun' } as const, '')
+const openedFor = atom({ plugin: 'formations', key: 'openedFor' } as const, '')
 const now = atom({ plugin: 'formations', key: 'now' } as const, 0)
 const project = atom({ plugin: 'formations', key: 'project' } as const, '')
 const openAgents = atom({ plugin: 'formations', key: 'openAgents' } as const, [] as string[])
@@ -49,6 +50,8 @@ async function toggle($: any): Promise<boolean> {
     return false
   }
   await $.ui.open({ id: PANE, title: TITLE })
+  await refresh($).catch(() => {})
+  $.ui.invalidate('ui.render')
   return true
 }
 
@@ -99,7 +102,9 @@ async function tracksFormations($: any, root: string): Promise<boolean> {
   let value = false
   try {
     const { size } = await $.fs.stat(index)
-    if (size <= MAX_READ) value = ((await readText($, index)) ?? '').includes('.formations/')
+    // A tracked file's entry is `.formations/<name>`; git's untracked cache can also hold the bare folder
+    // name `.formations/` followed by a NUL, which must not count as tracked.
+    if (size <= MAX_READ) value = /\.formations\/[^\u0000]/.test((await readText($, index)) ?? '')
   } catch {}
   tracked = { key, value }
   return value
@@ -109,8 +114,33 @@ async function tracksFormations($: any, root: string): Promise<boolean> {
 let seen = ''
 let seenDir = ''
 
+// The session's folder. A mod loaded after the session started (an update or a reload, as in the
+// desktop app) never sees session.start, so it asks the session instead of showing no run.
+async function sessionDir($: any): Promise<string> {
+  const known = await read($, project)
+  if (known) return known
+  try {
+    const cwd = await $.session.cwd()
+    if (typeof cwd === 'string' && cwd) {
+      await update($, project, () => cwd)
+      return cwd
+    }
+  } catch {}
+  return ''
+}
+
+// The desktop app (or another app beside the terminal) draws the panel well; the terminal opens it
+// only when asked.
+async function inApp($: any): Promise<boolean> {
+  try {
+    return (await $.session.surfaces()).some((s: string) => s !== 'terminal')
+  } catch {
+    return false
+  }
+}
+
 async function refresh($: any): Promise<void> {
-  const cwd = await read($, project)
+  const cwd = await sessionDir($)
   if (!cwd) return
   let found = await findActive($, cwd)
   if (found && (await tracksFormations($, found.root))) {
@@ -157,9 +187,16 @@ async function refresh($: any): Promise<void> {
   seen = sig
   seenDir = dir
   const old = await read($, view)
-  if (JSON.stringify(old) !== JSON.stringify(next)) await update($, view, () => next)
-  // The panel never opens by itself: progress shows in the chat, and `/formations:run panel` or the
-  // band's button opens it.
+  if (JSON.stringify(old) !== JSON.stringify(next)) {
+    await update($, view, () => next)
+    $.ui.invalidate('ui.render')  // an open pane draws the new run at once, not on the next click
+  }
+  // In the desktop app the panel opens by itself once per run; in the terminal progress shows in the
+  // chat, and `/formations:run panel` or the band's button opens it.
+  if (next.isLive && (await read($, openedFor)) !== next.runId && (await inApp($))) {
+    await update($, openedFor, () => next.runId)
+    await $.ui.open({ id: PANE, title: TITLE })
+  }
 }
 
 // The terminal's marks, in the person's own theme colors.

@@ -86,6 +86,10 @@ def assign_names(f: dict, names_flag: str | None, friendly: bool) -> list[dict]:
             "effort": role.get("effort"),
             "tools": list(role.get("tools", [])), "state": "waiting",
         })
+        if role.get("station"):
+            out[-1]["station"] = role["station"]  # engine "line": the panel draws the agents by station
+        if role.get("only_if"):
+            out[-1]["only_if"] = role["only_if"]
     return out
 
 

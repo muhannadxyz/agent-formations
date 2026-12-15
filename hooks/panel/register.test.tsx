@@ -237,10 +237,28 @@ test('a half-written run file keeps the last good view', async ($, on) => {
   await ui.unmount()
 })
 
-test('the panel never opens by itself', async ($, on) => {
+test('in the desktop app the panel opens by itself once per run', async ($, on) => {
   const clock = mock.clock(on, { now: 1_134_000 })
   const tree = live()
   files(on, tree)
+  on('session.surfaces', () => ({ value: ['desktop'] }) as any)
+  const { opened } = panes(on)
+  await start($, on)
+  await clock.advance(1000)
+  await clock.advance(1000)
+  await clock.advance(1000)
+  expect(opened.length).toBe(1)
+
+  Object.assign(tree, live(OTHER))
+  await clock.advance(1000)
+  expect(opened.length).toBe(2)
+})
+
+test('in the terminal the panel never opens by itself', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  const tree = live()
+  files(on, tree)
+  on('session.surfaces', () => ({ value: ['terminal'] }) as any)
   const { opened } = panes(on)
   await start($, on)
   await clock.advance(1000)
@@ -250,6 +268,21 @@ test('the panel never opens by itself', async ($, on) => {
   Object.assign(tree, live(OTHER))
   await clock.advance(1000)
   expect(opened.length).toBe(0)
+})
+
+test('a panel loaded after the session started still finds the run', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  files(on, live())
+  on('session.surfaces', () => ({ value: ['terminal'] }) as any)
+  on('session.cwd', () => ({ value: '/project' }) as any)
+  panes(on)
+  // no session.start: the mod was installed or reloaded mid-session
+  on('command.register', () => ({ value: { command: 'formations:run' } }))
+  expect((await $.command.run({ ...CMD, command: 'formations:run', args: 'panel' }))?.text).toBe('Agents panel opened.')
+  await clock.advance(1000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await drawings(ui))[2]).toMatch(/^Ash: Done/)
+  await ui.unmount()
 })
 
 test('the band shows while a run is live, and its button toggles the panel', async ($, on) => {
@@ -305,6 +338,7 @@ test('/formations:run panel opens and closes the panel; other args go to the ski
 test('a session started in a subfolder finds the run above it', async ($, on) => {
   const clock = mock.clock(on, { now: 1_134_000 })
   files(on, live())
+  on('session.surfaces', () => ({ value: ['terminal'] }) as any)
   const { opened } = panes(on)
   await start($, on, '/project/packages/api')
   await clock.advance(1000)

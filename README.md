@@ -261,12 +261,15 @@ their folders, a team around a shared task list, a swarm of bees working
 through a queue. A one-line band above the prompt shows the round and the
 current step.
 
-The panel stays closed unless you ask for it: progress shows in the chat
-instead, one line as each station or group of agents starts and finishes.
-`/formations:run panel` opens or closes it, and so does the agents button in
-the band. In the terminal, the same panel shows as text. Claude Code's own
-list of running agents (under the prompt in the terminal, the Background
-tasks pane in the desktop app) shows each agent too.
+In the desktop app the panel opens by itself once when a run starts. In the
+terminal it stays closed unless you ask for it, and progress shows in the
+chat instead, one line as each station or group of agents starts and
+finishes. `/formations:run panel` opens or closes it anywhere, and so does
+the Agents panel button in the band. Factory line draws its stations left to
+right: spec, build, the reviews side by side, then approval, with the way
+back for fix rounds. Claude Code's own list of running agents (under the
+prompt in the terminal, the Background tasks pane in the desktop app) shows
+each agent too.
 
 The panel needs Claude Code 2.1.287 or later. It reads the run files in
 `.formations/` (and the git index, to skip a `.formations` folder that git

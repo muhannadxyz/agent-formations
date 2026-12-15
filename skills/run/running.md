@@ -7,8 +7,9 @@ from `fm start`.
 
 ## Progress in the chat
 
-The agents panel stays closed unless the person opens it, so the chat is
-where they watch the run. Every formation: as agents start and as they
+In the terminal the agents panel stays closed unless the person opens it
+(the desktop app opens it by itself), so the chat is where they watch the
+run. Every formation: as agents start and as they
 finish, write one plain line, for example "Station 3 of 4: security, code,
 UX and UI reviews working (Fable, Sonnet)" or "Code review done: no proven
 problems". Name each agent by its label and say which model it runs on.

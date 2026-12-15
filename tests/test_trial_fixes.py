@@ -143,5 +143,52 @@ class TestSwarmListsStartedWorkers(unittest.TestCase):
         self.assertEqual(out["line"], "")
 
 
+class TestFactoryLinePicture(ProjectCase):
+    def view(self, states=None):
+        from test_panel import VIEW_JS
+        init_repo(self.project, {"app.py": "x = 1\n"})
+        fm.start_run(self.project, "factory-line", "add a feature", "person", "", None, None, None)
+        live = fm.load_run(self.project)
+        for a in live["agents"]:
+            a["state"] = (states or {}).get(a["id"], "waiting")
+        js = (f"import {{ buildView }} from {json.dumps(VIEW_JS.as_uri())};\n"
+              f"process.stdout.write(JSON.stringify(buildView({json.dumps(live)}, [])));")
+        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_stations_left_to_right_and_fit(self):
+        from test_panel import stage_of
+        v = self.view({"security-review": "working", "code-review": "working", "builder": "done"})
+        self.assertEqual(v["layout"], "line")
+        for width in (240, 380, 560, 900):
+            out = stage_of(v, width)
+            src = out["source"]
+            for head in ("1 Spec", "2 Build", "3 Review", "4 Approve"):
+                if width >= 380:  # a narrow pane may shorten the station names
+                    self.assertIn(head, src, (width, head))
+            boxes = {b["id"]: b for b in out["boxes"]}
+            self.assertEqual(len(boxes), 7)
+            for b in boxes.values():
+                self.assertGreaterEqual(b["x"], 0)
+                self.assertLessEqual(b["x"] + b["w"], width + 0.1)
+                self.assertGreaterEqual(b["y"], 0)
+                self.assertLessEqual(b["y"] + b["h"], out["height"] + 0.1, (width, b))
+            x = {k: boxes[k]["x"] for k in boxes}
+            self.assertLess(x["spec-writer"], x["builder"])
+            self.assertLess(x["builder"], min(x[r] for r in ("security-review", "code-review", "ux-review", "ui-review")))
+            self.assertLess(max(x[r] for r in ("security-review", "code-review", "ux-review", "ui-review")),
+                            x["approver"])
+            ids = list(boxes)
+            for i, p in enumerate(ids):  # no two agents drawn on top of each other
+                for q in ids[i + 1:]:
+                    a, b = boxes[p], boxes[q]
+                    apart = (a["x"] + a["w"] <= b["x"] + 0.1 or b["x"] + b["w"] <= a["x"] + 0.1 or
+                             a["y"] + a["h"] <= b["y"] + 0.1 or b["y"] + b["h"] <= a["y"] + 0.1)
+                    self.assertTrue(apart, (width, p, q, a, b))
+            self.assertIn('data-link="station 2 3"', src)
+            self.assertIn("fixes", src)
+
+
 if __name__ == "__main__":
     unittest.main()
