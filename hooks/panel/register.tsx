@@ -122,19 +122,29 @@ async function tracksFormations($: any, root: string): Promise<boolean> {
 let seen = ''
 let seenDir = ''
 
-// The session's folder. A mod loaded after the session started (an update or a reload, as in the
-// desktop app) never sees session.start, so it asks the session instead of showing no run.
-async function sessionDir($: any): Promise<string> {
-  const known = await read($, project)
-  if (known) return known
-  try {
-    const cwd = await $.session.cwd()
-    if (typeof cwd === 'string' && cwd) {
-      await update($, project, () => cwd)
-      return cwd
+// The folders a run may live in: the session's project root, its current folder, and the folder
+// session.start gave. The desktop app can start the session somewhere else first, so no single
+// answer is trusted for good; each is looked in, every time, and the first that names a run wins.
+async function sessionDirs($: any): Promise<string[]> {
+  const dirs: string[] = []
+  const add = (d: unknown) => { if (typeof d === 'string' && d && !dirs.includes(d)) dirs.push(d) }
+  try { add(await $.session.root()) } catch {}
+  try { add(await $.session.cwd()) } catch {}
+  add(await read($, project))
+  return dirs
+}
+
+async function findAnyActive($: any): Promise<{ root: string; dir: string; active: string } | null | undefined> {
+  const dirs = await sessionDirs($)
+  if (!dirs.length) return undefined
+  for (const d of dirs) {
+    const found = await findActive($, d)
+    if (found) {
+      if ((await read($, project)) !== found.root) await update($, project, () => found.root)
+      return found
     }
-  } catch {}
-  return ''
+  }
+  return null
 }
 
 // Open the panel by itself unless the session is drawn in a terminal. The desktop app reports no
@@ -174,9 +184,8 @@ async function repaintOnChange($: any, v: PanelView): Promise<void> {
 }
 
 async function refresh($: any): Promise<void> {
-  const cwd = await sessionDir($)
-  if (!cwd) return
-  let found = await findActive($, cwd)
+  const found = await findAnyActive($)
+  if (found === undefined) return
   if (found && (await tracksFormations($, found.root))) {
     if ((await read($, view)) !== null) await update($, view, () => null)
     seenDir = ''
@@ -351,10 +360,12 @@ export const register: Register = on => {
     const { Box, Button, Text } = ui
     const v = await read($, view)
     if (!v) {
+      const where = (await sessionDirs($))[0] ?? ''
       return (
         <Box flexDirection="column">
           <Text dimColor>No formation running</Text>
           <Text dimColor>Start one with /formations:run</Text>
+          {where ? <Text dimColor wrap="truncate-start">{'Looking in ' + where}</Text> : null}
         </Box>
       )
     }

@@ -540,3 +540,16 @@ test('control characters in run text never reach the terminal panel', async ($, 
   expect(texts.some(t => /\\u00(0[0-9a-f]|1[0-9a-f])/i.test(t))).toBe(false)
   await ui.unmount()
 })
+
+test('the desktop app starting the session in another folder still finds the run', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  files(on, live())
+  panes(on)
+  on('session.root', () => ({ value: '/project' }) as any)
+  await start($, on, '/')
+  await clock.advance(1000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /No formation running/ })).toBeUndefined()
+  expect((await drawings(ui))[0]).toMatch(/^Critic pair/)
+  await ui.unmount()
+})
