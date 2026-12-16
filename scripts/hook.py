@@ -795,6 +795,28 @@ def _edit_reason(fm, project: Path, run: dict, payload: dict, raw, aid: str, how
     return None
 
 
+TEST_RUN = re.compile(r"(?:^|[\s;&(])(?:npm(?: run)? test|yarn test|pnpm test|node --test|npx (?:jest|vitest|mocha)"
+                      r"|pytest|python3? -m (?:pytest|unittest)|go test|cargo test|make test)\b")
+SLEEP = re.compile(r"(?:^|[;&]\s*)sleep\s+(\d+)")
+
+
+def habit_guard(fm, run: dict, command) -> str | None:
+    """Two habits that cost a sub-agent its proof or its time: a test run piped into `tail` or
+    `grep` (the exit code is then the last command's, so the claim can't be proven), and a teammate
+    waiting with `sleep` for another teammate's work instead of a message."""
+    if not isinstance(command, str):
+        return None
+    if TEST_RUN.search(command) and fm.piped(command):
+        return ("Agent Formations: run the tests without a pipe, so the exit code proves the result. "
+                "The output is recorded already; use the test tool's quiet option for less of it, or "
+                "start the command with `set -o pipefail;`.")
+    m = SLEEP.search(command)
+    if m and int(m.group(1)) >= 20 and run.get("engine") == "shared":
+        return ("Agent Formations: don't wait with sleep. Message the teammate you're waiting for "
+                "(SendMessage) and end your turn; their reply wakes you.")
+    return None
+
+
 def _pre_bash(fm, project: Path, payload: dict, ti: dict) -> None:
     is_sub = _is_sub(payload)
     tid = payload.get("tool_use_id")
@@ -811,7 +833,7 @@ def _pre_bash(fm, project: Path, payload: dict, ti: dict) -> None:
                 reason = ("Agent Formations: a reader only reads files; it runs no commands. "
                           "Report what you found instead.")
             else:
-                reason = fm_guard(payload, ti, aid, project)
+                reason = fm_guard(payload, ti, aid, project) or habit_guard(fm, run, ti.get("command"))
                 if reason is None and _names_fm(ti.get("command")) \
                         and (run.get("unsure") or {}).pop(payload["agent_id"], None) is not None:
                     run["_dirty"] = True  # it acted as `aid` through fm.py: the match is confirmed
@@ -1093,6 +1115,27 @@ def subagent_start(fm, project: Path, payload: dict) -> None:
         fm.set_agent(project, target, "working")
 
 
+def other_session(fm, project: Path, payload: dict) -> bool:
+    """True for a call from a session that is not running this formation, such as a second chat open
+    in the same folder: it is left out of the run. The session whose `fm.py` command first reaches the
+    hook after the run starts (the `fm.py start` call itself) owns the run. Sub-agents and teammates
+    always belong to it."""
+    sid = payload.get("session_id")
+    if _is_sub(payload) or not (isinstance(sid, str) and sid):
+        return False
+    with fm.locked(project):
+        run = fm.load_run(project)
+        owner = run.get("session")
+        if isinstance(owner, str) and owner:
+            return sid != owner
+        ti = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
+        cmd = ti.get("command")
+        if payload.get("tool_name") == "Bash" and isinstance(cmd, str) and "fm.py" in cmd:
+            run["session"] = sid
+            fm.save_run(project, run)
+    return False
+
+
 def subagent_stop(fm, project: Path, payload: dict) -> None:
     """Mark the run's agent done. Nothing else: no transcript is read. Its slot stays taken until the
     main session marks that agent waiting again and starts a new sub-agent for it.
@@ -1167,6 +1210,8 @@ def main() -> int:
         import fm  # noqa: E402  (only imported when a run is active)
         from fmlib.store import _locked as locked  # noqa: E402
         fm.locked = locked
+        if other_session(fm, project.resolve(), payload):
+            return 0
         handler(fm, project.resolve(), payload)
     except Exception as e:  # record it if we can, never break Claude Code
         try:

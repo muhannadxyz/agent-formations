@@ -311,7 +311,9 @@ Teammates are not started in non-interactive mode (`claude -p`).
    in your area from the shared list (or work the tasks listed here if
    there is no list), mark them completed when their checks pass, and
    message the teammate whose area a needed change
-   is in instead of making it yourself. Prove each claim with its own single
+   is in instead of making it yourself. When you need a teammate's work,
+   message them and end your turn: their reply wakes you. Never wait with
+   `sleep` (the hook refuses it). Prove each claim with its own single
    command (no `&&`, `;`, pipe, `|| true` or `echo $?`), so its exit code is
    the proof. Don't pipe test runs into `tail` or `head`: the output is
    already recorded, so use the test tool's quiet option (`-q`) if you want

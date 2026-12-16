@@ -39,7 +39,7 @@ read the first word:
 | `auto <task>` | Choose a formation yourself for this one task, as in decide mode |
 | `new "<words>"` | Draft a custom formation: follow [custom.md](custom.md) |
 | `view` | `fm view` and give the person the address it prints (`http://127.0.0.1:...`: a small server only this computer can reach, which stops after an hour unused) |
-| `panel` | The agents panel answers this itself, before this skill runs. If you see it, the panel did not load (Claude Code before 2.1.287): say so and offer `view` |
+| `panel` | The agents panel answers this itself, before this skill runs. If you see it, the panel did not load (Claude Code before 2.1.287): say so and offer `view`. When the person asks for the panel in other words, tell them to type `/formations:run panel` or press **[ Agents panel ]** in the bar above the prompt |
 | `blame <file>` | `fm blame <file>` and show it |
 | `export` | `fm export`; say the file is theirs to share and has secrets removed |
 | `records [list]` | `fm records` |
