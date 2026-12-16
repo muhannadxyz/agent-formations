@@ -4,10 +4,13 @@
   var ICONS = { waiting: "○", working: "●", done: "✓", failed: "✗", stopped: "■" };
   var EDIT_TOOLS = { Edit: 1, Write: 1, NotebookEdit: 1, MultiEdit: 1 };
   var READ_TOOLS = { Read: 1, Grep: 1, Glob: 1, LS: 1 };
-  var CHARACTERS = ["builder", "critic", "judge", "entrant", "worker", "reader"];
+  var CHARACTERS = ["spec-writer", "security-review", "code-review", "ux-review", "ui-review", "builder", "critic",
+                    "judge", "entrant", "worker", "reader"];
   var JOBS = { builder: "making the change", critic: "checking the fix", judge: "comparing the entries",
                entrant: "building an entry", worker: "doing the task", reader: "reading the code",
-               bee: "taking jobs from the queue" };
+               bee: "taking jobs from the queue", "spec-writer": "writing the spec",
+               "security-review": "checking for security problems", "code-review": "checking the code",
+               "ux-review": "checking how it feels to use", "ui-review": "checking how it looks" };
   var CARRIES = { change: "the fix", "proven findings": "problems found", entry: "entries" };
   var SHRINK_WORDS = { "fewer-rounds": "no more rounds", "drop-entry": "dropped an entry",
                        solo: "finishing solo", "fewer-workers": "fewer workers next round", "ask:solo": "asking you before dropping the critic", stop: "stopping here" };
@@ -43,7 +46,9 @@
     if (id === null || id === undefined) { return "The formation"; }
     var a = findAgent(live, id);
     if (a && a.name && a.name !== a.id) { return str(a.name); }
-    return capital(str(id).split(/[-_ ]+/).map(function (w) { return w.length === 1 ? w.toUpperCase() : w; }).join(" "));
+    return capital(str(id).split(/[-_ ]+/).map(function (w) {
+      return w.length === 1 || /^(ux|ui|qa|api)$/i.test(w) ? w.toUpperCase() : w;
+    }).join(" "));
   }
   function isSwarm(live) {
     return !!live && (/swarm/i.test(str(live.formation)) || (live.engine === "split" && !!live.queue));
@@ -117,7 +122,7 @@
           else if (d.state === "failed") { add(i, "bad", [[who + " failed" + (d.note ? ": " + d.note : "."), null]], e.agent); }
           return;
         case "round":
-          add(i, "info", [["Round " + str(d.round) + (d.of ? " of " + d.of : "") + " started.", null]]);
+          add(i, "info", [["Round " + str(d.round) + (d.of ? " of " + d.of : "") + " started.", null]]).round = d.round;
           return;
         case "tool":
           if (d.tool_name === "Bash") {
@@ -198,7 +203,7 @@
         case "stop":
           var res = { done: "Done.", failed: "Failed.", stopped: "Stopped." }[d.result] || capital(str(d.result)) + ".";
           var where = live && live.branch ? " Work is on branch " + live.branch + "." : "";
-          add(i, d.result === "done" ? "ok" : d.result === "failed" ? "bad" : "info", [[res + where, null]]);
+          add(i, d.result === "done" ? "ok" : d.result === "failed" ? "bad" : "info", [[res + where, null]]).result = str(d.result);
           return;
       }
     });
@@ -368,6 +373,17 @@
         return { layout: "contest", entrants: entrants.map(function (a) { return a.id; }),
                  judges: judges.map(function (a) { return a.id; }),
                  wire: entrants.length ? wire(entrants[0].role, judges[0].role) : -1 };
+      }
+    }
+    if (live && live.engine === "line") {
+      var nums = [];
+      agents.forEach(function (a) { if (typeof a.station === "number" && nums.indexOf(a.station) < 0) { nums.push(a.station); } });
+      if (nums.length) {
+        nums.sort(function (p, q) { return p - q; });
+        return { layout: "line", stations: nums.map(function (n) {
+          var at = agents.filter(function (a) { return a.station === n; });
+          return { n: n, ids: at.map(function (a) { return a.id; }), kind: at[0].kind };
+        }) };
       }
     }
     if (agents.length === 2) {
