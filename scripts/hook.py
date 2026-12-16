@@ -1095,13 +1095,15 @@ def subagent_start(fm, project: Path, payload: dict) -> None:
 
 def subagent_stop(fm, project: Path, payload: dict) -> None:
     """Mark the run's agent done. Nothing else: no transcript is read. Its slot stays taken until the
-    main session marks that agent waiting again and starts a new sub-agent for it."""
+    main session marks that agent waiting again and starts a new sub-agent for it.
+    A Team teammate (engine shared) stops every time it goes idle to wait for a message, and starts
+    again when one comes, so it is marked waiting, not done; `fm stop --result done` marks it done."""
     aid_cc = payload.get("agent_id")
     with fm.locked(project):
         run = fm.load_run(project)
         target = run.get("agent_map", {}).get(aid_cc) if isinstance(aid_cc, str) else None
         if target:
-            fm.set_agent(project, target, "done")
+            fm.set_agent(project, target, "waiting" if run.get("engine") == "shared" else "done")
             run = fm.load_run(project)
             finished = run.setdefault("finished", [])
             if aid_cc not in finished:

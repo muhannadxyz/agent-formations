@@ -472,8 +472,13 @@ def stop_run(project: Path, result: str) -> Path:
                 f"{len(still)} proven finding(s) are still open ({', '.join(f['id'] for f in still)}), so the run "
                 "can't finish as done. Fix: re-run each finding's command after the fix and close it "
                 "(`fm.py findings`), or finish with --result failed and hand the findings to the person.")
+        # Team teammates that worked and are now idle, waiting for a message, finished their part.
+        idle_done = set(run.get("agent_map", {}).get(k) for k in run.get("finished") or []) \
+            if result == "done" and run.get("engine") == "shared" else set()
         for a in run["agents"]:
-            if a["state"] in ("waiting", "working"):
+            if a["state"] == "waiting" and a["id"] in idle_done:
+                a["state"] = "done"
+            elif a["state"] in ("waiting", "working"):
                 a["state"] = "stopped"
         back = []
         for item in run.get("queue") or []:  # unfinished tasks go back to the queue

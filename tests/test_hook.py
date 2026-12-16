@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import time
+from unittest import mock
 
 from helpers import REPO, ProjectCase
 
@@ -410,3 +411,22 @@ class TestNoNestedSubAgents(HookCase):
                 "tool_input": {"description": "x", "prompt": "do it", "subagent_type": "general-purpose"}}
         self.assertTrue(self.denied(self.hook(dict(call, agent_id="b1", agent_type="formations:builder"))))
         self.assertFalse(self.denied(self.hook(dict(call))))  # the main session still can
+
+
+class TestTeamIdle(HookCase):
+    def test_idle_teammate_is_waiting_not_done(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"}):
+            self.start("team")
+        self.assertEqual(fm.load_run(self.project)["engine"], "shared")
+        for k in (1, 2):
+            self.hook({"hook_event_name": "SubagentStart", "agent_id": f"t{k}", "agent_type": "formations:worker"})
+        self.hook({"hook_event_name": "SubagentStop", "agent_id": "t1"})  # idle: waiting for a message
+        states = {a["id"]: a["state"] for a in fm.load_run(self.project)["agents"]}
+        self.assertEqual(states, {"teammate-1": "waiting", "teammate-2": "working", "teammate-3": "waiting"})
+        self.hook({"hook_event_name": "SubagentStart", "agent_id": "t1", "agent_type": "formations:worker"})
+        self.assertEqual(fm.load_run(self.project)["agents"][0]["state"], "working")  # a message woke it
+        self.hook({"hook_event_name": "SubagentStop", "agent_id": "t1"})
+        fm.stop_run(self.project, "done")
+        rec = json.loads(next((self.project / ".formations" / "runs").glob("*/run.json")).read_text())
+        states = {a["id"]: a["state"] for a in rec["agents"]}
+        self.assertEqual(states, {"teammate-1": "done", "teammate-2": "stopped", "teammate-3": "stopped"})
