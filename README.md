@@ -116,6 +116,11 @@ claude --plugin-dir /path/to/agent-formations
    /formations:run view
    ```
 
+   The replay page shows who's in charge, every agent at its station and
+   what happened in each round:
+
+   ![The replay page for a Factory line run: you hand over to main Claude as the lead, then spec, build, four reviews and approval](docs/images/replay-page.png)
+
 5. **Read the summary.** Claude reports each agent's claims, whether the
    recorded facts support them, and the branch the work is on.
 
@@ -210,6 +215,10 @@ passes after the fix, for up to 2 fix rounds. An approver ticks each
 criterion with a passing command and says ready or needs you. Login,
 payments, migrations, CI or deploy files and new dependencies always need
 you. Nothing is merged until you type `approve`, and nothing is ever pushed.
+
+![Factory line's cast: spec writer, builder, security, code, UX and UI reviewers, and the approver](docs/images/factory-line-cast.svg)
+
+![Factory line in the agents panel: spec, build, four reviews at once, then approval, with the way back for fix rounds](docs/images/factory-line-panel.svg)
 
 ## Commands
 
