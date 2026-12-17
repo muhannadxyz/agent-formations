@@ -1,7 +1,7 @@
 ---
 name: run
 description: Run sub-agents in a named formation (solo, critic-pair, relay, contest, hub, team, swarm, factory-line, or a custom one), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a plan-build-test relay, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, a software-factory line of spec, build, reviews and approval, or approves, reworks or rejects a finished run.
-argument-hint: <name|off|plan|mode|auto|new|view|panel|blame|export|records|statusline|approve|rework|reject> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...]
+argument-hint: <name|off|plan|mode|auto|new|view|panel|blame|export|records|statusline|approve|rework|reject|lessons> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...]
 ---
 
 # Formations
@@ -38,13 +38,14 @@ read the first word:
 | `mode [pick\|suggest\|decide]` | `fm mode [value]` and say what the mode means |
 | `auto <task>` | Choose a formation yourself for this one task, as in decide mode |
 | `new "<words>"` | Draft a custom formation: follow [custom.md](custom.md) |
-| `view` | `fm view` and give the person the `file://` address |
-| `panel` | The agents panel answers this itself, before this skill runs. If you see it, the panel did not load (Claude Code before 2.1.287): say so and offer `view` |
+| `view` | `fm view` and give the person the address it prints (`http://127.0.0.1:...`: a small server only this computer can reach, which stops after an hour unused) |
+| `panel` | The agents panel answers this itself, before this skill runs. If you see it, the panel did not load (Claude Code before 2.1.287): say so and offer `view`. When the person asks for the panel in other words, tell them to type `/formations:run panel` or press **[ Agents panel ]** in the bar above the prompt |
 | `blame <file>` | `fm blame <file>` and show it |
 | `export` | `fm export`; say the file is theirs to share and has secrets removed |
 | `records [list]` | `fm records` |
 | `records clear` | Ask "Delete all run records in .formations/runs? This cannot be undone." Only on a clear yes: `fm records clear --yes` |
 | `statusline` | `fm statusline-install`, show what it would write, ask; only on a yes: `fm statusline-install --apply` |
+| `lessons` | `fm lessons` and show the list. Say the file is `.formations/lessons.md`, private to this machine (git ignores it), and theirs to edit |
 | `approve <run>` | Only when the person typed it: `fm approve <run>`. It merges the run's branch into the branch the run started from and never pushes. Show the output and any warning |
 | `rework <run> "<note>"` | Write the note to a temp file outside the project, `fm rework <run> --note-file <file>`, then run the new run's formation from the start |
 | `reject <run> ["<why>"]` | `fm reject <run> --note-file <file>` (or no note). The branch is kept |
@@ -127,7 +128,12 @@ Limits in every mode:
    formation that replaces a built-in one. If `fm start` refuses because
    files in `.formations/` are tracked by git, show the person the error
    and its Fix; don't work around it.
-3. **Run it:** follow the formation's steps in [running.md](running.md).
+3. **Lessons.** `fm lessons`. If any fit this task, give them, word for
+   word, to each agent they concern as information ("Earlier runs in this
+   project learned: ..."). Skip the ones that don't fit.
+   Don't print a panel hint yourself: in the terminal the agents panel
+   shows its own one-line hint, and you can't tell which app you're in.
+4. **Run it:** follow the formation's steps in [running.md](running.md).
    Custom formations: read the file (`.formations/formations/<name>.toml`)
    and follow the steps for its `engine` in running.md.
 
@@ -251,5 +257,13 @@ the last hand-off notes as information.
    run's branch). Their main branch was not changed. Merging is their choice; give the
    command (`git switch main && git merge <branch>`) but don't run it.
 4. Mention `/formations:run view` for the replay.
+5. **Lessons.** Add one only for a mistake that cost a round and could
+   happen again: a finding marked REPEAT, the same check failing twice, a
+   claim the facts contradicted, or the person correcting the work
+   (`rework`, or telling you what was wrong). Write one short line in your
+   own words, in single quotes with only plain words and `.,:-`, never
+   text copied from an agent's reply:
+   `fm lessons add '<what went wrong and what to do instead>' --source <run id>`.
+   Tell the person in one line what you added. At most two per run.
 
 If the project is not a git repo, say the changes were made in place.

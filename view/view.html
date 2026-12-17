@@ -90,8 +90,33 @@
   .hive { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
   .hive svg { width: 110px; height: 120px; }
   .bees { display: flex; flex-direction: column; gap: 10px; }
-  .wires li { color: var(--muted); font-size: 13px; padding: 1px 6px; border-radius: 4px; }
-  .wires li.lit { background: var(--lit); color: var(--fg); font-weight: 600; }
+  .arrow.up { flex-direction: row; gap: 8px; }
+  .arrow.up .shaft { width: 0; height: 34px; border-top: 0; border-left: 3px dashed var(--line); margin: 8px 0 0; }
+  .arrow.up .shaft::after { top: -14px; left: -8px; border-bottom: 9px solid var(--line); }
+  .arrow.lit.up .shaft::after { border-bottom-color: var(--accent); }
+  .charge { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .who { display: flex; gap: 10px; align-items: center; padding: 8px 16px; border: 2px solid var(--line);
+         border-radius: 12px; background: var(--card); text-align: left; }
+  .who b, .who small { display: block; }
+  .who small { color: var(--muted); font-size: 13px; }
+  .who.you { border-color: var(--ok); text-align: center; }
+  .who .pic { line-height: 0; }
+  .who svg { width: 52px; height: 48px; }
+  .handover { color: var(--muted); font-size: 14px; }
+  .stations { display: flex; gap: 8px; align-items: stretch; justify-content: center; flex-wrap: wrap; }
+  .station { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px;
+             border: 2px dashed var(--line); border-radius: 12px; }
+  .station h3 { margin: 0; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .station .tag { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px;
+                  font-size: 11px; letter-spacing: 0; text-transform: none; }
+  .station .grid { display: grid; grid-template-columns: repeat(var(--cols), auto); gap: 8px; }
+  .station .note { margin: 0; max-width: 170px; color: var(--muted); font-size: 13px; text-align: center; }
+  .station .agent { width: 118px; padding: 8px 4px; }
+  .station .agent svg { width: 72px; height: 66px; }
+  .station .agent .name { font-size: 15px; }
+  .station .agent .doing { font-size: 13px; }
+  .step-arrow { align-self: center; color: var(--muted); font-size: 22px; }
+  .loop { margin: 0; color: var(--warn); font-size: 14px; }
 
   /* 3. now */
   #now { margin: 0; padding: 12px 16px; border-left: 5px solid var(--accent); background: var(--card);
@@ -103,6 +128,18 @@
   #story button:hover { background: var(--card); }
   #story .current { background: var(--lit); }
   #story .later { opacity: .45; }
+  #story, #story .steps { list-style: none; margin: 0; padding: 0; }
+  #story > li.round { border: 1px solid var(--line); border-radius: 10px; background: var(--soft); margin-bottom: 8px; }
+  #story summary { cursor: pointer; padding: 8px 12px; font-weight: 700; display: flex; gap: 10px; align-items: center; }
+  #story summary::-webkit-details-marker { display: none; }
+  #story summary::before { content: "▸"; color: var(--muted); }
+  #story details[open] > summary::before { content: "▾"; }
+  #story .steps { padding: 0 8px 8px 22px; }
+  .rbadge { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--card);
+            border: 1px solid var(--line); color: var(--muted); }
+  .rbadge.bad { color: var(--bad); border-color: var(--bad); }
+  .rbadge.warn { color: var(--warn); border-color: var(--warn); }
+  .rbadge.ok { color: var(--ok); border-color: var(--ok); }
   .dot { flex: none; width: 20px; height: 20px; border-radius: 50%; color: #fff; font: 700 12px/20px ui-monospace, Menlo, monospace;
          text-align: center; transform: translateY(3px); }
   .s-ok .dot { background: var(--ok); }
@@ -227,15 +264,18 @@
   var ICONS = { waiting: "○", working: "●", done: "✓", failed: "✗", stopped: "■" };
   var EDIT_TOOLS = { Edit: 1, Write: 1, NotebookEdit: 1, MultiEdit: 1 };
   var READ_TOOLS = { Read: 1, Grep: 1, Glob: 1, LS: 1 };
-  var CHARACTERS = ["builder", "critic", "judge", "entrant", "worker", "reader"];
+  var CHARACTERS = ["spec-writer", "security-review", "code-review", "ux-review", "ui-review", "builder", "critic",
+                    "judge", "entrant", "worker", "reader"];
   var JOBS = { builder: "making the change", critic: "checking the fix", judge: "comparing the entries",
                entrant: "building an entry", worker: "doing the task", reader: "reading the code",
-               bee: "taking jobs from the queue" };
+               bee: "taking jobs from the queue", "spec-writer": "writing the spec",
+               "security-review": "checking for security problems", "code-review": "checking the code",
+               "ux-review": "checking how it feels to use", "ui-review": "checking how it looks" };
   var CARRIES = { change: "the fix", "proven findings": "problems found", entry: "entries" };
   var SHRINK_WORDS = { "fewer-rounds": "no more rounds", "drop-entry": "dropped an entry",
                        solo: "finishing solo", "fewer-workers": "fewer workers next round", "ask:solo": "asking you before dropping the critic", stop: "stopping here" };
   var TEST_RE = new RegExp("(?:^|[\\s;&|(])(?:pytest|py\\.test|python3?\\s+-m\\s+(?:pytest|unittest)|" +
-    "(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?test|npx\\s+(?:jest|vitest|mocha)|jest|vitest|mocha|go\\s+test|" +
+    "(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?test|node\\s+--test|npx\\s+(?:jest|vitest|mocha)|jest|vitest|mocha|go\\s+test|" +
     "cargo\\s+test|make\\s+(?:test|check)|dotnet\\s+test|mvn\\s+test|gradle\\s+test|swift\\s+test|deno\\s+test|" +
     "rspec|phpunit)(?=$|[\\s;&|)])");
   var CHECK_RE = new RegExp("(?:^|[\\s;&|(])(?:tsc|ruff|eslint|mypy|flake8|pylint|pyright|black\\s+--check|" +
@@ -266,7 +306,9 @@
     if (id === null || id === undefined) { return "The formation"; }
     var a = findAgent(live, id);
     if (a && a.name && a.name !== a.id) { return str(a.name); }
-    return capital(str(id).split(/[-_ ]+/).map(function (w) { return w.length === 1 ? w.toUpperCase() : w; }).join(" "));
+    return capital(str(id).split(/[-_ ]+/).map(function (w) {
+      return w.length === 1 || /^(ux|ui|qa|api)$/i.test(w) ? w.toUpperCase() : w;
+    }).join(" "));
   }
   function isSwarm(live) {
     return !!live && (/swarm/i.test(str(live.formation)) || (live.engine === "split" && !!live.queue));
@@ -340,7 +382,7 @@
           else if (d.state === "failed") { add(i, "bad", [[who + " failed" + (d.note ? ": " + d.note : "."), null]], e.agent); }
           return;
         case "round":
-          add(i, "info", [["Round " + str(d.round) + (d.of ? " of " + d.of : "") + " started.", null]]);
+          add(i, "info", [["Round " + str(d.round) + (d.of ? " of " + d.of : "") + " started.", null]]).round = d.round;
           return;
         case "tool":
           if (d.tool_name === "Bash") {
@@ -421,7 +463,7 @@
         case "stop":
           var res = { done: "Done.", failed: "Failed.", stopped: "Stopped." }[d.result] || capital(str(d.result)) + ".";
           var where = live && live.branch ? " Work is on branch " + live.branch + "." : "";
-          add(i, d.result === "done" ? "ok" : d.result === "failed" ? "bad" : "info", [[res + where, null]]);
+          add(i, d.result === "done" ? "ok" : d.result === "failed" ? "bad" : "info", [[res + where, null]]).result = str(d.result);
           return;
       }
     });
@@ -502,10 +544,17 @@
     return st;
   }
 
+  function reasonOf(note) {
+    var m = /\bNEEDS YOU\b[\s:\-\u2014]*(.*)/.exec(note);
+    return m && m[1].trim() ? " (" + m[1].trim().slice(0, 80) + ")" : "";
+  }
+
   function verdictOf(st, live) {
     var checkers = ((live && live.agents) || []).filter(function (a) { return a.kind === "critic" || a.kind === "judge"; });
     if (!checkers.length) { return null; }
     var a = checkers[checkers.length - 1], who = nameOf(live, a.id), state = st.agents[a.id], note = str(st.notes[a.id]);
+    if (a.kind === "judge" && /\bNEEDS YOU\b/.test(note)) { return { status: "bad", text: who + ": needs you" + reasonOf(note) }; }
+    if (a.kind === "judge" && /\bREADY\b/.test(note)) { return { status: "ok", text: who + ": ready for you to approve" }; }
     if (/\bNOT DONE\b/.test(note)) { return { status: "bad", text: who + " found a proven problem" }; }
     if (a.kind === "critic" && /\bDONE\b/.test(note)) { return { status: "ok", text: who + " found no proven problems" }; }
     if (state === "failed") { return { status: "bad", text: who + " could not finish" }; }
@@ -562,8 +611,13 @@
     if (busy.length > 1) {
       return busy.length + " agents are working: " + busy.map(function (a) { return nameOf(live, a.id); }).join(", ") + ".";
     }
+    if (!st.result && cur >= 0 && story[cur].from !== undefined && leadStep(story[cur]) &&
+        ((live && live.agents) || []).some(function (a) { return st.agents[a.id] !== "waiting"; })) {
+      return "The lead is checking the work.";
+    }
     return cur >= 0 ? story[cur].text : "Waiting for the run to start.";
   }
+  function leadStep(step) { return /^Main session /.test(str(step.text)); }
 
   // How the scene is laid out for this formation.
   function scenePlan(live) {
@@ -586,6 +640,17 @@
                  wire: entrants.length ? wire(entrants[0].role, judges[0].role) : -1 };
       }
     }
+    if (live && live.engine === "line") {
+      var nums = [];
+      agents.forEach(function (a) { if (typeof a.station === "number" && nums.indexOf(a.station) < 0) { nums.push(a.station); } });
+      if (nums.length) {
+        nums.sort(function (p, q) { return p - q; });
+        return { layout: "line", stations: nums.map(function (n) {
+          var at = agents.filter(function (a) { return a.station === n; });
+          return { n: n, ids: at.map(function (a) { return a.id; }), kind: at[0].kind };
+        }) };
+      }
+    }
     if (agents.length === 2) {
       var fwd = wire(agents[0].role, agents[1].role), back = wire(agents[1].role, agents[0].role);
       if (fwd >= 0 && back >= 0) { return { layout: "pair", left: ids[0], right: ids[1], forward: fwd, back: back }; }
@@ -597,7 +662,8 @@
 
   // ---- page helpers -----------------------------------------------------------
   var S = { runs: [], runId: null, loadedRun: null, live: null, events: [], story: [], pos: -1, follow: true,
-            playing: false, speed: 1, timer: null, selected: null, openPill: null, rendered: 0, sig: {}, lastStates: {} };
+            playing: false, speed: 1, timer: null, selected: null, openPill: null, rendered: 0, sig: {}, lastStates: {},
+            roundOpen: {} };
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) {
@@ -658,7 +724,7 @@
   ];
   var PROP_COLORS = { y: "#f5c518", Y: "#fff1a8", d: "#b8860b", g: "#a9b2bc", G: "#5b6470", n: "#9a6532",
                       N: "#5e3b1a", c: "rgba(200,230,255,0.55)", r: "#d23c3c", W: "#f6f6f2", V: "#c9c9c0",
-                      k: "#1d1d2b" };
+                      k: "#1d1d2b", B: "#3f7fd6", s: "#2fa86f", S: "#1f7a4f", p: "#a98be6", q: "#e55fa0" };
   var PROPS = {
     hardhat: { x: 5, y: 5, rows: ["....yyyyyy....", "..yyYYyyyyyy..", ".yyYyyyyyyyyy.", ".yyyyyyyyyyyy.",
                                   "dddddddddddddd"] },
@@ -670,7 +736,19 @@
     gavel: { x: 19, y: 12, rows: ["NnnnN", "NnnnN", "..n..", "..n..", "..n..", "..n..", "..N.."] },
     bib: { x: 8, y: 16, rows: ["rrrrrrrr", "WWWWWWWW", "WWWWWWWW", "WWWWWWWW"] },
     wrench: { x: 19, y: 11, rows: ["g.g", "ggg", ".g.", ".g.", ".g.", ".g.", ".G."] },
-    book: { x: 7, y: 16, rows: ["rrrr..rrrr", "rWWWrrWWWr", "rWkWrrWkWr", "rWWWrrWWWr", "rrrrrrrrrr"] }
+    book: { x: 7, y: 16, rows: ["rrrr..rrrr", "rWWWrrWWWr", "rWkWrrWkWr", "rWWWrrWWWr", "rrrrrrrrrr"] },
+    // Factory line's spec writer and four reviewers, and the lead (main Claude) on the replay page
+    specs: { x: 6, y: 12, rows: ["kkkkkkkkkkkkk", "kWWkkk.kWWkkk", "kWkkkk.kWkkkk", "kkkkkk.kkkkkk"] },
+    pencil: { x: 2, y: 5, rows: ["...Y", "..y.", ".y..", "k..."] },
+    clipboard: { x: 19, y: 12, rows: [".GGG.", "nnGnn", "nWWWn", "nkkWn", "nWWWn", "nkkWn", "nWWWn", "nnnnn"] },
+    helmet: { x: 5, y: 6, rows: ["....gggggg....", "..gggggggggg..", ".gggggggggggg.", "GGGGGGGGGGGGGG"] },
+    shield: { x: 17, y: 12, rows: ["GGGGGG", "GBBkBG", "GBkkkG", "GBBkBG", "GBBkBG", ".GBBG.", "..GG.."] },
+    codetag: { x: 8, y: 3, rows: [".p...p.p.", "p...p...p", ".p.p...p."] },
+    cap: { x: 5, y: 6, rows: ["...ssssssss......", "..ssssssssss.....", ".sssssssssssssSSS"] },
+    pointer: { x: 19, y: 12, rows: ["k....", "kk...", "kWk..", "kWWk.", "kWWWk", "kWkkk", "kk.k.", "....k"] },
+    beret: { x: 5, y: 5, rows: ["......k.......", "...BBBBBBBB...", ".BBBBBBBBBBBB.", "BBBBBBBBBBBBBB"] },
+    brush: { x: 20, y: 6, rows: [".q.", "qqq", "qqq", ".g.", ".g.", ".n.", ".n.", ".n.", ".n.", ".n.", ".N."] },
+    crown: { x: 8, y: 5, rows: ["y..yy..y", "yyyyyyyy", "yryyyyry", "dddddddd"] }
   };
   // body, outline, light patch; then props drawn on top
   var LOOKS = {
@@ -680,6 +758,12 @@
     entrant: { body: "#6cbf5a", line: "#33702a", light: "#ade39f", props: ["bib"] },
     worker: { body: "#4f8fd6", line: "#24507f", light: "#9cc4f0", props: ["wrench"] },
     reader: { body: "#d77aa6", line: "#8a3a62", light: "#f2b9d3", props: ["book"] },
+    "spec-writer": { body: "#e3a14a", line: "#8a5a1a", light: "#f6cf8f", props: ["specs", "pencil", "clipboard"] },
+    "security-review": { body: "#d95b5b", line: "#7a2222", light: "#f0a0a0", props: ["helmet", "shield"] },
+    "code-review": { body: "#8e6ccf", line: "#4a3480", light: "#c4b0ee", props: ["codetag", "glass"] },
+    "ux-review": { body: "#e07fae", line: "#8a3a62", light: "#f5bfd8", props: ["cap", "pointer"] },
+    "ui-review": { body: "#e8c33e", line: "#8a6a10", light: "#f8e8a0", props: ["beret", "brush"] },
+    lead: { body: "#e9774f", line: "#8a3a1c", light: "#f6b39a", props: ["crown"] },
     base: { body: "#9aa3ad", line: "#525a63", light: "#cfd5db", props: [] }
   };
   var BEE = [
@@ -933,7 +1017,7 @@
     var shaft = el("span", "shaft");
     text.setAttribute("aria-hidden", "true");
     shaft.setAttribute("aria-hidden", "true");
-    if (dir === "down") { box.appendChild(shaft); box.appendChild(text); }
+    if (dir === "down" || dir === "up") { box.appendChild(shaft); box.appendChild(text); }
     else { box.appendChild(text); box.appendChild(shaft); }
     return box;
   }
@@ -952,6 +1036,7 @@
     var box = $("scene");
     keepFocus(box, function () {
       clear(box);
+      box.appendChild(inCharge(live, plan));
       var row = el("div", "row");
       box.appendChild(row);
       if (plan.layout === "pair") {
@@ -962,11 +1047,29 @@
         row.appendChild(mid);
         row.appendChild(card(plan.right));
       } else if (plan.layout === "contest") {
-        plan.entrants.forEach(function (id) { row.appendChild(card(id)); });
-        if (plan.wire >= 0) { box.appendChild(arrow("down", wiring[plan.wire], isLit(plan.wire))); }
-        var judges = el("div", "row");
-        plan.judges.forEach(function (id) { judges.appendChild(card(id)); });
-        box.appendChild(judges);
+        // The judge sits above the entrants it compares.
+        plan.judges.forEach(function (id) { row.appendChild(card(id)); });
+        if (plan.wire >= 0) { box.appendChild(arrow("up", wiring[plan.wire], isLit(plan.wire))); }
+        var entrants = el("div", "row");
+        plan.entrants.forEach(function (id) { entrants.appendChild(card(id)); });
+        box.appendChild(entrants);
+      } else if (plan.layout === "line") {
+        row.className = "stations";
+        plan.stations.forEach(function (stn, k) {
+          if (k) {
+            var go = el("span", "step-arrow", "→");
+            go.setAttribute("aria-hidden", "true");
+            row.appendChild(go);
+          }
+          row.appendChild(station(live, stn, card));
+        });
+        var reviews = plan.stations.filter(function (x) { return x.kind === "critic"; }).length;
+        var builds = plan.stations.filter(function (x) { return x.kind === "builder"; }).length;
+        if (reviews && builds) {
+          var rounds = live.round_cap || (live.limits && live.limits.rounds) || 1;
+          box.appendChild(el("p", "loop", "↺ Problems a reviewer proves go back to the builder" +
+            (rounds > 1 ? " (at most " + plural(rounds - 1, "fix round") + ")" : "") + "."));
+        }
       } else if (plan.layout === "swarm") {
         var half = Math.ceil(plan.bees.length / 2);
         var left = el("div", "bees"), right = el("div", "bees"), hive = el("div", "hive");
@@ -986,42 +1089,117 @@
         }
       } else {
         (plan.ids || []).forEach(function (id) { row.appendChild(card(id)); });
-        if (plan.layout === "row" && wiring.length) {
-          var ul = el("ul", "wires");
-          ul.setAttribute("aria-label", "Who passes work to whom");
-          wiring.forEach(function (w, idx) {
-            ul.appendChild(el("li", isLit(idx) ? "lit" : "", capital(str(w.from)) + " → " + str(w.to) + ": " +
-              (CARRIES[w.carries] || str(w.carries)) + (isLit(idx) ? " (passing now)" : "")));
-          });
-          box.appendChild(ul);
-        }
       }
     });
   }
 
+  // Who's in charge: you sign off, and main Claude (the lead) starts each agent and runs the checks.
+  var LEAD_JOBS = { line: "runs the line, runs the checks, starts each station",
+                    swarm: "fills the queue, starts the workers, runs the checks",
+                    contest: "starts the entrants, then the judge, and runs the checks" };
+  function inCharge(live, plan) {
+    var box = el("div", "charge");
+    box.setAttribute("aria-label", "Who is in charge");
+    var you = el("div", "who you");
+    var youText = el("span");
+    youText.appendChild(el("b", null, "You"));
+    youText.appendChild(el("small", null, "approve, rework or reject"));
+    you.appendChild(youText);
+    var lead = el("div", "who lead");
+    var pic = el("span", "pic");
+    pic.appendChild(drawCharacter("lead", {}));
+    lead.appendChild(pic);
+    var leadText = el("span");
+    leadText.appendChild(el("b", null, "Main Claude · lead"));
+    leadText.appendChild(el("small", null, LEAD_JOBS[plan.layout] || "starts each agent, runs the checks, writes the hand-off notes"));
+    lead.appendChild(leadText);
+    box.appendChild(you);
+    box.appendChild(el("span", "handover", "◀ hands over to"));
+    box.appendChild(lead);
+    return box;
+  }
+
+  var STATION_NAMES = { reader: "Spec", builder: "Build", critic: "Review", judge: "Approve", worker: "Work", entrant: "Build" };
+  function station(live, stn, card) {
+    var box = el("div", "station");
+    var head = el("h3", null, stn.n + " · " + (STATION_NAMES[stn.kind] || capital(str(stn.kind))));
+    if (stn.ids.length > 1) { head.appendChild(el("span", "tag", "run at once")); }
+    box.appendChild(head);
+    var grid = el("div", "grid");
+    grid.style.setProperty("--cols", String(Math.min(stn.ids.length, 2)));
+    stn.ids.forEach(function (id) { grid.appendChild(card(id)); });
+    box.appendChild(grid);
+    var note = stn.kind === "builder" ? "then the checks run" :
+      stn.kind === "judge" ? "signs off only when no finding is open" : "";
+    if (note) { box.appendChild(el("p", "note", note)); }
+    return box;
+  }
+
   var DOTS = { ok: ["✓", "ok"], warn: ["!", "warning"], bad: ["✗", "problem"], info: ["•", ""] };
 
+  // The story folds by round: what happened before the first round, each round, then the result.
+  function storyGroups() {
+    var groups = [], g = null;
+    S.story.forEach(function (s, k) {
+      if (!g || s.round !== undefined || (s.result !== undefined && g.kind !== "result")) {
+        g = s.round !== undefined ? { kind: "round", label: "Round " + s.round, steps: [] } :
+          s.result !== undefined ? { kind: "result", label: "Result", steps: [] } :
+          { kind: "start", label: "Start", steps: [] };
+        groups.push(g);
+      }
+      g.steps.push(k);
+    });
+    return groups;
+  }
+  function groupBadge(g) {
+    var bad = 0, warn = 0;
+    g.steps.forEach(function (k) { if (S.story[k].status === "bad") { bad++; } else if (S.story[k].status === "warn") { warn++; } });
+    if (g.kind === "result") {
+      var r = S.story[g.steps[0]].result;
+      return [capital(r || "finished"), r === "done" ? "ok" : r === "failed" ? "bad" : ""];
+    }
+    if (bad) { return [plural(bad, "problem"), "bad"]; }
+    if (warn) { return [plural(warn, "note"), "warn"]; }
+    return null;
+  }
   function renderStory(cur) {
-    var key = [S.story.map(function (s) { return [s.from, s.to, s.status, s.text]; }), cur];
+    var key = [S.story.map(function (s) { return [s.from, s.to, s.status, s.text]; }), cur, S.roundOpen];
     if (!changed("story", key)) { return; }
     var ol = $("story");
     keepFocus(ol, function () {
       clear(ol);
       if (!S.story.length) { ol.appendChild(el("li", "muted", "Nothing has happened yet.")); return; }
-      S.story.forEach(function (s, k) {
-        var li = el("li"), b = el("button", "s-" + s.status + (k === cur ? " current" : k > cur ? " later" : ""));
-        b.type = "button";
-        b.setAttribute("data-focus", "step-" + k);
-        if (k === cur) { b.setAttribute("aria-current", "step"); }
-        var dot = el("span", "dot", DOTS[s.status][0]);
-        dot.setAttribute("aria-hidden", "true");
-        b.appendChild(dot);
-        if (DOTS[s.status][1]) { b.appendChild(el("span", "sr", DOTS[s.status][1] + ": ")); }
-        var txt = el("span", "txt");
-        s.parts.forEach(function (p) { txt.appendChild(el("span", p[1], p[0])); });
-        b.appendChild(txt);
-        b.addEventListener("click", function () { go(s.to); S.selected = { event: s.from }; render(); });
-        li.appendChild(b);
+      var groups = storyGroups();
+      groups.forEach(function (g, gi) {
+        var li = el("li", "round"), det = el("details"), sum = el("summary");
+        var holdsCurrent = g.steps.indexOf(cur) >= 0;
+        var wanted = S.roundOpen[g.label];
+        det.open = wanted !== undefined ? wanted : (holdsCurrent || gi === groups.length - 1);
+        sum.appendChild(el("span", "rname", g.label));
+        var badge = groupBadge(g);
+        if (badge) { sum.appendChild(el("span", "rbadge " + badge[1], badge[0])); }
+        sum.addEventListener("click", function () { S.roundOpen[g.label] = !det.open; });
+        det.appendChild(sum);
+        var steps = el("ol", "steps");
+        g.steps.forEach(function (k) {
+          var s = S.story[k];
+          var sli = el("li"), b = el("button", "s-" + s.status + (k === cur ? " current" : k > cur ? " later" : ""));
+          b.type = "button";
+          b.setAttribute("data-focus", "step-" + k);
+          if (k === cur) { b.setAttribute("aria-current", "step"); }
+          var dot = el("span", "dot", DOTS[s.status][0]);
+          dot.setAttribute("aria-hidden", "true");
+          b.appendChild(dot);
+          if (DOTS[s.status][1]) { b.appendChild(el("span", "sr", DOTS[s.status][1] + ": ")); }
+          var txt = el("span", "txt");
+          s.parts.forEach(function (p) { txt.appendChild(el("span", p[1], p[0])); });
+          b.appendChild(txt);
+          b.addEventListener("click", function () { go(s.to); S.selected = { event: s.from }; render(); });
+          sli.appendChild(b);
+          steps.appendChild(sli);
+        });
+        det.appendChild(steps);
+        li.appendChild(det);
         ol.appendChild(li);
       });
     });

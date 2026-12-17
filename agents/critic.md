@@ -19,9 +19,19 @@ check commands. You do not see the builder's plan or reasoning, on purpose.
 - **A finding counts only with proof:** a command you ran that **fails**
   because of the problem: a failing test, or `python3 -c` with an `assert`
   that fails. Run that exact command yourself and paste the relevant output;
-  the plugin checks its recorded exit code. If only the output shows the
+  the plugin checks its recorded exit code. Don't pipe it (`| tail`, `| grep`):
+  a pipe's exit code is only the last command's, so the plugin won't count it
+  (or start it with `set -o pipefail;`). If only the output shows the
   problem (the command passes), say so: "Proof: output". Anything without
   proof goes under "Unverified" and never blocks.
+- **Write proof commands that still work after a fix.** Read the values
+  from the code or the spec instead of pasting today's values into the
+  command (no hard-coded old colours, strings or numbers). The same command
+  is re-run after the fix, and it must pass once the problem is gone.
+- **Re-checking your own finding:** run its exact command again. If that
+  command can no longer pass for a reason that isn't the problem, check the
+  same criterion with a new command and say which finding it re-checks
+  ("Re-check of finding f1: <command>, exit 0").
 - If your prompt gives you a focus, look only for problems of that kind.
 - Do not report style preferences or nitpicks as findings.
 

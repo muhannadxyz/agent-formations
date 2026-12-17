@@ -17,6 +17,7 @@ which entry, and the list order is shuffled.
   to be picked is marked down.
 - **Tests decide.** For each entry, `cd` into its folder and run the cheap
   checks and the check commands. Write down each command and its exit code.
+  Don't pipe them (`| tail`): a pipe's exit code is only the last command's.
 - An entry that fails a check cannot win over one that passes.
 - Read code only to break a tie between entries with the same check results.
   Compare each tied pair twice, in both orders (A then B, B then A). If the

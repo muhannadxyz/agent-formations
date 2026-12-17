@@ -7,10 +7,12 @@ import type { Register } from 'claude-code'
 import { buildView, parseEvents } from './view.js'
 import type { Details, PanelView } from './view.js'
 import { stageSvg } from './stage.js'
-import { agentLine, cardsSvg, rowsFor } from './cards.js'
+import { agentLine, cardsSvg, listedOf, rowsFor, waitingLine } from './cards.js'
 
 const PANE = 'formations-agents'
 const TITLE = 'Agents'
+// Said once per run in the terminal, where the panel stays closed unless asked for.
+const TERMINAL_HINT = 'Agents panel: /formations:run panel (recommended) shows the formation and what each agent is doing.'
 const MAX_READ = 4 * 1024 * 1024
 const RUN_ID = /^[0-9]{8}-[0-9]{6}-[a-z0-9]+(?:-[a-z0-9]+)*$/
 
@@ -42,14 +44,22 @@ async function readEvents($: any, path: string): Promise<string> {
   }
 }
 
-async function toggle($: any): Promise<boolean> {
-  // A pane opened unasked in a narrow terminal is listed but waits undrawn: asking opens it.
+// Whether the panel is open and drawn. A pane opened unasked in a narrow window is listed but
+// waits undrawn (isPlaced false).
+async function isDrawn($: any): Promise<boolean> {
   const pane = (await $.ui.panes()).find((p: { id: string }) => p.id === PANE)
-  if (pane && pane.isPlaced !== false) {
+  return !!pane && pane.isPlaced !== false
+}
+
+async function toggle($: any): Promise<boolean> {
+  // A pane listed but undrawn counts as closed: asking opens it.
+  if (await isDrawn($)) {
     await $.ui.close({ id: PANE })
     return false
   }
   await $.ui.open({ id: PANE, title: TITLE })
+  await refresh($).catch(() => {})
+  $.ui.invalidate('ui.render')
   return true
 }
 
@@ -100,7 +110,9 @@ async function tracksFormations($: any, root: string): Promise<boolean> {
   let value = false
   try {
     const { size } = await $.fs.stat(index)
-    if (size <= MAX_READ) value = ((await readText($, index)) ?? '').includes('.formations/')
+    // A tracked file's entry is `.formations/<name>`; git's untracked cache can also hold the bare folder
+    // name `.formations/` followed by a NUL, which must not count as tracked.
+    if (size <= MAX_READ) value = /\.formations\/[^\u0000]/.test((await readText($, index)) ?? '')
   } catch {}
   tracked = { key, value }
   return value
@@ -110,10 +122,70 @@ async function tracksFormations($: any, root: string): Promise<boolean> {
 let seen = ''
 let seenDir = ''
 
+// The folders a run may live in: the session's project root, its current folder, and the folder
+// session.start gave. The desktop app can start the session somewhere else first, so no single
+// answer is trusted for good; each is looked in, every time, and the first that names a run wins.
+async function sessionDirs($: any): Promise<string[]> {
+  const dirs: string[] = []
+  const add = (d: unknown) => { if (typeof d === 'string' && d && !dirs.includes(d)) dirs.push(d) }
+  try { add(await $.session.root()) } catch {}
+  try { add(await $.session.cwd()) } catch {}
+  add(await read($, project))
+  return dirs
+}
+
+async function findAnyActive($: any): Promise<{ root: string; dir: string; active: string } | null | undefined> {
+  const dirs = await sessionDirs($)
+  if (!dirs.length) return undefined
+  for (const d of dirs) {
+    const found = await findActive($, d)
+    if (found) {
+      if ((await read($, project)) !== found.root) await update($, project, () => found.root)
+      return found
+    }
+  }
+  return null
+}
+
+// Open the panel by itself unless the session is drawn in a terminal. The desktop app reports no
+// surface at all until its client attaches, so an empty list counts as the app, not the terminal.
+async function inApp($: any): Promise<boolean> {
+  try {
+    return !(await $.session.surfaces()).includes('terminal')
+  } catch {
+    return false
+  }
+}
+
+// First words of /formations:run that don't start a run; any other word names a formation.
+const NOT_A_RUN = new Set(['', 'off', 'plan', 'mode', 'new', 'view', 'panel', 'blame', 'export', 'records',
+  'statusline', 'lessons', 'approve', 'reject'])
+
+function startsRun(first: string): boolean {
+  return !NOT_A_RUN.has(first) && !first.startsWith('-')
+}
+
+// The desktop app can keep showing an open pane's old drawing after the run moves on. When what
+// the panel shows changes in a way that matters (a run starts or ends, a round, an agent's state),
+// closing and reopening the drawn pane makes it draw the new picture. Never in the terminal.
+let painted = ''
+
+function shapeOf(v: PanelView): string {
+  return JSON.stringify([v.runId, v.isLive, v.pill, v.round?.now, (v.agents ?? []).map(a => `${a.id}:${a.state}`)])
+}
+
+async function repaintOnChange($: any, v: PanelView): Promise<void> {
+  const shape = shapeOf(v)
+  if (shape === painted) return
+  painted = shape
+  if (!(await inApp($)) || !(await isDrawn($))) return
+  await $.ui.close({ id: PANE })
+  await $.ui.open({ id: PANE, title: TITLE })
+}
+
 async function refresh($: any): Promise<void> {
-  const cwd = await read($, project)
-  if (!cwd) return
-  let found = await findActive($, cwd)
+  const found = await findAnyActive($)
+  if (found === undefined) return
   if (found && (await tracksFormations($, found.root))) {
     if ((await read($, view)) !== null) await update($, view, () => null)
     seenDir = ''
@@ -158,10 +230,19 @@ async function refresh($: any): Promise<void> {
   seen = sig
   seenDir = dir
   const old = await read($, view)
-  if (JSON.stringify(old) !== JSON.stringify(next)) await update($, view, () => next)
+  if (JSON.stringify(old) !== JSON.stringify(next)) {
+    await update($, view, () => next)
+    $.ui.invalidate('ui.render')  // an open pane draws the new run at once, not on the next click
+  }
+  await repaintOnChange($, next).catch(() => {})
+  // In the desktop app the panel opens by itself once per run; in the terminal progress shows in the
+  // chat, and `/formations:run panel` or the band's button opens it.
   if (next.isLive && (await read($, openedFor)) !== next.runId) {
     await update($, openedFor, () => next.runId)
-    await $.ui.open({ id: PANE, title: TITLE })
+    if (await inApp($)) {
+      // Already drawn (opened by the command that started the run): leave it be.
+      if (!(await isDrawn($))) await $.ui.open({ id: PANE, title: TITLE })
+    } else await $.ui.toast(TERMINAL_HINT)
   }
 }
 
@@ -229,11 +310,6 @@ function elapsed(fromSeconds: number, nowMs: number): string {
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`
 }
 
-function bar(progress: number): string {
-  const n = Math.max(0, Math.min(20, Math.round(progress * 20)))
-  return '█'.repeat(n) + '░'.repeat(20 - n)
-}
-
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -263,7 +339,15 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'formations:run' }, async ($, e, next) => {
-    if (e.args.trim().toLowerCase() !== 'panel') return next(e)
+    const args = (e.args ?? '').trim().toLowerCase()
+    if (args !== 'panel') {
+      const first = args.split(/\s+/)[0] ?? ''
+      // The desktop app draws a pane opened from a command at any width, but one opened by the clock
+      // only in a wide window. So a command that starts a run opens the panel here; the clock's open
+      // in refresh() stays as the fallback for runs the model starts on its own.
+      if (startsRun(first) && (await inApp($))) await $.ui.open({ id: PANE, title: TITLE }).catch(() => {})
+      return next(e)
+    }
     try {
       return { text: (await toggle($)) ? 'Agents panel opened.' : 'Agents panel closed.' }
     } catch {
@@ -276,10 +360,12 @@ export const register: Register = on => {
     const { Box, Button, Text } = ui
     const v = await read($, view)
     if (!v) {
+      const where = (await sessionDirs($))[0] ?? ''
       return (
         <Box flexDirection="column">
           <Text dimColor>No formation running</Text>
           <Text dimColor>Start one with /formations:run</Text>
+          {where ? <Text dimColor wrap="truncate-start">{'Looking in ' + where}</Text> : null}
         </Box>
       )
     }
@@ -315,6 +401,7 @@ export const register: Register = on => {
                 </Button>
               </Box>
             ))}
+            {waitingLine(v) && <Text key="waiting" dimColor>{waitingLine(v)}</Text>}
           </Box>
           {parts.checks && (
             <Box key="checks" height={rowsFor(parts.checks.height)}>
@@ -331,7 +418,7 @@ export const register: Register = on => {
           <Text dimColor wrap="truncate-end">{v.now}</Text>
         </Box>
         <Box flexDirection="column">
-          {v.agents.map(a => {
+          {listedOf(v).map(a => {
             const line = agentLine(a)
             const mark: Mark = (MARKS as Record<string, Mark | undefined>)[a.state] ?? MARKS.waiting
             return (
@@ -346,6 +433,7 @@ export const register: Register = on => {
               </Box>
             )
           })}
+          {waitingLine(v) && <Text key="waiting" dimColor>{waitingLine(v)}</Text>}
         </Box>
         {v.chips.length > 0 && (
           <Box flexDirection="column">
@@ -375,12 +463,12 @@ export const register: Register = on => {
     const busy = !!v && v.isLive && v.agents.some(a => a.state === 'working')
     if (!busy || (e.props as any).hasSurvey) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
-    const n = v.agents.length
+    // One line of words ("Swarm · 19 of 48 done · ..."), cut at the edge rather than wrapped, and a
+    // button that says what it opens.
     return (
       <Box gap={1}>
-        <Text>{v.band.text}</Text>
-        <Text dimColor>{bar(v.band.progress)}</Text>
-        <Button key="agents" label={n === 1 ? '1 agent' : `${n} agents`} onPress={() => toggle($)} />
+        <Text wrap="truncate-end">{v.band.text}</Text>
+        <Button key="agents" label="Agents panel" onPress={() => toggle($)} />
       </Box>
     )
   })

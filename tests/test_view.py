@@ -336,3 +336,73 @@ class TestViewOpens(ProjectCase):
         url, calls = self.opened("win32")
         self.assertEqual(calls, [("startfile", str(self.project / ".formations" / "view.html"))])
         self.assertTrue(url.startswith("file://"))
+
+
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class TestFactoryLineScene(ProjectCase):
+    def live(self):
+        fm.start_run(self.project, "factory-line", "add a toggle", "person", "", None, None, None)
+        rid = (self.project / ".formations" / "active").read_text().strip()
+        return json.loads((fm.run_dir(self.project, rid) / "run.json").read_text())
+
+    def test_stations_in_order(self):
+        plan = run_js("return scenePlan(live);", live=self.live())
+        self.assertEqual(plan["layout"], "line")
+        self.assertEqual([(s["n"], s["kind"]) for s in plan["stations"]],
+                         [(1, "reader"), (2, "builder"), (3, "critic"), (4, "judge")])
+        self.assertEqual(plan["stations"][2]["ids"], ["security-review", "code-review", "ux-review", "ui-review"])
+
+    def test_each_reviewer_has_its_own_character(self):
+        chars = run_js("return live.agents.map(function (a) { return characterOf(live, a); });", live=self.live())
+        self.assertEqual(chars, ["spec-writer", "builder", "security-review", "code-review", "ux-review", "ui-review",
+                                 "judge"])
+
+    def test_story_steps_know_their_round_and_result(self):
+        fm.start_run(self.project, "critic-pair", "t", "person", "", None, None, None)
+        fm.set_round(self.project, 2)
+        fm.stop_run(self.project, "done")
+        rid = json.loads((self.project / ".formations" / "runs" / "index.js").read_text()
+                         [len("window.FORMATION_RUNS = "):].rstrip().rstrip(";"))[-1]["id"]
+        d = fm.run_dir(self.project, rid)
+        live = json.loads((d / "live.js").read_text()[len("window.FORMATION_LIVE = "):].rstrip().rstrip(";"))
+        events = json.loads((d / "events.js").read_text()[len("window.FORMATION_EVENTS = "):].rstrip().rstrip(";"))
+        marks = run_js("return buildStory(events, live).filter(function (s) { return s.round !== undefined || "
+                       "s.result !== undefined; }).map(function (s) { return [s.round, s.result]; });",
+                       live=live, events=events)
+        self.assertEqual(marks[-1], [None, "done"])
+        self.assertIn([2, None], marks)
+
+    def test_page_and_panel_draw_the_same_characters(self):
+        page = VIEW.read_text()
+        panel = (REPO / "hooks" / "panel" / "sprites.js").read_text()
+        for name in ("spec-writer", "security-review", "code-review", "ux-review", "ui-review"):
+            self.assertIn(f'"{name}": {{', page)
+            self.assertIn(f'"{name}": {{', panel)
+        for prop in ("specs", "pencil", "clipboard", "helmet", "shield", "codetag", "cap", "pointer", "beret", "brush"):
+            row = re.search(prop + r': \{ x: (\d+), y: (\d+), rows: (\[[^\]]*\])', page)
+            prow = re.search(prop + r': \[(\d+), (\d+), (\[[^\]]*\])\]', panel)
+            self.assertIsNotNone(row, prop)
+            self.assertIsNotNone(prow, prop)
+            self.assertEqual(row.groups(), prow.groups(), prop)
+
+    def test_no_wiring_text_list(self):
+        self.assertNotIn('"wires"', VIEW.read_text())
+
+
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class TestDesktopTeamRun(ProjectCase):
+    def test_node_test_runner_counts_as_tests(self):
+        kinds = run_js('return ["cd /x && node --test --test-reporter=dot test/", "cd /x; node --test test/"]'
+                       '.map(commandKind);')
+        self.assertEqual(kinds, ["tests", "tests"])
+
+    def test_headline_after_the_teammates_finish_is_the_lead(self):
+        live = {"id": "r", "formation": "team", "engine": "shared", "state": "active", "round": 1,
+                "agents": [{"id": "teammate-1", "role": "teammate", "kind": "worker", "state": "done"}]}
+        events = [{"i": 0, "kind": "start", "agent": None, "data": {}},
+                  {"i": 1, "kind": "agent", "agent": "teammate-1", "data": {"state": "working"}},
+                  {"i": 2, "kind": "agent", "agent": "teammate-1", "data": {"state": "done"}},
+                  {"i": 3, "kind": "tool", "agent": "main", "data": {"tool_name": "Write", "file_path": ".claude/launch.json"}}]
+        text = run_js("var st = stateAt(events, live, events.length - 1, true); var story = buildStory(events, live);"
+                      "return nowSentence(st, story, events.length - 1, live);", live=live, events=events)
+        self.assertEqual(text, "The lead is checking the work.")
