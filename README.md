@@ -4,11 +4,12 @@ Agent Formations is a Claude Code plugin that lets you choose how your
 sub-agents and agent teams work together on a task: one worker alone, a
 builder checked by a critic, a plan handed down a relay, three attempts
 judged against each other,
-helpers splitting the work, a team that talks, or a swarm emptying a queue. You pick the formation by
+helpers splitting the work, a team that talks, a swarm emptying a queue, or a
+factory line of spec, build, reviews and your sign-off. You pick the formation by
 name (or let Claude suggest one), and the plugin runs it with caps, keeps the
 work on its own branch and records what every agent actually did.
 
-![The cast: builder, critic, judge, entrant, worker and swarm bees](docs/images/cast.svg)
+![The cast: the lead, builder, critic, planner, judge, entrant and worker; Factory line's spec writer, security, code, UX and UI reviewers and approver; and the swarm bees](docs/images/cast.svg)
 
 ## Table of Contents
 
@@ -57,6 +58,8 @@ checks and tells you what happened. Merging into `main` is your call.
 Needs Claude Code, Python 3.11 or newer (`python3` on your `PATH`) and git.
 No other dependencies. The Team formation also needs Claude Code's agent
 teams (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`); without them it runs as Hub.
+Real agent teams only run in the terminal (`claude`) for now: in the Claude
+desktop app, teammates run as ordinary helpers, so Team works like Hub there.
 
 The plugin installs from this GitHub repository, which works as its own
 plugin marketplace. It isn't in Anthropic's plugin directory, so it won't
@@ -141,7 +144,8 @@ To stop a run at any time and carry on alone with Claude:
 
 A formation is how a group of agents is arranged for a job: who starts whom,
 who checks whose work, and who decides when it's done. Four take turns
-(top row) and three work at the same time (bottom row).
+(top row), three work at the same time (middle row), and Factory line does
+both (bottom).
 
 | ![Solo: one worker does the task](docs/images/solo.svg) | ![Critic pair: a builder and a critic who tries to break the change](docs/images/critic-pair.svg) | ![Relay: a planner, a builder and a tester take turns](docs/images/relay.svg) | ![Contest: three entrants build the same change, a judge picks one](docs/images/contest.svg) |
 |:---:|:---:|:---:|:---:|
@@ -150,6 +154,10 @@ who checks whose work, and who decides when it's done. Four take turns
 | ![Hub: the main session hands parts to helpers](docs/images/hub.svg) | ![Team: a lead hands out tasks and teammates message each other](docs/images/team.svg) | ![Swarm: workers pull small tasks from a queue](docs/images/swarm.svg) |
 |:---:|:---:|:---:|
 | **Hub**<br>Helpers each do a separate part | **Team**<br>Teammates own areas and talk | **Swarm**<br>Workers empty a queue of small tasks |
+
+| ![Factory line: spec, build, four reviews at once, then approval](docs/images/factory-line.svg) |
+|:---:|
+| **Factory line**<br>Spec, build, four reviews at once, then your sign-off |
 
 Ratings are estimates (● = more). Cost is usage compared with Solo.
 
@@ -195,7 +203,9 @@ each teammate's instructions when it doesn't. Team needs Claude Code's
 experimental agent teams: set `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in
 your shell or your settings' `env`, then restart Claude Code. Without it,
 `/formations:run` tells you before anything starts, and Team runs as
-Hub if you agree.
+Hub if you agree. Real teams only run in the terminal for now; in the
+desktop app, teammates can't message each other, so the lead passes
+messages between them and Team works like Hub.
 
 **Swarm.** Claude breaks the work into many small tasks, each naming its
 files, and workers (on Haiku) keep taking the next one until the queue is
@@ -316,13 +326,17 @@ git ignores it, and you can edit or delete any line.
   are in `running.md`, and drafting your own is in `custom.md`.
 
 **Agents**
-- **builder**: makes the change and proves it with tests.
-- **critic**: tries to break the change; can't edit files.
-- **judge**: runs each contest entry's tests and picks one; can't edit files.
+- **builder**: makes the change and proves it with tests (also Factory
+  line's builder and Contest's entrants).
+- **critic**: tries to break the change; can't edit files (also Relay's
+  tester and Factory line's security, code, UX and UI reviewers).
+- **judge**: runs each contest entry's tests and picks one; can't edit files
+  (also Factory line's approver).
 - **worker**: does the whole task in Solo, or one part, area or queue task
   in Hub, Team and Swarm.
-- **reader**: reads files and web pages for a custom formation and reports;
-  can't edit files or run commands.
+- **reader**: reads files and web pages and reports; can't edit files or run
+  commands (Relay's planner, Factory line's spec writer, and reader roles in
+  custom formations).
 
 **Formations**: one TOML file each in `formations/`, naming the roles, their
 tools and models, who hands what to whom, the caps and what counts as done.

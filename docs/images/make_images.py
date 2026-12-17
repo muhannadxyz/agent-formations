@@ -25,7 +25,8 @@ BLOB = [
 ]
 PROP_COLORS = {"y": "#f5c518", "Y": "#fff1a8", "d": "#b8860b", "g": "#a9b2bc", "G": "#5b6470",
                "n": "#9a6532", "N": "#5e3b1a", "c": "#c8e6ff", "r": "#d23c3c", "W": "#f6f6f2",
-               "V": "#c9c9c0", "k": "#1d1d2b"}
+               "V": "#c9c9c0", "k": "#1d1d2b", "B": "#3f7fd6", "s": "#2fa86f", "S": "#1f7a4f",
+               "p": "#a98be6", "q": "#e55fa0"}
 PROPS = {
     "book": (7, 16, ["rrrr..rrrr", "rWWWrrWWWr", "rWkWrrWkWr", "rWWWrrWWWr", "rrrrrrrrrr"]),
     "hardhat": (5, 5, ["....yyyyyy....", "..yyYYyyyyyy..", ".yyYyyyyyyyyy.", ".yyyyyyyyyyyy.",
@@ -40,6 +41,18 @@ PROPS = {
     "wrench": (19, 11, ["g.g", "ggg", ".g.", ".g.", ".g.", ".g.", ".G."]),
     "star": (10, 3, ["..y..", ".yYy.", "yyyyy", ".y.y."]),
     "book": (7, 16, ["rrrr..rrrr", "rWWWrrWWWr", "rWkWrrWkWr", "rWWWrrWWWr", "rrrrrrrrrr"]),
+    # Factory line's spec writer and four reviewers, and the lead's crown
+    "specs": (6, 12, ["kkkkkkkkkkkkk", "kWWkkk.kWWkkk", "kWkkkk.kWkkkk", "kkkkkk.kkkkkk"]),
+    "pencil": (2, 5, ["...Y", "..y.", ".y..", "k..."]),
+    "clipboard": (19, 12, [".GGG.", "nnGnn", "nWWWn", "nkkWn", "nWWWn", "nkkWn", "nWWWn", "nnnnn"]),
+    "helmet": (5, 6, ["....gggggg....", "..gggggggggg..", ".gggggggggggg.", "GGGGGGGGGGGGGG"]),
+    "shield": (17, 12, ["GGGGGG", "GBBkBG", "GBkkkG", "GBBkBG", "GBBkBG", ".GBBG.", "..GG.."]),
+    "codetag": (8, 3, [".p...p.p.", "p...p...p", ".p.p...p."]),
+    "cap": (5, 6, ["...ssssssss......", "..ssssssssss.....", ".sssssssssssssSSS"]),
+    "pointer": (19, 12, ["k....", "kk...", "kWk..", "kWWk.", "kWWWk", "kWkkk", "kk.k.", "....k"]),
+    "beret": (5, 5, ["......k.......", "...BBBBBBBB...", ".BBBBBBBBBBBB.", "BBBBBBBBBBBBBB"]),
+    "brush": (20, 6, [".q.", "qqq", "qqq", ".g.", ".g.", ".n.", ".n.", ".n.", ".n.", ".n.", ".N."]),
+    "crown": (8, 5, ["y..yy..y", "yyyyyyyy", "yryyyyry", "dddddddd"]),
 }
 LOOKS = {
     "builder": ("#4fb3a9", "#24625c", "#97e3d9", ["hardhat", "hammer"]),
@@ -49,6 +62,12 @@ LOOKS = {
     "worker": ("#4f8fd6", "#24507f", "#9cc4f0", ["wrench"]),
     "main": ("#9aa3ad", "#525a63", "#cfd5db", ["star"]),
     "reader": ("#d77aa6", "#8a3a62", "#f2b9d3", ["book"]),
+    "lead": ("#e9774f", "#8a3a1c", "#f6b39a", ["crown"]),
+    "spec-writer": ("#e3a14a", "#8a5a1a", "#f6cf8f", ["specs", "pencil", "clipboard"]),
+    "security-review": ("#d95b5b", "#7a2222", "#f0a0a0", ["helmet", "shield"]),
+    "code-review": ("#8e6ccf", "#4a3480", "#c4b0ee", ["codetag", "glass"]),
+    "ux-review": ("#e07fae", "#8a3a62", "#f5bfd8", ["cap", "pointer"]),
+    "ui-review": ("#e8c33e", "#8a6a10", "#f8e8a0", ["beret", "brush"]),
 }
 # A clipboard with a task list, for Team; and a small task card, for Swarm's queue.
 BOARD = [
@@ -170,18 +189,26 @@ def svg(w, h, body, title):
 
 def cast():
     s = 4  # one pixel = 4 units, so a character is 96 x 88
+    rows = [[("lead", "lead"), ("builder", "builder"), ("critic", "critic"), ("reader", "planner"),
+             ("judge", "judge"), ("entrant", "entrant"), ("worker", "worker")],
+            [("spec-writer", "spec writer"), ("security-review", "security"), ("code-review", "code review"),
+             ("ux-review", "UX review"), ("ui-review", "UI review"), ("judge", "approver"), None]]
     body = []
-    people = [("builder", "builder"), ("critic", "critic"), ("judge", "judge"),
-              ("entrant", "entrant"), ("worker", "worker")]
-    for i, (kind, name) in enumerate(people):
-        x = 20 + i * 130
-        body.append(character(kind, x, 10, s, "B" if kind == "entrant" else ""))
-        body.append(label(x + 48, 118, name, 18))
-    x = 20 + 5 * 130
-    body.append(bee(x + 8, 20, 3))
-    body.append(bee(x + 44, 54, 3))
-    body.append(label(x + 48, 118, "swarm", 18))
-    return svg(20 + 6 * 130, 132, body, "The cast: builder, critic, judge, entrant, worker and swarm bees")
+    for r, people in enumerate(rows):
+        y = 10 + r * 140
+        for i, person in enumerate(people):
+            x = 20 + i * 130
+            if person is None:
+                body.append(bee(x + 8, y + 10, 3))
+                body.append(bee(x + 44, y + 44, 3))
+                body.append(label(x + 48, y + 108, "swarm", 18))
+                continue
+            kind, name = person
+            body.append(character(kind, x, y, s, "B" if kind == "entrant" else ""))
+            body.append(label(x + 48, y + 108, name, 18))
+    return svg(20 + 7 * 130, 290, body,
+               "The cast: the lead, builder, critic, planner, judge, entrant and worker; Factory line's spec writer, "
+               "security, code, UX and UI reviewers and approver; and the swarm bees")
 
 
 def scene_solo():
@@ -272,10 +299,24 @@ def scene_swarm():
     return svg(470, 172, body, "Swarm: many bee workers pull small tasks from a queue")
 
 
+def scene_factory_line():
+    s = 3
+    body = [character("spec-writer", 10, 60, s), label(46, 150, "spec", 13),
+            character("builder", 120, 60, s), label(156, 150, "build", 13),
+            arrow(84, 96, 116, 96), arrow(194, 96, 236, 60), arrow(194, 96, 236, 140)]
+    for i, kind in enumerate(["security-review", "code-review", "ux-review", "ui-review"]):
+        x, y = 240 + (i % 2) * 84, 4 + (i // 2) * 96
+        body.append(character(kind, x, y, s))
+        body.append(label(x + 36, y + 86, kind.split("-")[0].replace("ux", "UX").replace("ui", "UI"), 13))
+    body += [arrow(408, 96, 440, 96), character("judge", 446, 60, s), label(482, 150, "approve", 13),
+             label(270, 214, "reviews run at once; proven findings go back to the builder", 13, 400)]
+    return svg(540, 226, body, "Factory line: spec, build, four reviews at once, then approval")
+
+
 def main():
     files = {"cast.svg": cast(), "solo.svg": scene_solo(), "critic-pair.svg": scene_critic_pair(), "relay.svg": scene_relay(),
              "contest.svg": scene_contest(), "hub.svg": scene_hub(), "team.svg": scene_team(),
-             "swarm.svg": scene_swarm()}
+             "swarm.svg": scene_swarm(), "factory-line.svg": scene_factory_line()}
     for name, text in files.items():
         (OUT / name).write_text(text)
         print("wrote", name)
