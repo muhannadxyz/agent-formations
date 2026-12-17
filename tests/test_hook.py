@@ -420,12 +420,14 @@ class TestTeamIdle(HookCase):
         self.assertEqual(fm.load_run(self.project)["engine"], "shared")
         for k in (1, 2):
             self.hook({"hook_event_name": "SubagentStart", "agent_id": f"t{k}", "agent_type": "formations:worker"})
-        self.hook({"hook_event_name": "SubagentStop", "agent_id": "t1"})  # idle: waiting for a message
+        self.hook({"hook_event_name": "SubagentStop", "agent_id": "t1"})
+        self.hook({"hook_event_name": "TeammateIdle", "teammate_name": "teammate-1"})  # idle: waiting
         states = {a["id"]: a["state"] for a in fm.load_run(self.project)["agents"]}
         self.assertEqual(states, {"teammate-1": "waiting", "teammate-2": "working", "teammate-3": "waiting"})
         self.hook({"hook_event_name": "SubagentStart", "agent_id": "t1", "agent_type": "formations:worker"})
         self.assertEqual(fm.load_run(self.project)["agents"][0]["state"], "working")  # a message woke it
         self.hook({"hook_event_name": "SubagentStop", "agent_id": "t1"})
+        self.hook({"hook_event_name": "TeammateIdle", "teammate_name": "teammate-1"})
         fm.stop_run(self.project, "done")
         rec = json.loads(next((self.project / ".formations" / "runs").glob("*/run.json")).read_text())
         states = {a["id"]: a["state"] for a in rec["agents"]}
@@ -477,3 +479,12 @@ class TestHabits(HookCase):
         self.hook({"hook_event_name": "SubagentStart", "agent_id": "w1", "agent_type": "formations:worker"})
         self.assertTrue(self.denied(self.run_bash("sleep 90; ls ../teammate-1/src")))
         self.assertFalse(self.denied(self.run_bash("sleep 2")))
+
+
+    def test_plain_subagent_teammate_that_finished_is_done(self):
+        # the desktop app starts teammates as plain sub-agents: no TeammateIdle comes
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"}):
+            self.start("team")
+        self.hook({"hook_event_name": "SubagentStart", "agent_id": "t1", "agent_type": "formations:worker"})
+        self.hook({"hook_event_name": "SubagentStop", "agent_id": "t1"})
+        self.assertEqual(fm.load_run(self.project)["agents"][0]["state"], "done")

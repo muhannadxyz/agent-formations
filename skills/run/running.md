@@ -321,6 +321,12 @@ Teammates are not started in non-interactive mode (`claude -p`).
    that should fail on the old code, add `"expect": "fail"` to that claim. Never use `git stash`: copy old files
    with `git show <start commit>:<file>` into a folder outside the project."
    Teammates may not get the worker instructions, so always include this.
+   If the teammates come back as ordinary sub-agents (the Agent tool hands
+   back a finished report, and teammates say they can't message each
+   other), agent teams aren't running in this app: the Claude desktop app
+   starts them this way today. Tell the person once that this Team runs
+   like Hub here and that the terminal (`claude`) runs a real Team, then
+   pass agreements between teammates yourself.
 4. You are the lead: answer questions, add tasks, and stop teammates when
    every task is done. A teammate cannot change another's files (the hook
    blocks it); it must ask by message.

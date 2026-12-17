@@ -387,3 +387,22 @@ class TestFactoryLineScene(ProjectCase):
 
     def test_no_wiring_text_list(self):
         self.assertNotIn('"wires"', VIEW.read_text())
+
+
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class TestDesktopTeamRun(ProjectCase):
+    def test_node_test_runner_counts_as_tests(self):
+        kinds = run_js('return ["cd /x && node --test --test-reporter=dot test/", "cd /x; node --test test/"]'
+                       '.map(commandKind);')
+        self.assertEqual(kinds, ["tests", "tests"])
+
+    def test_headline_after_the_teammates_finish_is_the_lead(self):
+        live = {"id": "r", "formation": "team", "engine": "shared", "state": "active", "round": 1,
+                "agents": [{"id": "teammate-1", "role": "teammate", "kind": "worker", "state": "done"}]}
+        events = [{"i": 0, "kind": "start", "agent": None, "data": {}},
+                  {"i": 1, "kind": "agent", "agent": "teammate-1", "data": {"state": "working"}},
+                  {"i": 2, "kind": "agent", "agent": "teammate-1", "data": {"state": "done"}},
+                  {"i": 3, "kind": "tool", "agent": "main", "data": {"tool_name": "Write", "file_path": ".claude/launch.json"}}]
+        text = run_js("var st = stateAt(events, live, events.length - 1, true); var story = buildStory(events, live);"
+                      "return nowSentence(st, story, events.length - 1, live);", live=live, events=events)
+        self.assertEqual(text, "The lead is checking the work.")

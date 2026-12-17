@@ -15,7 +15,7 @@
   var SHRINK_WORDS = { "fewer-rounds": "no more rounds", "drop-entry": "dropped an entry",
                        solo: "finishing solo", "fewer-workers": "fewer workers next round", "ask:solo": "asking you before dropping the critic", stop: "stopping here" };
   var TEST_RE = new RegExp("(?:^|[\\s;&|(])(?:pytest|py\\.test|python3?\\s+-m\\s+(?:pytest|unittest)|" +
-    "(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?test|npx\\s+(?:jest|vitest|mocha)|jest|vitest|mocha|go\\s+test|" +
+    "(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?test|node\\s+--test|npx\\s+(?:jest|vitest|mocha)|jest|vitest|mocha|go\\s+test|" +
     "cargo\\s+test|make\\s+(?:test|check)|dotnet\\s+test|mvn\\s+test|gradle\\s+test|swift\\s+test|deno\\s+test|" +
     "rspec|phpunit)(?=$|[\\s;&|)])");
   var CHECK_RE = new RegExp("(?:^|[\\s;&|(])(?:tsc|ruff|eslint|mypy|flake8|pylint|pyright|black\\s+--check|" +
@@ -351,8 +351,13 @@
     if (busy.length > 1) {
       return busy.length + " agents are working: " + busy.map(function (a) { return nameOf(live, a.id); }).join(", ") + ".";
     }
+    if (!st.result && cur >= 0 && story[cur].from !== undefined && leadStep(story[cur]) &&
+        ((live && live.agents) || []).some(function (a) { return st.agents[a.id] !== "waiting"; })) {
+      return "The lead is checking the work.";
+    }
     return cur >= 0 ? story[cur].text : "Waiting for the run to start.";
   }
+  function leadStep(step) { return /^Main session /.test(str(step.text)); }
 
   // How the scene is laid out for this formation.
   function scenePlan(live) {

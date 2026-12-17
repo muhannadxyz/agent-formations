@@ -1139,14 +1139,16 @@ def other_session(fm, project: Path, payload: dict) -> bool:
 def subagent_stop(fm, project: Path, payload: dict) -> None:
     """Mark the run's agent done. Nothing else: no transcript is read. Its slot stays taken until the
     main session marks that agent waiting again and starts a new sub-agent for it.
-    A Team teammate (engine shared) stops every time it goes idle to wait for a message, and starts
-    again when one comes, so it is marked waiting, not done; `fm stop --result done` marks it done."""
+    A real teammate stops every time it goes idle to wait for a message and starts again when one
+    comes: its TeammateIdle (see `team_event`) marks it waiting; `fm stop --result done` marks it done.
+    Where agent teams don't run (the desktop app starts teammates as plain sub-agents), no
+    TeammateIdle comes, and a finished one stays done."""
     aid_cc = payload.get("agent_id")
     with fm.locked(project):
         run = fm.load_run(project)
         target = run.get("agent_map", {}).get(aid_cc) if isinstance(aid_cc, str) else None
         if target:
-            fm.set_agent(project, target, "waiting" if run.get("engine") == "shared" else "done")
+            fm.set_agent(project, target, "done")
             run = fm.load_run(project)
             finished = run.setdefault("finished", [])
             if aid_cc not in finished:
@@ -1168,6 +1170,10 @@ def team_event(fm, project: Path, payload: dict) -> None:
         aid, _ = attribute(run, payload, project)
         _commit(fm, project, run)
         fm.log_event(project, "team", data, None if aid == "main" else aid)
+        # an idle teammate is waiting for a message, not finished
+        name = data.get("teammate_name")
+        if event == "TeammateIdle" and name and any(a["id"] == name and a["state"] == "done" for a in run["agents"]):
+            fm.set_agent(project, name, "waiting")
 
 
 HANDLERS = {"PreToolUse": pre_tool, "TaskCreated": team_event, "TaskCompleted": team_event,
