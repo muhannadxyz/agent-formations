@@ -24,6 +24,8 @@ export function parseEvents(raw) {
 function layoutOf(live) {
   const plan = scenePlan(live).layout;
   if (plan === "swarm" || plan === "contest") { return plan; }
+  // Factory line: agents by station, left to right.
+  if (live.engine === "line" && live.agents.some(a => Number.isInteger(a.station))) { return "line"; }
   // A Hub or Team always shows its lead, even with one or two agents.
   if (live.engine === "split") { return "hub"; }
   if (live.engine === "shared") { return "team"; }
@@ -236,6 +238,7 @@ function viewOf(live, events) {
     const row = { id: text(a.id), name: nameOf(live, a.id), role: text(a.role), character, state,
       doing: state === "working" ? doingOf(live, a, st.doing[a.id]) : state, model: text(a.model) };
     if (a.effort) { row.effort = text(a.effort); }
+    if (Number.isInteger(a.station) && a.station > 0) { row.station = a.station; row.kind = text(a.kind); }
     if (character === "entrant") { row.letter = ((/-([a-z0-9])[a-z0-9]*$/i.exec(text(a.id)) || ["", "?"])[1]).toUpperCase(); }
     return row;
   });

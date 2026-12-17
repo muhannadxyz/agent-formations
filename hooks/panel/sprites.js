@@ -16,7 +16,8 @@ const BLOB = [
   "...ooo....ooo...",
 ];
 const PROP_COLORS = { y: "#f5c518", Y: "#fff1a8", d: "#b8860b", g: "#a9b2bc", G: "#5b6470", n: "#9a6532",
-  N: "#5e3b1a", c: "rgba(200,230,255,0.55)", r: "#d23c3c", W: "#f6f6f2", V: "#c9c9c0", k: "#1d1d2b" };
+  N: "#5e3b1a", c: "rgba(200,230,255,0.55)", r: "#d23c3c", W: "#f6f6f2", V: "#c9c9c0", k: "#1d1d2b",
+  B: "#3f7fd6", s: "#2fa86f", S: "#1f7a4f", p: "#a98be6", q: "#e55fa0" };
 const PROPS = {
   hardhat: [5, 5, ["....yyyyyy....", "..yyYYyyyyyy..", ".yyYyyyyyyyyy.", ".yyyyyyyyyyyy.", "dddddddddddddd"]],
   hammer: [19, 10, ["ggggg", "gGGGg", "..n..", "..n..", "..n..", "..n..", "..N.."]],
@@ -27,6 +28,17 @@ const PROPS = {
   bib: [8, 16, ["rrrrrrrr", "WWWWWWWW", "WWWWWWWW", "WWWWWWWW"]],
   wrench: [19, 11, ["g.g", "ggg", ".g.", ".g.", ".g.", ".g.", ".G."]],
   book: [7, 16, ["rrrr..rrrr", "rWWWrrWWWr", "rWkWrrWkWr", "rWWWrrWWWr", "rrrrrrrrrr"]],
+  // Factory line's spec writer and four reviewers (the same art as the replay page)
+  specs: [6, 12, ["kkkkkkkkkkkkk", "kWWkkk.kWWkkk", "kWkkkk.kWkkkk", "kkkkkk.kkkkkk"]],
+  pencil: [2, 5, ["...Y", "..y.", ".y..", "k..."]],
+  clipboard: [19, 12, [".GGG.", "nnGnn", "nWWWn", "nkkWn", "nWWWn", "nkkWn", "nWWWn", "nnnnn"]],
+  helmet: [5, 6, ["....gggggg....", "..gggggggggg..", ".gggggggggggg.", "GGGGGGGGGGGGGG"]],
+  shield: [17, 12, ["GGGGGG", "GBBkBG", "GBkkkG", "GBBkBG", "GBBkBG", ".GBBG.", "..GG.."]],
+  codetag: [8, 3, [".p...p.p.", "p...p...p", ".p.p...p."]],
+  cap: [5, 6, ["...ssssssss......", "..ssssssssss.....", ".sssssssssssssSSS"]],
+  pointer: [19, 12, ["k....", "kk...", "kWk..", "kWWk.", "kWWWk", "kWkkk", "kk.k.", "....k"]],
+  beret: [5, 5, ["......k.......", "...BBBBBBBB...", ".BBBBBBBBBBBB.", "BBBBBBBBBBBBBB"]],
+  brush: [20, 6, [".q.", "qqq", "qqq", ".g.", ".g.", ".n.", ".n.", ".n.", ".n.", ".n.", ".N."]],
 };
 const LOOKS = {
   builder: { body: "#4fb3a9", line: "#24625c", light: "#97e3d9", props: ["hardhat", "hammer"] },
@@ -35,6 +47,11 @@ const LOOKS = {
   entrant: { body: "#6cbf5a", line: "#33702a", light: "#ade39f", props: ["bib"] },
   worker: { body: "#4f8fd6", line: "#24507f", light: "#9cc4f0", props: ["wrench"] },
   reader: { body: "#d77aa6", line: "#8a3a62", light: "#f2b9d3", props: ["book"] },
+  "spec-writer": { body: "#e3a14a", line: "#8a5a1a", light: "#f6cf8f", props: ["specs", "pencil", "clipboard"] },
+  "security-review": { body: "#d95b5b", line: "#7a2222", light: "#f0a0a0", props: ["helmet", "shield"] },
+  "code-review": { body: "#8e6ccf", line: "#4a3480", light: "#c4b0ee", props: ["codetag", "glass"] },
+  "ux-review": { body: "#e07fae", line: "#8a3a62", light: "#f5bfd8", props: ["cap", "pointer"] },
+  "ui-review": { body: "#e8c33e", line: "#8a6a10", light: "#f8e8a0", props: ["beret", "brush"] },
   base: { body: "#9aa3ad", line: "#525a63", light: "#cfd5db", props: [] },
 };
 const BEE = [

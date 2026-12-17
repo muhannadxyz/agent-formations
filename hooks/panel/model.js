@@ -4,15 +4,18 @@
   var ICONS = { waiting: "○", working: "●", done: "✓", failed: "✗", stopped: "■" };
   var EDIT_TOOLS = { Edit: 1, Write: 1, NotebookEdit: 1, MultiEdit: 1 };
   var READ_TOOLS = { Read: 1, Grep: 1, Glob: 1, LS: 1 };
-  var CHARACTERS = ["builder", "critic", "judge", "entrant", "worker", "reader"];
+  var CHARACTERS = ["spec-writer", "security-review", "code-review", "ux-review", "ui-review", "builder", "critic",
+                    "judge", "entrant", "worker", "reader"];
   var JOBS = { builder: "making the change", critic: "checking the fix", judge: "comparing the entries",
                entrant: "building an entry", worker: "doing the task", reader: "reading the code",
-               bee: "taking jobs from the queue" };
+               bee: "taking jobs from the queue", "spec-writer": "writing the spec",
+               "security-review": "checking for security problems", "code-review": "checking the code",
+               "ux-review": "checking how it feels to use", "ui-review": "checking how it looks" };
   var CARRIES = { change: "the fix", "proven findings": "problems found", entry: "entries" };
   var SHRINK_WORDS = { "fewer-rounds": "no more rounds", "drop-entry": "dropped an entry",
                        solo: "finishing solo", "fewer-workers": "fewer workers next round", "ask:solo": "asking you before dropping the critic", stop: "stopping here" };
   var TEST_RE = new RegExp("(?:^|[\\s;&|(])(?:pytest|py\\.test|python3?\\s+-m\\s+(?:pytest|unittest)|" +
-    "(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?test|npx\\s+(?:jest|vitest|mocha)|jest|vitest|mocha|go\\s+test|" +
+    "(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?test|node\\s+--test|npx\\s+(?:jest|vitest|mocha)|jest|vitest|mocha|go\\s+test|" +
     "cargo\\s+test|make\\s+(?:test|check)|dotnet\\s+test|mvn\\s+test|gradle\\s+test|swift\\s+test|deno\\s+test|" +
     "rspec|phpunit)(?=$|[\\s;&|)])");
   var CHECK_RE = new RegExp("(?:^|[\\s;&|(])(?:tsc|ruff|eslint|mypy|flake8|pylint|pyright|black\\s+--check|" +
@@ -43,7 +46,9 @@
     if (id === null || id === undefined) { return "The formation"; }
     var a = findAgent(live, id);
     if (a && a.name && a.name !== a.id) { return str(a.name); }
-    return capital(str(id).split(/[-_ ]+/).map(function (w) { return w.length === 1 ? w.toUpperCase() : w; }).join(" "));
+    return capital(str(id).split(/[-_ ]+/).map(function (w) {
+      return w.length === 1 || /^(ux|ui|qa|api)$/i.test(w) ? w.toUpperCase() : w;
+    }).join(" "));
   }
   function isSwarm(live) {
     return !!live && (/swarm/i.test(str(live.formation)) || (live.engine === "split" && !!live.queue));
@@ -117,7 +122,7 @@
           else if (d.state === "failed") { add(i, "bad", [[who + " failed" + (d.note ? ": " + d.note : "."), null]], e.agent); }
           return;
         case "round":
-          add(i, "info", [["Round " + str(d.round) + (d.of ? " of " + d.of : "") + " started.", null]]);
+          add(i, "info", [["Round " + str(d.round) + (d.of ? " of " + d.of : "") + " started.", null]]).round = d.round;
           return;
         case "tool":
           if (d.tool_name === "Bash") {
@@ -198,7 +203,7 @@
         case "stop":
           var res = { done: "Done.", failed: "Failed.", stopped: "Stopped." }[d.result] || capital(str(d.result)) + ".";
           var where = live && live.branch ? " Work is on branch " + live.branch + "." : "";
-          add(i, d.result === "done" ? "ok" : d.result === "failed" ? "bad" : "info", [[res + where, null]]);
+          add(i, d.result === "done" ? "ok" : d.result === "failed" ? "bad" : "info", [[res + where, null]]).result = str(d.result);
           return;
       }
     });
@@ -279,10 +284,17 @@
     return st;
   }
 
+  function reasonOf(note) {
+    var m = /\bNEEDS YOU\b[\s:\-\u2014]*(.*)/.exec(note);
+    return m && m[1].trim() ? " (" + m[1].trim().slice(0, 80) + ")" : "";
+  }
+
   function verdictOf(st, live) {
     var checkers = ((live && live.agents) || []).filter(function (a) { return a.kind === "critic" || a.kind === "judge"; });
     if (!checkers.length) { return null; }
     var a = checkers[checkers.length - 1], who = nameOf(live, a.id), state = st.agents[a.id], note = str(st.notes[a.id]);
+    if (a.kind === "judge" && /\bNEEDS YOU\b/.test(note)) { return { status: "bad", text: who + ": needs you" + reasonOf(note) }; }
+    if (a.kind === "judge" && /\bREADY\b/.test(note)) { return { status: "ok", text: who + ": ready for you to approve" }; }
     if (/\bNOT DONE\b/.test(note)) { return { status: "bad", text: who + " found a proven problem" }; }
     if (a.kind === "critic" && /\bDONE\b/.test(note)) { return { status: "ok", text: who + " found no proven problems" }; }
     if (state === "failed") { return { status: "bad", text: who + " could not finish" }; }
@@ -339,8 +351,13 @@
     if (busy.length > 1) {
       return busy.length + " agents are working: " + busy.map(function (a) { return nameOf(live, a.id); }).join(", ") + ".";
     }
+    if (!st.result && cur >= 0 && story[cur].from !== undefined && leadStep(story[cur]) &&
+        ((live && live.agents) || []).some(function (a) { return st.agents[a.id] !== "waiting"; })) {
+      return "The lead is checking the work.";
+    }
     return cur >= 0 ? story[cur].text : "Waiting for the run to start.";
   }
+  function leadStep(step) { return /^Main session /.test(str(step.text)); }
 
   // How the scene is laid out for this formation.
   function scenePlan(live) {
@@ -361,6 +378,17 @@
         return { layout: "contest", entrants: entrants.map(function (a) { return a.id; }),
                  judges: judges.map(function (a) { return a.id; }),
                  wire: entrants.length ? wire(entrants[0].role, judges[0].role) : -1 };
+      }
+    }
+    if (live && live.engine === "line") {
+      var nums = [];
+      agents.forEach(function (a) { if (typeof a.station === "number" && nums.indexOf(a.station) < 0) { nums.push(a.station); } });
+      if (nums.length) {
+        nums.sort(function (p, q) { return p - q; });
+        return { layout: "line", stations: nums.map(function (n) {
+          var at = agents.filter(function (a) { return a.station === n; });
+          return { n: n, ids: at.map(function (a) { return a.id; }), kind: at[0].kind };
+        }) };
       }
     }
     if (agents.length === 2) {

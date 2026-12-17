@@ -159,6 +159,28 @@ class TestFindings(LineRun):
         self.handoff("security-review", [{"status": "failed", "text": "b", "fact": bash(self.project, "security-review", cmd, 1)}])
         self.assertEqual(len(fm.load_run(self.project)["findings"]), 1)
 
+    def test_the_same_reviewer_closes_a_stale_proof_with_a_new_check(self):
+        # Run 104056: the proof hard-coded the old colours, so it could never pass after the fix.
+        stale = "python3 -c 'assert COLOUR == \"#ff0000\"'"
+        self.handoff("ui-review", [{"status": "failed", "text": "wrong colour", "fact": bash(self.project, "ui-review", stale, 1)}])
+        fresh = bash(self.project, "ui-review", "python3 -c 'import theme; assert theme.ok()'", 0)
+        other = bash(self.project, "code-review", "python3 -c 'import theme; assert theme.ok()'", 0)
+        self.handoff("code-review", [{"status": "done", "text": "colour ok", "fact": other, "closes": "f1"}])
+        self.assertEqual(len(fm.open_findings(fm.load_run(self.project))), 1)  # not its finding
+        note = self.handoff("ui-review", [{"status": "done", "text": "colour ok", "fact": fresh, "closes": "f1"}])
+        self.assertIn(f"f1 closed by #{fresh} (ui-review's re-check)", note.read_text())
+        self.assertEqual(fm.open_findings(fm.load_run(self.project)), [])
+
+    def test_closes_needs_a_passing_run_after_the_finding(self):
+        early = bash(self.project, "ui-review", "python3 -c 'assert 1'", 0)
+        self.handoff("ui-review", [{"status": "failed", "text": "x", "fact": bash(self.project, "ui-review", "false", 1)}])
+        self.handoff("ui-review", [{"status": "done", "text": "ok", "fact": early, "closes": "f1"}])
+        bad = bash(self.project, "ui-review", "python3 -c 'assert 0'", 1)
+        self.handoff("ui-review", [{"status": "done", "text": "ok", "fact": bad, "closes": "f1"}])
+        self.assertEqual(len(fm.open_findings(fm.load_run(self.project))), 1)
+        with self.assertRaises(fm.FormationError):
+            self.handoff("ui-review", [{"status": "done", "text": "ok", "fact": early, "closes": "../x"}])
+
     def test_main_session_closes_with_its_own_rerun(self):
         cmd = "pytest -q tests/test_x.py"
         early = bash(self.project, None, cmd, 0)

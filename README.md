@@ -18,6 +18,7 @@ work on its own branch and records what every agent actually did.
 - [The formations](#the-formations)
 - [Commands](#commands)
 - [Agents panel](#agents-panel)
+- [Lessons](#lessons)
 - [When something goes wrong](#when-something-goes-wrong)
 - [What's inside](#whats-inside)
 - [Making your own](#making-your-own)
@@ -232,6 +233,7 @@ Every command starts with `/formations:run`.
 | `approve <run>` | Merge a finished run's branch into the branch it started from. Never pushes |
 | `rework <run> "<what to change>"` | Send a finished run back: a new run on the same branch with your note |
 | `reject <run>` | Drop a finished run; its branch is kept |
+| `lessons` | Show the private lessons file: mistakes from earlier runs that agents are told about next time |
 
 With nothing after it, the command shows the current mode, the formations
 you can use and this list.
@@ -259,13 +261,29 @@ their folders, a team around a shared task list, a swarm of bees working
 through a queue. A one-line band above the prompt shows the round and the
 current step.
 
-The panel opens by itself once when a run starts. `/formations:run panel`
-opens or closes it, and so does the agents button in the band. In the
-terminal, the same panel shows as text.
+In the desktop app the panel opens by itself once when a run starts. In the
+terminal it stays closed unless you ask for it (a note at the start of each
+run says `/formations:run panel`, recommended), and progress shows in the
+chat instead, one line as each station or group of agents starts and
+finishes. `/formations:run panel` opens or closes it anywhere, and so does
+the Agents panel button in the band. Factory line draws its stations left to
+right: spec, build, the reviews side by side, then approval, with the way
+back for fix rounds. Claude Code's own list of running agents (under the
+prompt in the terminal, the Background tasks pane in the desktop app) shows
+each agent too.
 
 The panel needs Claude Code 2.1.287 or later. It reads the run files in
 `.formations/` (and the git index, to skip a `.formations` folder that git
 tracks), sends nothing anywhere and shows no token or cost counts.
+
+## Lessons
+
+When a mistake costs a round and could happen again (a finding that came
+back after a fix, the same check failing twice, a claim the facts
+contradicted, or you correcting the work), Claude adds one line to
+`.formations/lessons.md` and tells you. At the start of later runs the agents
+it fits get those lessons. The file is yours: it stays on your machine,
+git ignores it, and you can edit or delete any line.
 
 ## When something goes wrong
 
@@ -347,9 +365,11 @@ settings, which sub-agents follow like the main session.
   each one (its type and the id of the call that started it), never the
   conversation. `scripts/fm.py` runs local `git` commands in your project
   (branches, worktrees, status and diffs) and, for `view`, opens the local
-  replay page in your browser. The agents panel reads only the run files in
+  replay page in your browser. The page is served by a small server on
+  `127.0.0.1` that only this computer can reach, answers only for the page and
+  the run files, and stops after an hour unused (`view --file` skips it). The agents panel reads only the run files in
   `.formations/` and the git index, and sends nothing anywhere.
-- No telemetry and no network calls. Run records stay in `.formations/` in
+- No telemetry and no calls to the internet. Run records stay in `.formations/` in
   your project, which ignores itself in git. `export` writes a copy with
   secrets removed, for you to share if you choose.
 

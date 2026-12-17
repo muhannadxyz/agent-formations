@@ -237,10 +237,11 @@ test('a half-written run file keeps the last good view', async ($, on) => {
   await ui.unmount()
 })
 
-test('the panel opens by itself once per run', async ($, on) => {
+test('in the desktop app the panel opens by itself once per run', async ($, on) => {
   const clock = mock.clock(on, { now: 1_134_000 })
   const tree = live()
   files(on, tree)
+  on('session.surfaces', () => ({ value: ['desktop'] }) as any)
   const { opened } = panes(on)
   await start($, on)
   await clock.advance(1000)
@@ -253,6 +254,128 @@ test('the panel opens by itself once per run', async ($, on) => {
   expect(opened.length).toBe(2)
 })
 
+test('a desktop session that reports no surface yet still opens the panel', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  files(on, live())
+  on('session.surfaces', () => ({ value: [] }) as any)
+  const { opened } = panes(on)
+  await start($, on)
+  await clock.advance(1000)
+  await clock.advance(1000)
+  expect(opened.length).toBe(1)
+})
+
+test('in the terminal the panel never opens by itself', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  const tree = live()
+  files(on, tree)
+  on('session.surfaces', () => ({ value: ['terminal'] }) as any)
+  const toasts: string[] = []
+  on('ui.toast', (_, e: any) => { toasts.push(e.text); return { value: undefined } as any })
+  const { opened } = panes(on)
+  await start($, on)
+  await clock.advance(1000)
+  await clock.advance(1000)
+  expect(opened.length).toBe(0)
+  expect(toasts.length).toBe(1)
+  expect(toasts[0]).toContain('/formations:run panel (recommended)')
+
+  Object.assign(tree, live(OTHER))
+  await clock.advance(1000)
+  expect(opened.length).toBe(0)
+  expect(toasts.length).toBe(2)
+})
+
+test('in the desktop app, a command that starts a run opens the panel at once', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  files(on, {})
+  on('session.surfaces', () => ({ value: ['desktop'] }) as any)
+  const { opened } = panes(on)
+  on('command.run', () => ({ text: 'skill ran' }))
+  await start($, on)
+  await clock.advance(1000)
+  for (const args of ['plan swarm', 'view', 'off', 'mode', 'lessons', 'approve x', '', 'records clear'])
+    expect((await $.command.run({ ...CMD, command: 'formations:run', args }))?.text).toBe('skill ran')
+  expect(opened.length).toBe(0)
+  expect((await $.command.run({ ...CMD, command: 'formations:run', args: 'Swarm fix the tests' }))?.text).toBe('skill ran')
+  expect(opened.length).toBe(1)
+  expect((await $.command.run({ ...CMD, command: 'formations:run', args: 'auto tidy the docs' }))?.text).toBe('skill ran')
+  expect(opened.length).toBe(2)
+})
+
+test('in the terminal, a command that starts a run leaves the panel closed', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  files(on, {})
+  on('session.surfaces', () => ({ value: ['terminal'] }) as any)
+  const { opened } = panes(on)
+  on('command.run', () => ({ text: 'skill ran' }))
+  await start($, on)
+  await clock.advance(1000)
+  expect((await $.command.run({ ...CMD, command: 'formations:run', args: 'swarm fix the tests' }))?.text).toBe('skill ran')
+  expect(opened.length).toBe(0)
+})
+
+test('in the desktop app an open panel is redrawn when the run moves on, and only then', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  const tree: Record<string, string> = {}
+  files(on, tree)
+  on('session.surfaces', () => ({ value: ['desktop'] }) as any)
+  const { opened, open } = panes(on)
+  on('command.run', () => ({ text: 'skill ran' }))
+  await start($, on)
+  await clock.advance(1000)
+  await $.command.run({ ...CMD, command: 'formations:run', args: 'critic-pair add median()' })
+  expect(opened.length).toBe(1)
+
+  Object.assign(tree, live())  // the run starts: the open pane is redrawn, not opened twice
+  await clock.advance(1000)
+  expect(opened.length).toBe(2)
+
+  await clock.advance(1000)  // nothing changed
+  await clock.advance(1000)
+  expect(opened.length).toBe(2)
+
+  const ev = `/project/.formations/runs/${RID}/events.jsonl`
+  tree[ev] += JSON.stringify({ i: 6, kind: 'agent', agent: 'critic', data: { state: 'done' } }) + '\n'
+  const rj = `/project/.formations/runs/${RID}/run.json`
+  tree[rj] = (tree[rj] ?? '').replace('"state":"working"', '"state":"done"')  // as fm records it in run.json too
+  await clock.advance(1000)  // an agent finished
+  expect(opened.length).toBe(3)
+  expect(open.has('formations-agents')).toBe(true)
+})
+
+test('in the terminal an open panel is never closed and reopened', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  const tree: Record<string, string> = {}
+  files(on, tree)
+  on('session.surfaces', () => ({ value: ['terminal'] }) as any)
+  const { opened } = panes(on)
+  await start($, on)
+  await clock.advance(1000)
+  expect((await $.command.run({ ...CMD, command: 'formations:run', args: 'panel' }))?.text).toBe('Agents panel opened.')
+  const first = opened.length
+  Object.assign(tree, live())
+  await clock.advance(1000)
+  tree[`/project/.formations/runs/${RID}/events.jsonl`] += JSON.stringify({ i: 6, kind: 'agent', agent: 'critic', data: { state: 'done' } }) + '\n'
+  await clock.advance(1000)
+  expect(opened.length).toBe(first)
+})
+
+test('a panel loaded after the session started still finds the run', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  files(on, live())
+  on('session.surfaces', () => ({ value: ['terminal'] }) as any)
+  on('session.cwd', () => ({ value: '/project' }) as any)
+  panes(on)
+  // no session.start: the mod was installed or reloaded mid-session
+  on('command.register', () => ({ value: { command: 'formations:run' } }))
+  expect((await $.command.run({ ...CMD, command: 'formations:run', args: 'panel' }))?.text).toBe('Agents panel opened.')
+  await clock.advance(1000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await drawings(ui))[2]).toMatch(/^Ash: Done/)
+  await ui.unmount()
+})
+
 test('the band shows while a run is live, and its button toggles the panel', async ($, on) => {
   const clock = mock.clock(on, { now: 1_134_000 })
   files(on, live())
@@ -262,7 +385,9 @@ test('the band shows while a run is live, and its button toggles the panel', asy
 
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await band.find({ type: 'Text', text: /Round 1 of 3/ })).toBeDefined()
-  expect((await band.find({ type: 'Button', key: 'agents' }))?.text).toBe('2 agents')
+  expect((await band.find({ type: 'Button', key: 'agents' }))?.text).toBe('Agents panel')
+  expect(open.has('formations-agents')).toBe(false)
+  await band.press({ key: 'agents' })
   expect(open.has('formations-agents')).toBe(true)
   await band.press({ key: 'agents' })
   expect(open.has('formations-agents')).toBe(false)
@@ -304,13 +429,14 @@ test('/formations:run panel opens and closes the panel; other args go to the ski
 test('a session started in a subfolder finds the run above it', async ($, on) => {
   const clock = mock.clock(on, { now: 1_134_000 })
   files(on, live())
+  on('session.surfaces', () => ({ value: ['terminal'] }) as any)
   const { opened } = panes(on)
   await start($, on, '/project/packages/api')
   await clock.advance(1000)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await drawings(ui))[2]).toMatch(/^Ash: Done/)
-  expect(opened.length).toBe(1)
+  expect(opened.length).toBe(0)
   await ui.unmount()
 })
 
@@ -412,5 +538,18 @@ test('control characters in run text never reach the terminal panel', async ($, 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const texts = (await ui.findAll({ type: 'Text' })).map((t: any) => JSON.stringify(t.props.children ?? ''))
   expect(texts.some(t => /\\u00(0[0-9a-f]|1[0-9a-f])/i.test(t))).toBe(false)
+  await ui.unmount()
+})
+
+test('the desktop app starting the session in another folder still finds the run', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_134_000 })
+  files(on, live())
+  panes(on)
+  on('session.root', () => ({ value: '/project' }) as any)
+  await start($, on, '/')
+  await clock.advance(1000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /No formation running/ })).toBeUndefined()
+  expect((await drawings(ui))[0]).toMatch(/^Critic pair/)
   await ui.unmount()
 })

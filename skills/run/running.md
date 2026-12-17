@@ -5,6 +5,16 @@ notes, checking rules, the round cap, the stop protocol and finishing. `fm`
 means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fm.py"`. `<id>` is the run id
 from `fm start`.
 
+## Progress in the chat
+
+In the terminal the agents panel stays closed unless the person opens it
+(the desktop app opens it by itself), so the chat is where they watch the
+run. Every formation: as agents start and as they
+finish, write one plain line, for example "Station 3 of 4: security, code,
+UX and UI reviews working (Fable, Sonnet)" or "Code review done: no proven
+problems". Name each agent by its label and say which model it runs on.
+One line per group, never one per tool call, and nothing else around it.
+
 ## Solo (engine `one`)
 
 ```
@@ -148,7 +158,12 @@ Round 1:
    commit and run the checks (step 4). Then re-check: start only the
    reviewers that have an open finding, plus code-review, and any reviewer
    whose files changed. Each re-runs its finding's exact command; a `done`
-   claim pointing to that passing run closes the finding. You may also run
+   claim pointing to that passing run closes the finding. If that command
+   can't pass any more for a reason that isn't the problem (say it
+   hard-coded the old values), the same reviewer re-checks the same
+   criterion with a new command; its `done` claim names the finding
+   (`"closes": "f1"`) and closes it. Only the reviewer that opened a
+   finding can close it this way. You may also run
    the exact command yourself and close it:
    `fm findings close <id> --fact <event number>`. A finding marked REPEAT
    came back after a fix: stop the loop and hand it to the person.
@@ -158,7 +173,10 @@ Round 1:
    its exit code, and answers `READY` or `NEEDS YOU` with the reason. Any
    `needs the person:` line from `fm risk` means `NEEDS YOU`, whatever the
    reviews say. Hand-off note: one `done` claim per criterion, each pointing
-   to its passing command.
+   to its passing command. Record its answer for the panel and the run
+   record: `fm agent approver done --note 'READY: <reason>'` or
+   `--note 'NEEDS YOU: <reason>'`, the reason in your own plain words and
+   `.,:-` only.
 9. **Finish.** `fm stop --result done` (it refuses while a finding is open),
    then tell the person the outcome in one line, with the run id:
    - READY: "Ready for you: `/formations:run approve <run>` merges it into
@@ -293,7 +311,9 @@ Teammates are not started in non-interactive mode (`claude -p`).
    in your area from the shared list (or work the tasks listed here if
    there is no list), mark them completed when their checks pass, and
    message the teammate whose area a needed change
-   is in instead of making it yourself. Prove each claim with its own single
+   is in instead of making it yourself. When you need a teammate's work,
+   message them and end your turn: their reply wakes you. Never wait with
+   `sleep` (the hook refuses it). Prove each claim with its own single
    command (no `&&`, `;`, pipe, `|| true` or `echo $?`), so its exit code is
    the proof. Don't pipe test runs into `tail` or `head`: the output is
    already recorded, so use the test tool's quiet option (`-q`) if you want
@@ -301,6 +321,12 @@ Teammates are not started in non-interactive mode (`claude -p`).
    that should fail on the old code, add `"expect": "fail"` to that claim. Never use `git stash`: copy old files
    with `git show <start commit>:<file>` into a folder outside the project."
    Teammates may not get the worker instructions, so always include this.
+   If the teammates come back as ordinary sub-agents (the Agent tool hands
+   back a finished report, and teammates say they can't message each
+   other), agent teams aren't running in this app: the Claude desktop app
+   starts them this way today. Tell the person once that this Team runs
+   like Hub here and that the terminal (`claude`) runs a real Team, then
+   pass agreements between teammates yourself.
 4. You are the lead: answer questions, add tasks, and stop teammates when
    every task is done. A teammate cannot change another's files (the hook
    blocks it); it must ask by message.

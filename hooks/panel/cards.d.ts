@@ -8,5 +8,7 @@ export function cardsSvg(view: PanelView, width: number, time: string, openIds?:
   agents: (Drawing & { id: string })[]
   checks: Drawing | null
 }
+export function listedOf(view: PanelView): AgentRow[]
+export function waitingLine(view: PanelView): string
 export const ROW_PX: number
 export function rowsFor(height: number): number

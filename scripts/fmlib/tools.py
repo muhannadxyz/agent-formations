@@ -336,8 +336,12 @@ def refresh_view_data(project: Path) -> list[str]:
     return shown
 
 
-def view(project: Path, open_page: bool = True) -> str:
-    """Copy the live view page to .formations/view.html; return its file:// URL (and open it)."""
+def view(project: Path, open_page: bool = True, serve: bool = False) -> str:
+    """Copy the live view page to .formations/view.html; return its address (and open it).
+
+    With `serve`, the page is served on 127.0.0.1 (see viewserver.py), because some browsers and app
+    panes won't let a file:// page load the run files beside it; if the server can't start, the
+    file:// address is used."""
     import subprocess
     import sys
     d = _ensure_fdir(project)
@@ -345,10 +349,13 @@ def view(project: Path, open_page: bool = True) -> str:
     dest = d / "view.html"
     _write_atomic(dest, VIEW_PAGE.read_text(encoding="utf-8"))
     url = dest.resolve().as_uri()
+    if serve:
+        from .viewserver import start_server
+        url = start_server(project, PLUGIN_ROOT / "scripts" / "fm.py") or url
     if open_page:
         try:
             if sys.platform == "win32":
-                os.startfile(str(dest))  # opens it in the default browser
+                os.startfile(url if url.startswith("http") else str(dest))  # opens it in the default browser
             else:
                 opener = "open" if sys.platform == "darwin" else "xdg-open"
                 subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

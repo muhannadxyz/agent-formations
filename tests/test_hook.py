@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import time
+from unittest import mock
 
 from helpers import REPO, ProjectCase
 
@@ -410,3 +411,80 @@ class TestNoNestedSubAgents(HookCase):
                 "tool_input": {"description": "x", "prompt": "do it", "subagent_type": "general-purpose"}}
         self.assertTrue(self.denied(self.hook(dict(call, agent_id="b1", agent_type="formations:builder"))))
         self.assertFalse(self.denied(self.hook(dict(call))))  # the main session still can
+
+
+class TestTeamIdle(HookCase):
+    def test_idle_teammate_is_waiting_not_done(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"}):
+            self.start("team")
+        self.assertEqual(fm.load_run(self.project)["engine"], "shared")
+        for k in (1, 2):
+            self.hook({"hook_event_name": "SubagentStart", "agent_id": f"t{k}", "agent_type": "formations:worker"})
+        self.hook({"hook_event_name": "SubagentStop", "agent_id": "t1"})
+        self.hook({"hook_event_name": "TeammateIdle", "teammate_name": "teammate-1"})  # idle: waiting
+        states = {a["id"]: a["state"] for a in fm.load_run(self.project)["agents"]}
+        self.assertEqual(states, {"teammate-1": "waiting", "teammate-2": "working", "teammate-3": "waiting"})
+        self.hook({"hook_event_name": "SubagentStart", "agent_id": "t1", "agent_type": "formations:worker"})
+        self.assertEqual(fm.load_run(self.project)["agents"][0]["state"], "working")  # a message woke it
+        self.hook({"hook_event_name": "SubagentStop", "agent_id": "t1"})
+        self.hook({"hook_event_name": "TeammateIdle", "teammate_name": "teammate-1"})
+        fm.stop_run(self.project, "done")
+        rec = json.loads(next((self.project / ".formations" / "runs").glob("*/run.json")).read_text())
+        states = {a["id"]: a["state"] for a in rec["agents"]}
+        self.assertEqual(states, {"teammate-1": "done", "teammate-2": "stopped", "teammate-3": "stopped"})
+
+
+class TestOtherSession(HookCase):
+    def bash(self, sid, cmd, **kw):
+        return self.hook({"hook_event_name": "PostToolUse", "tool_name": "Bash", "session_id": sid,
+                          "tool_input": {"command": cmd}, "tool_response": {"stdout": "", "stderr": ""}, **kw})
+
+    def test_only_the_session_running_the_formation_is_recorded(self):
+        self.start()
+        self.bash("lead", 'python3 "/x/scripts/fm.py" start critic-pair')  # claims the run
+        self.assertEqual(fm.load_run(self.project)["session"], "lead")
+        self.bash("other", "ls /Applications")  # another chat in the same folder
+        self.bash("lead", "npm test")
+        self.bash("other", "git status", agent_id="sub1")  # a sub-agent belongs to the run
+        cmds = [e["data"].get("command") for e in self.tool_events()]
+        self.assertNotIn("ls /Applications", cmds)
+        self.assertIn("npm test", cmds)
+        self.assertIn("git status", cmds)
+
+    def test_unclaimed_run_records_as_before(self):
+        self.start()
+        self.bash("any", "npm test")
+        self.assertIn("npm test", [e["data"].get("command") for e in self.tool_events()])
+        self.assertNotIn("session", fm.load_run(self.project))
+
+
+class TestHabits(HookCase):
+    def run_bash(self, cmd):
+        return self.hook({"hook_event_name": "PreToolUse", "tool_name": "Bash", "agent_id": "w1",
+                          "agent_type": "formations:worker", "tool_use_id": "t1", "tool_input": {"command": cmd}})
+
+    def test_piped_test_run_is_refused(self):
+        self.start("solo")
+        self.hook({"hook_event_name": "SubagentStart", "agent_id": "w1", "agent_type": "formations:worker"})
+        self.assertTrue(self.denied(self.run_bash("cd x && node --test test/ 2>&1 | tail -8")))
+        self.assertTrue(self.denied(self.run_bash("npm test | grep -E '^# (pass|fail)'")))
+        self.assertFalse(self.denied(self.run_bash("node --test test/")))
+        self.assertFalse(self.denied(self.run_bash("set -o pipefail; npm test | tail -5")))
+        self.assertFalse(self.denied(self.run_bash("git log --oneline | head -3")))
+        self.assertFalse(self.denied(self.run_bash("sleep 60")))  # only teammates are woken by messages
+
+    def test_teammate_waiting_with_sleep_is_refused(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"}):
+            self.start("team")
+        self.hook({"hook_event_name": "SubagentStart", "agent_id": "w1", "agent_type": "formations:worker"})
+        self.assertTrue(self.denied(self.run_bash("sleep 90; ls ../teammate-1/src")))
+        self.assertFalse(self.denied(self.run_bash("sleep 2")))
+
+
+    def test_plain_subagent_teammate_that_finished_is_done(self):
+        # the desktop app starts teammates as plain sub-agents: no TeammateIdle comes
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"}):
+            self.start("team")
+        self.hook({"hook_event_name": "SubagentStart", "agent_id": "t1", "agent_type": "formations:worker"})
+        self.hook({"hook_event_name": "SubagentStop", "agent_id": "t1"})
+        self.assertEqual(fm.load_run(self.project)["agents"][0]["state"], "done")

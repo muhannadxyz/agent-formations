@@ -201,14 +201,26 @@ function lineSvg(a, W, nameW, isOpen) {
   return out + "</g>";
 }
 
+// A swarm has more worker slots than it may need: list only the workers that have started. The rest
+// start only while tasks are left, and `waitingLine` counts them.
+export function listedOf(v) {
+  return v.isSwarm ? v.agents.filter(a => a.state !== "waiting") : v.agents;
+}
+
+export function waitingLine(v) {
+  const n = v.agents.length - listedOf(v).length;
+  return n > 0 ? `+${n} more worker slot${n === 1 ? "" : "s"}, started only while tasks are left` : "";
+}
+
 // One drawing per agent, so each can sit in its own button: a card, or for a big crowd a line.
 function agentDrawings(v, W, openIds, now) {
   const open = new Set(Array.isArray(openIds) ? openIds : []);
-  const big = v.agents.length > BIG;
+  const rows = listedOf(v);
+  const big = rows.length > BIG;
   // The name column is as wide as the longest name needs, so the job gets the rest.
-  const longest = Math.max(...v.agents.map(a => Array.from(String(a.name || "")).length), 4);
+  const longest = Math.max(...rows.map(a => Array.from(String(a.name || "")).length), 4);
   const nameW = Math.min(W * 0.3, longest * 12 * 0.6 + 8);
-  return v.agents.map(a => {
+  return rows.map(a => {
     const L = agentLine(a);
     const isOpen = open.has(a.id);
     const top = big ? LINE_H : CARD_H;

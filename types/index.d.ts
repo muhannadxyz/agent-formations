@@ -5,7 +5,7 @@ export type AgentRow = {
   state: AgentState; doing: string; model: string; effort?: string
 }
 export type Chip = { text: string; sub?: string; more?: string; tone: 'ok' | 'bad' | 'warn' | 'plain' }
-export type Layout = 'solo' | 'pair' | 'contest' | 'hub' | 'team' | 'swarm' | 'row'
+export type Layout = 'solo' | 'pair' | 'contest' | 'hub' | 'team' | 'swarm' | 'row' | 'line'
 export type Wire = { from: string; to: string; label: string; isLive: boolean; both?: boolean }
 export type Step = { text: string; ts: number; failed?: true }
 export type Details = { task: string; steps: Step[]; files: string[] }

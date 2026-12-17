@@ -331,7 +331,29 @@ def read_events(project: Path, rid: str | None = None) -> list[dict]:
             ev = json.loads(line)
             if isinstance(ev, dict):
                 out.append(ev)
-    return out
+    return _settled_agents(project, rid, out)
+
+
+def _settled_agents(project: Path, rid: str, events: list[dict]) -> list[dict]:
+    """Credit each sub-agent's event to the run agent its sub-agent is now known to be.
+
+    When several agents of one kind start together, the first match is a guess, and events logged before
+    it was settled carry the guessed name. Each such event keeps the sub-agent's own id (data.cc), so the
+    run's final map puts it right; the name it was logged under stays in data.logged_as."""
+    if not any(isinstance(e.get("data"), dict) and e["data"].get("cc") for e in events):
+        return events
+    try:
+        amap = load_run(project, rid).get("agent_map") or {}
+    except (FormationError, OSError, ValueError):
+        return events
+    for ev in events:
+        data = ev.get("data")
+        cc = data.get("cc") if isinstance(data, dict) else None
+        right = amap.get(cc) if isinstance(cc, str) else None
+        if isinstance(right, str) and right != ev.get("agent"):
+            data.setdefault("logged_as", ev.get("agent"))
+            ev["agent"] = right
+    return events
 
 
 def log_event(project: Path, kind: str, data: dict, agent: str | None = None, rid: str | None = None) -> dict:
