@@ -141,7 +141,7 @@ function stepOf(e) {
   else if (READS[d.tool_name]) words = READS[d.tool_name] + (d.file_path ? " " + text(d.file_path) : " the code");
   else if (d.tool_name === "Bash") {
     const kind = commandKind(d.command);
-    words = kind ? "Ran the " + kind : "Ran: " + shortCommand(d.command);
+    words = kind === "app" ? "Started the app and tried it" : kind ? "Ran the " + kind : "Ran: " + shortCommand(d.command);
   } else if (d.tool_name && d.tool_name !== "Agent") words = "Used " + text(d.tool_name);
   if (!words) return null;
   const step = { text: words, ts: typeof e.ts === "number" ? e.ts : 0 };
@@ -161,6 +161,7 @@ function taskOf(live, a, layout, summary) {
     const done = (Array.isArray(live.queue) ? live.queue : []).filter(j => j && j.worker === a.id && j.state === "done").length;
     return (q ? `Job: ${text(q.task)}` : "Taking jobs from the queue") + (done ? ` · ${done} done` : "");
   }
+  if (role === "app-check") return "Start the app and try it as a person would: " + summary;
   if (kind === "critic" || role === "critic") return "Check the change and try to break it: " + summary;
   if (kind === "judge" || role === "judge") return "Compare the entries and pick one";
   if (role === "entrant" || /^entrant/.test(text(a.id))) return "Make an entry for: " + summary;

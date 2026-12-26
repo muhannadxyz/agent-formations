@@ -402,8 +402,11 @@ def _cmd_lessons(args) -> int:
 
 
 def _cmd_risk(args) -> int:
-    rep = risk_report(args.project, load_run(args.project, args.run))
+    run = load_run(args.project, args.run)
+    rep = risk_report(args.project, run)
     print(f"screen files changed: {'yes' if rep['screens'] else 'no'}")
+    if app_check_line(run):
+        print(app_check_line(run))
     if not rep["reasons"]:
         print("low risk")
     for r in rep["reasons"]:

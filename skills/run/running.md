@@ -114,15 +114,23 @@ One agent at a time, in this order. Round 1:
 ## Factory line (engine `line`)
 
 ```
-spec-writer -> builder -> checks -> security, code, ux*, ui* reviews (at once) -> approver -> the person
-                  ^                              |                                  * only if screen files changed
-                  +------ proven findings -------+     (at most 2 fix rounds)
+spec-writer -> builder -> checks -> security, code, ux*, ui* reviews (at once) -> app-check** -> approver -> the person
+                  ^                              |                                   |
+                  +------ proven findings -------+-----------------------------------+     (at most 2 fix rounds)
+ * only if screen files changed    ** only if the project has an app that can be started here
 ```
 
 Stations run in order; roles at the same station start together. `fm plan`
 prints the stations. The run tracks **findings**: a reviewer's proven
 finding stays open until its own command passes again, and the run can't
 finish as done while one is open.
+
+**Before you start**, with the criteria (SKILL.md, "Starting" step 1), find
+how the app is started here and the local address it answers on
+(`package.json` scripts, `Makefile`, the README) and show the person both, as
+one more check command to OK: "App: `npm run dev`, http://localhost:3000/".
+Nothing to start (a library, a command-line tool, an app that needs accounts
+or services this machine lacks)? Say so now; the app check is skipped.
 
 Round 1:
 
@@ -167,9 +175,37 @@ Round 1:
    the exact command yourself and close it:
    `fm findings close <id> --fact <event number>`. A finding marked REPEAT
    came back after a fix: stop the loop and hand it to the person.
-8. **Approver** (`formations:judge`) when no finding is open and the checks
-   pass. Give it the spec's criteria, the diff, the check commands and the
-   output of `fm risk`. It ticks each criterion with the command it ran and
+8. **App check** when no finding is open and the checks pass, so it tries the
+   code that will be handed over. `fm agent app-check waiting`, then
+   `formations:critic` with its model. Give it the task, the criteria, the
+   changed files, and the start command and address the person agreed. Ask
+   it to try each criterion as a person would, with this one command and
+   nothing chained or piped after it:
+   `python3 "<plugin root>/scripts/apprun.py" --start "<start command>" --ready "<address>" --check "<check command>"`.
+   It starts the app, waits until it answers, runs the check, stops the app
+   and exits with the check's code. Tell it:
+   - Write the check as a script in a temp folder outside the project; it
+     exits non-zero when a criterion doesn't hold.
+   - For a screen, use a browser tool the project or this machine already
+     has (Playwright, Cypress), open the page, click and type through the
+     criterion, and fail on errors in the page's console. Never install
+     one. Without one, check the pages' answers over HTTP and say plainly
+     "screens not looked at".
+   - Use only made-up data and local services; never a real account, a
+     payment or a live database.
+   - Exit 70 or 71 (the app doesn't start, or stops) is a finding when the
+     change causes it. Exit 72 means another app already uses that address:
+     not a finding, try another port or tell the person. Never stop a
+     program it didn't start.
+   Hand-off note: one `done` claim per criterion it saw work, or `failed`
+   per problem, each pointing to its `apprun.py` event. A finding goes back to
+   the builder like any other (step 7), then the app check runs again.
+   `fm stop --result done` refuses until the app check has passed since the
+   last build. Skipping it: `fm agent app-check stopped --note '<why>'`, and
+   tell the person the app was not tried.
+9. **Approver** (`formations:judge`) when the app check passed or was
+   skipped. Give it the spec's criteria, the diff, the check commands and the
+   output of `fm risk` (it says when the app was not tried). It ticks each criterion with the command it ran and
    its exit code, and answers `READY` or `NEEDS YOU` with the reason. Any
    `needs the person:` line from `fm risk` means `NEEDS YOU`, whatever the
    reviews say. Hand-off note: one `done` claim per criterion, each pointing
@@ -177,7 +213,7 @@ Round 1:
    record: `fm agent approver done --note 'READY: <reason>'` or
    `--note 'NEEDS YOU: <reason>'`, the reason in your own plain words and
    `.,:-` only.
-9. **Finish.** `fm stop --result done` (it refuses while a finding is open),
+10. **Finish.** `fm stop --result done` (it refuses while a finding is open),
    then tell the person the outcome in one line, with the run id:
    - READY: "Ready for you: `/formations:run approve <run>` merges it into
      <base branch> (nothing is pushed), `rework <run> \"what to change\"`

@@ -4,13 +4,14 @@
   var ICONS = { waiting: "○", working: "●", done: "✓", failed: "✗", stopped: "■" };
   var EDIT_TOOLS = { Edit: 1, Write: 1, NotebookEdit: 1, MultiEdit: 1 };
   var READ_TOOLS = { Read: 1, Grep: 1, Glob: 1, LS: 1 };
-  var CHARACTERS = ["spec-writer", "security-review", "code-review", "ux-review", "ui-review", "builder", "critic",
+  var CHARACTERS = ["spec-writer", "security-review", "code-review", "ux-review", "ui-review", "app-check", "builder", "critic",
                     "judge", "entrant", "worker", "reader"];
   var JOBS = { builder: "making the change", critic: "checking the fix", judge: "comparing the entries",
                entrant: "building an entry", worker: "doing the task", reader: "reading the code",
                bee: "taking jobs from the queue", "spec-writer": "writing the spec",
                "security-review": "checking for security problems", "code-review": "checking the code",
-               "ux-review": "checking how it feels to use", "ui-review": "checking how it looks" };
+               "ux-review": "checking how it feels to use", "ui-review": "checking how it looks",
+               "app-check": "trying the running app" };
   var CARRIES = { change: "the fix", "proven findings": "problems found", entry: "entries" };
   var SHRINK_WORDS = { "fewer-rounds": "no more rounds", "drop-entry": "dropped an entry",
                        solo: "finishing solo", "fewer-workers": "fewer workers next round", "ask:solo": "asking you before dropping the critic", stop: "stopping here" };
@@ -64,8 +65,10 @@
     if (live && live.engine === "shared" && a && a.kind === "worker") { return "working through the team's tasks"; }
     return (a && (JOBS[characterOf(live, a)] || JOBS[a.kind])) || "working on the task";
   }
-  function commandKind(cmd) {  // "tests", "checks" or null
+  function isAppRun(cmd) { return /[\\\/]scripts[\\\/]apprun\.py(?=["'\s]|$)/.test(str(cmd)); }  // the plugin starts the app and tries it
+  function commandKind(cmd) {  // "tests", "checks", "app" or null
     cmd = str(cmd);
+    if (isAppRun(cmd)) { return "app"; }
     if (TEST_RE.test(cmd)) { return "tests"; }
     if (CHECK_RE.test(cmd)) { return "checks"; }
     return null;
@@ -129,7 +132,10 @@
             if (isBookkeeping(e)) { return; }
             var kind = commandKind(d.command);
             var known = typeof d.exit_code === "number";
-            if (kind) {
+            if (kind === "app") {
+              add(i, !known ? "info" : d.exit_code === 0 ? "ok" : "bad", [[who + " started the app and tried it: " +
+                (!known ? "no result recorded" : d.exit_code === 0 ? "it works" : "problem found"), null]], e.agent);
+            } else if (kind) {
               add(i, !known ? "info" : d.exit_code === 0 ? "ok" : "bad", [[who + " ran the " + kind + ": " +
                 (!known ? "no result recorded" : d.exit_code === 0 ? "passed" : "failed"), null]], e.agent);
             } else if (known && d.exit_code !== 0 && e.agent === "main") {
@@ -259,13 +265,14 @@
         });
       } else if (e.kind === "tool") {
         var kind = d.tool_name === "Bash" ? commandKind(d.command) : null;
-        if (kind && typeof d.exit_code === "number") {
+        if (kind && kind !== "app" && typeof d.exit_code === "number") {
           st.tests.runs.push({ i: typeof e.i === "number" ? e.i : k, ok: d.exit_code === 0 });
           testTotals(st.tests);
         }
         if (d.command) { st.lastCmd[e.agent] = d.command; }
         if (d.file_path && st.files[e.agent] && st.files[e.agent].indexOf(d.file_path) < 0) { st.files[e.agent].push(d.file_path); }
         if (EDIT_TOOLS[d.tool_name]) { st.doing[e.agent] = "changing " + baseName(d.file_path); }
+        else if (kind === "app") { st.doing[e.agent] = "trying the running app"; }
         else if (kind) { st.doing[e.agent] = "running the " + kind; }
         else if (d.tool_name === "Bash") { st.doing[e.agent] = "running a command"; }
         else if (READ_TOOLS[d.tool_name]) { st.doing[e.agent] = "reading the code"; }

@@ -13,9 +13,10 @@ the line stops and hands it to the person.
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path
 
-from .common import FormationError
+from .common import PLUGIN_ROOT, FormationError
 from .formations import ALWAYS_ASK, load_formation
 from .planning import RISKY_RE
 from .store import (_git, _git_out, _is_branch, _locked, _now_iso, is_git_repo, load_run, log_event,
@@ -130,6 +131,76 @@ def close_finding(project: Path, fid: str, fact: int) -> dict:
         save_run(project, run)
         log_event(project, "finding", {"id": fid, "state": "closed", "fact": fact})
         return f
+
+
+_QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
+_PIPE = re.compile(r"(?<![|>])\|(?![|&])")
+
+
+def piped(command) -> bool:
+    """Does this shell command pipe one command into another without `pipefail`? Then its exit code
+    is only the last command's: `npm test | tail` exits 0 even when the tests fail."""
+    if not isinstance(command, str) or "|" not in command:
+        return False
+    bare = _QUOTED.sub("", command)
+    return bool(_PIPE.search(bare)) and "pipefail" not in bare
+
+
+# ---------------------------------------------------------------------------
+# The app check
+# ---------------------------------------------------------------------------
+
+_CD = re.compile(r"^\s*cd\s+(?:'[^']*'|\"[^\"]*\"|[^\s;&|]+)\s*&&\s*")
+_REDIRECT = re.compile(r"\d?>&\d")
+
+
+def is_app_run(ev: dict | None) -> bool:
+    """A recorded run of the plugin's own apprun.py whose exit code is the check's: a leading `cd` is fine,
+    but anything chained or piped after it could hide a failure."""
+    cmd = _command_of(ev)
+    if not cmd:
+        return False
+    cmd = _CD.sub("", cmd.replace("\\\n", " "), count=1)
+    if re.search(r"[;&|\n]", _REDIRECT.sub("", _QUOTED.sub("", cmd))):
+        return False
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        return False
+    while words and re.match(r"[A-Za-z_]\w*=", words[0]):  # settings such as PORT=3001 before the command
+        words.pop(0)
+    return (len(words) > 1 and Path(words[0]).name.startswith("python")
+            and Path(words[1]).resolve() == (PLUGIN_ROOT / "scripts" / "apprun.py").resolve())
+
+
+def app_check_missing(run: dict, events: list[dict]) -> str | None:
+    """Why a run with an app check can't finish as done yet, or None.
+
+    The app must have been started and tried, with a pass, after the last build; or the main session
+    must have said why it can't be (the agent marked `stopped` with a note).
+    """
+    built = max((i for i, e in enumerate(events) if e.get("kind") == "handoff"
+                 and any(a["id"] == e.get("agent") and a.get("kind") in ("builder", "worker") for a in run["agents"])),
+                default=-1)
+    for a in run["agents"]:
+        if a.get("only_if") != "runnable-app" or (a.get("state") == "stopped" and str(a.get("note") or "").strip()):
+            continue
+        tries = [e for i, e in enumerate(events) if i > built and e.get("agent") == a["id"] and is_app_run(e)]
+        if tries and _passed(tries[-1]):
+            continue
+        why = "its last try failed" if tries else "it has not started the app since the last build"
+        return (f"{a['id']} has not passed on the final code ({why}), so the run can't finish as done. Fix: run "
+                f"{a['id']} (running.md, Factory line), or if this project has no app to start, "
+                f"`fm.py agent {a['id']} stopped --note 'why'`.")
+    return None
+
+
+def app_check_line(run: dict) -> str | None:
+    """One line for the approver and the person when the app was not tried."""
+    for a in run["agents"]:
+        if a.get("only_if") == "runnable-app" and a.get("state") == "stopped" and a.get("note"):
+            return f"app not tried: {a['note']}"
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -263,5 +334,5 @@ def rework_run(project: Path, rid: str, note: str) -> str:
                      base_branch=run.get("base_branch"))
 
 
-__all__ = ["approve_run", "changed_files", "close_finding", "open_findings", "reject_run", "rework_run",
+__all__ = ["app_check_line", "app_check_missing", "approve_run", "changed_files", "close_finding", "is_app_run", "open_findings", "piped", "reject_run", "rework_run",
            "risk_report", "track_findings"]

@@ -37,6 +37,8 @@ const PROPS = {
   codetag: [8, 3, [".p...p.p.", "p...p...p", ".p.p...p."]],
   cap: [5, 6, ["...ssssssss......", "..ssssssssss.....", ".sssssssssssssSSS"]],
   pointer: [19, 12, ["k....", "kk...", "kWk..", "kWWk.", "kWWWk", "kWkkk", "kk.k.", "....k"]],
+  headset: [5, 6, ["....kkkkkk....", "..kk......kk..", ".kk........kk.", "GGG........GGG", "GgG........GgG", "GGG........GGG"]],
+  screen: [17, 12, ["kkkkkkk", "kBBBBBk", "kBWBBBk", "kBWWBBk", "kBWBBBk", "kBBBBBk", "kkkkkkk", "..GGG.."]],
   beret: [5, 5, ["......k.......", "...BBBBBBBB...", ".BBBBBBBBBBBB.", "BBBBBBBBBBBBBB"]],
   brush: [20, 6, [".q.", "qqq", "qqq", ".g.", ".g.", ".n.", ".n.", ".n.", ".n.", ".n.", ".N."]],
 };
@@ -52,6 +54,7 @@ const LOOKS = {
   "code-review": { body: "#8e6ccf", line: "#4a3480", light: "#c4b0ee", props: ["codetag", "glass"] },
   "ux-review": { body: "#e07fae", line: "#8a3a62", light: "#f5bfd8", props: ["cap", "pointer"] },
   "ui-review": { body: "#e8c33e", line: "#8a6a10", light: "#f8e8a0", props: ["beret", "brush"] },
+  "app-check": { body: "#5fb37a", line: "#235c38", light: "#a6e0b8", props: ["headset", "screen"] },
   base: { body: "#9aa3ad", line: "#525a63", light: "#cfd5db", props: [] },
 };
 const BEE = [

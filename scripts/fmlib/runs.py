@@ -17,7 +17,7 @@ from .store import (_git_out, _is_branch, _is_commit, _locked, _now_iso, _prepar
                     _write_atomic, active_id, clear_active, clear_stale_active, fdir, find_agent, formations_tracked,
                     get_mode, is_git_repo, is_run_id, is_under, load_run, log_event, read_events, run_dir, save_run,
                     tracked_error)
-from .line import open_findings, track_findings
+from .line import app_check_missing, open_findings, piped, track_findings
 from .testfiles import locked_tests_changed
 from .tools import redact
 
@@ -211,19 +211,6 @@ def _check_claims(claims) -> list[dict]:
             item["expect"] = expect
         out.append(item)
     return out
-
-
-_QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
-_PIPE = re.compile(r"(?<![|>])\|(?![|&])")
-
-
-def piped(command) -> bool:
-    """Does this shell command pipe one command into another without `pipefail`? Then its exit code
-    is only the last command's: `npm test | tail` exits 0 even when the tests fail."""
-    if not isinstance(command, str) or "|" not in command:
-        return False
-    bare = _QUOTED.sub("", command)
-    return bool(_PIPE.search(bare)) and "pipefail" not in bare
 
 
 def verify_claim(claim: dict, events: list[dict], agent: str | None = None) -> str:
@@ -472,6 +459,9 @@ def stop_run(project: Path, result: str) -> Path:
                 f"{len(still)} proven finding(s) are still open ({', '.join(f['id'] for f in still)}), so the run "
                 "can't finish as done. Fix: re-run each finding's command after the fix and close it "
                 "(`fm.py findings`), or finish with --result failed and hand the findings to the person.")
+        missing = app_check_missing(run, read_events(project, run["id"])) if result == "done" else None
+        if missing:
+            raise FormationError(missing)
         # Team teammates that worked and are now idle, waiting for a message, finished their part.
         idle_done = set(run.get("agent_map", {}).get(k) for k in run.get("finished") or []) \
             if result == "done" and run.get("engine") == "shared" else set()

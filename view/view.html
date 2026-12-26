@@ -116,6 +116,11 @@
   .station .agent .name { font-size: 15px; }
   .station .agent .doing { font-size: 13px; }
   .step-arrow { align-self: center; color: var(--muted); font-size: 22px; }
+  .stations.many { gap: 4px; }  /* five or more stations still fit on one line */
+  .stations.many .station { padding: 10px 6px; }
+  .stations.many .station h3 { letter-spacing: .04em; }
+  .stations.many .station .agent { width: 108px; }
+  .stations.many .station .note { max-width: 108px; }
   .loop { margin: 0; color: var(--warn); font-size: 14px; }
 
   /* 3. now */
@@ -264,13 +269,14 @@
   var ICONS = { waiting: "○", working: "●", done: "✓", failed: "✗", stopped: "■" };
   var EDIT_TOOLS = { Edit: 1, Write: 1, NotebookEdit: 1, MultiEdit: 1 };
   var READ_TOOLS = { Read: 1, Grep: 1, Glob: 1, LS: 1 };
-  var CHARACTERS = ["spec-writer", "security-review", "code-review", "ux-review", "ui-review", "builder", "critic",
+  var CHARACTERS = ["spec-writer", "security-review", "code-review", "ux-review", "ui-review", "app-check", "builder", "critic",
                     "judge", "entrant", "worker", "reader"];
   var JOBS = { builder: "making the change", critic: "checking the fix", judge: "comparing the entries",
                entrant: "building an entry", worker: "doing the task", reader: "reading the code",
                bee: "taking jobs from the queue", "spec-writer": "writing the spec",
                "security-review": "checking for security problems", "code-review": "checking the code",
-               "ux-review": "checking how it feels to use", "ui-review": "checking how it looks" };
+               "ux-review": "checking how it feels to use", "ui-review": "checking how it looks",
+               "app-check": "trying the running app" };
   var CARRIES = { change: "the fix", "proven findings": "problems found", entry: "entries" };
   var SHRINK_WORDS = { "fewer-rounds": "no more rounds", "drop-entry": "dropped an entry",
                        solo: "finishing solo", "fewer-workers": "fewer workers next round", "ask:solo": "asking you before dropping the critic", stop: "stopping here" };
@@ -324,8 +330,10 @@
     if (live && live.engine === "shared" && a && a.kind === "worker") { return "working through the team's tasks"; }
     return (a && (JOBS[characterOf(live, a)] || JOBS[a.kind])) || "working on the task";
   }
-  function commandKind(cmd) {  // "tests", "checks" or null
+  function isAppRun(cmd) { return /[\\\/]scripts[\\\/]apprun\.py(?=["'\s]|$)/.test(str(cmd)); }  // the plugin starts the app and tries it
+  function commandKind(cmd) {  // "tests", "checks", "app" or null
     cmd = str(cmd);
+    if (isAppRun(cmd)) { return "app"; }
     if (TEST_RE.test(cmd)) { return "tests"; }
     if (CHECK_RE.test(cmd)) { return "checks"; }
     return null;
@@ -389,7 +397,10 @@
             if (isBookkeeping(e)) { return; }
             var kind = commandKind(d.command);
             var known = typeof d.exit_code === "number";
-            if (kind) {
+            if (kind === "app") {
+              add(i, !known ? "info" : d.exit_code === 0 ? "ok" : "bad", [[who + " started the app and tried it: " +
+                (!known ? "no result recorded" : d.exit_code === 0 ? "it works" : "problem found"), null]], e.agent);
+            } else if (kind) {
               add(i, !known ? "info" : d.exit_code === 0 ? "ok" : "bad", [[who + " ran the " + kind + ": " +
                 (!known ? "no result recorded" : d.exit_code === 0 ? "passed" : "failed"), null]], e.agent);
             } else if (known && d.exit_code !== 0 && e.agent === "main") {
@@ -519,13 +530,14 @@
         });
       } else if (e.kind === "tool") {
         var kind = d.tool_name === "Bash" ? commandKind(d.command) : null;
-        if (kind && typeof d.exit_code === "number") {
+        if (kind && kind !== "app" && typeof d.exit_code === "number") {
           st.tests.runs.push({ i: typeof e.i === "number" ? e.i : k, ok: d.exit_code === 0 });
           testTotals(st.tests);
         }
         if (d.command) { st.lastCmd[e.agent] = d.command; }
         if (d.file_path && st.files[e.agent] && st.files[e.agent].indexOf(d.file_path) < 0) { st.files[e.agent].push(d.file_path); }
         if (EDIT_TOOLS[d.tool_name]) { st.doing[e.agent] = "changing " + baseName(d.file_path); }
+        else if (kind === "app") { st.doing[e.agent] = "trying the running app"; }
         else if (kind) { st.doing[e.agent] = "running the " + kind; }
         else if (d.tool_name === "Bash") { st.doing[e.agent] = "running a command"; }
         else if (READ_TOOLS[d.tool_name]) { st.doing[e.agent] = "reading the code"; }
@@ -746,6 +758,8 @@
     codetag: { x: 8, y: 3, rows: [".p...p.p.", "p...p...p", ".p.p...p."] },
     cap: { x: 5, y: 6, rows: ["...ssssssss......", "..ssssssssss.....", ".sssssssssssssSSS"] },
     pointer: { x: 19, y: 12, rows: ["k....", "kk...", "kWk..", "kWWk.", "kWWWk", "kWkkk", "kk.k.", "....k"] },
+    headset: { x: 5, y: 6, rows: ["....kkkkkk....", "..kk......kk..", ".kk........kk.", "GGG........GGG", "GgG........GgG", "GGG........GGG"] },
+    screen: { x: 17, y: 12, rows: ["kkkkkkk", "kBBBBBk", "kBWBBBk", "kBWWBBk", "kBWBBBk", "kBBBBBk", "kkkkkkk", "..GGG.."] },
     beret: { x: 5, y: 5, rows: ["......k.......", "...BBBBBBBB...", ".BBBBBBBBBBBB.", "BBBBBBBBBBBBBB"] },
     brush: { x: 20, y: 6, rows: [".q.", "qqq", "qqq", ".g.", ".g.", ".n.", ".n.", ".n.", ".n.", ".n.", ".N."] },
     crown: { x: 8, y: 5, rows: ["y..yy..y", "yyyyyyyy", "yryyyyry", "dddddddd"] }
@@ -763,6 +777,7 @@
     "code-review": { body: "#8e6ccf", line: "#4a3480", light: "#c4b0ee", props: ["codetag", "glass"] },
     "ux-review": { body: "#e07fae", line: "#8a3a62", light: "#f5bfd8", props: ["cap", "pointer"] },
     "ui-review": { body: "#e8c33e", line: "#8a6a10", light: "#f8e8a0", props: ["beret", "brush"] },
+    "app-check": { body: "#5fb37a", line: "#235c38", light: "#a6e0b8", props: ["headset", "screen"] },
     lead: { body: "#e9774f", line: "#8a3a1c", light: "#f6b39a", props: ["crown"] },
     base: { body: "#9aa3ad", line: "#525a63", light: "#cfd5db", props: [] }
   };
@@ -1054,7 +1069,7 @@
         plan.entrants.forEach(function (id) { entrants.appendChild(card(id)); });
         box.appendChild(entrants);
       } else if (plan.layout === "line") {
-        row.className = "stations";
+        row.className = plan.stations.length > 4 ? "stations many" : "stations";
         plan.stations.forEach(function (stn, k) {
           if (k) {
             var go = el("span", "step-arrow", "→");
@@ -1067,7 +1082,7 @@
         var builds = plan.stations.filter(function (x) { return x.kind === "builder"; }).length;
         if (reviews && builds) {
           var rounds = live.round_cap || (live.limits && live.limits.rounds) || 1;
-          box.appendChild(el("p", "loop", "↺ Problems a reviewer proves go back to the builder" +
+          box.appendChild(el("p", "loop", "↺ Problems a reviewer" + (plan.stations.some(function (x) { return isAppCheck(live, x); }) ? " or the app check" : "") + " proves go back to the builder" +
             (rounds > 1 ? " (at most " + plural(rounds - 1, "fix round") + ")" : "") + "."));
         }
       } else if (plan.layout === "swarm") {
@@ -1120,9 +1135,10 @@
   }
 
   var STATION_NAMES = { reader: "Spec", builder: "Build", critic: "Review", judge: "Approve", worker: "Work", entrant: "Build" };
+  function isAppCheck(live, stn) { return (findAgent(live, stn.ids[0]) || {}).role === "app-check"; }
   function station(live, stn, card) {
     var box = el("div", "station");
-    var head = el("h3", null, stn.n + " · " + (STATION_NAMES[stn.kind] || capital(str(stn.kind))));
+    var head = el("h3", null, stn.n + " · " + (isAppCheck(live, stn) ? "Try the app" : STATION_NAMES[stn.kind] || capital(str(stn.kind))));
     if (stn.ids.length > 1) { head.appendChild(el("span", "tag", "run at once")); }
     box.appendChild(head);
     var grid = el("div", "grid");

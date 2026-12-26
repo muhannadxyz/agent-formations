@@ -94,7 +94,9 @@ carries = "change"
   3 ... with no gap); roles at the same station run at once, so a station
   can't have more agents than `limits.parallel`. It needs a role of kind
   `builder`. A role may have `focus = "..."` (what a reviewer looks for) and
-  `only_if = "screen-files"`. `always_ask` lists changes the approver always
+  `only_if`: `"screen-files"`, or `"runnable-app"` for a role that starts the
+  app with `apprun.py` (the run can't finish as done until it passes or is
+  skipped with a reason). `always_ask` lists changes the approver always
   hands to the person: `migrations`, `ci`, `deploy`, `new-dependency`.
   These keys only work with engine `line`.
 - `limits.agents` is at most 50 and `limits.parallel` at most 16, and

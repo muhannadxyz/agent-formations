@@ -41,7 +41,7 @@ TASKS_PER_WORKER_MAX = 50
 NEEDS = ("agent-teams",)
 # engine "line": roles run station by station; roles at the same station run at once
 STATION_MAX = 10
-ONLY_IF = ("screen-files",)                                       # a role that runs only when that is true
+ONLY_IF = {"screen-files": "if screen files changed", "runnable-app": "if the app can be started"}                                       # a role that runs only when that is true
 ALWAYS_ASK = ("migrations", "ci", "deploy", "new-dependency")     # changes the approver always hands over
 OLD_LIMIT_KEYS = ("tokens",)  # older files may still have it; ignored with a notice
 

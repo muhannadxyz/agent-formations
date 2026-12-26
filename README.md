@@ -5,11 +5,12 @@ sub-agents and agent teams work together on a task: one worker alone, a
 builder checked by a critic, a plan handed down a relay, three attempts
 judged against each other,
 helpers splitting the work, a team that talks, a swarm emptying a queue, or a
-factory line of spec, build, reviews and your sign-off. You pick the formation by
+factory line of spec, build, reviews, a try of the running app and your
+sign-off. You pick the formation by
 name (or let Claude suggest one), and the plugin runs it with caps, keeps the
 work on its own branch and records what every agent actually did.
 
-![The cast: the lead, builder, critic, planner, judge, entrant and worker; Factory line's spec writer, security, code, UX and UI reviewers and approver; and the swarm bees](docs/images/cast.svg)
+![The cast: the lead, builder, critic, planner, judge, entrant and worker; Factory line's spec writer, security, code, UX and UI reviewers, app check and approver; and the swarm bees](docs/images/cast.svg)
 
 ## Table of Contents
 
@@ -122,7 +123,7 @@ claude --plugin-dir /path/to/agent-formations
    The replay page shows who's in charge, every agent at its station and
    what happened in each round:
 
-   ![The replay page for a Factory line run: you hand over to main Claude as the lead, then spec, build, four reviews and approval](docs/images/replay-page.png)
+   ![The replay page for a Factory line run: you hand over to main Claude as the lead, then spec, build, four reviews, a try of the running app and approval](docs/images/replay-page.png)
 
 5. **Read the summary.** Claude reports each agent's claims, whether the
    recorded facts support them, and the branch the work is on.
@@ -155,9 +156,9 @@ both (bottom).
 |:---:|:---:|:---:|
 | **Hub**<br>Helpers each do a separate part | **Team**<br>Teammates own areas and talk | **Swarm**<br>Workers empty a queue of small tasks |
 
-| ![Factory line: spec, build, four reviews at once, then approval](docs/images/factory-line.svg) |
+| ![Factory line: spec, build, four reviews at once, a try of the running app, then approval](docs/images/factory-line.svg) |
 |:---:|
-| **Factory line**<br>Spec, build, four reviews at once, then your sign-off |
+| **Factory line**<br>Spec, build, four reviews at once, a try of the app, then your sign-off |
 
 Ratings are estimates (● = more). Cost is usage compared with Solo.
 
@@ -170,7 +171,7 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 | **Hub** | 1.5–3× | ●●●● | ●● | ●● | Separate parts in separate files | Parts that turn out to depend on each other |
 | **Team** | 3–7× | ●●● | ●●● | ●●●● | Work that needs discussion | The most expensive; needs agent teams |
 | **Swarm** | 2–10×, grows with tasks | ●●●●● | ● | ● | Many small, similar tasks | Tasks that share files wait for each other |
-| **Factory line** | 4–7× | ●● | ●●●●● | ●● | Features that need a spec, several reviews and your sign-off | The slowest; risky changes always come back to you |
+| **Factory line** | 4–8× | ●● | ●●●●● | ●● | Features that need a spec, several reviews and your sign-off | The slowest; risky changes always come back to you |
 
 **Solo.** One worker does the whole task and the main session checks it.
 
@@ -221,14 +222,18 @@ the checks run; then four reviewers look at the change at the same time
 (security on Opus; code, UX and UI design on Sonnet, with UX and UI skipped
 when no screen files changed). Every finding must come with a command that
 fails because of the problem, and it stays open until that same command
-passes after the fix, for up to 2 fix rounds. An approver ticks each
+passes after the fix, for up to 2 fix rounds. Then the app check starts your
+app, uses it as a person would and stops it again; a run can't finish as done
+until that passes on the final code, or Claude tells you why the app can't be
+started. It uses a browser tool only if you already have one, and says so when
+it couldn't look at the screens. An approver ticks each
 criterion with a passing command and says ready or needs you. Login,
 payments, migrations, CI or deploy files and new dependencies always need
 you. Nothing is merged until you type `approve`, and nothing is ever pushed.
 
-![Factory line's cast: spec writer, builder, security, code, UX and UI reviewers, and the approver](docs/images/factory-line-cast.svg)
+![Factory line's cast: spec writer, builder, security, code, UX and UI reviewers, the app check and the approver](docs/images/factory-line-cast.svg)
 
-![Factory line in the agents panel: spec, build, four reviews at once, then approval, with the way back for fix rounds](docs/images/factory-line-panel.svg)
+![Factory line in the agents panel: spec, build, four reviews at once, a try of the app, then approval, with the way back for fix rounds](docs/images/factory-line-panel.svg)
 
 ## Commands
 
@@ -286,7 +291,7 @@ run says `/formations:run panel`, recommended), and progress shows in the
 chat instead, one line as each station or group of agents starts and
 finishes. `/formations:run panel` opens or closes it anywhere, and so does
 the Agents panel button in the band. Factory line draws its stations left to
-right: spec, build, the reviews side by side, then approval, with the way
+right: spec, build, the reviews side by side, the app check, then approval, with the way
 back for fix rounds. Claude Code's own list of running agents (under the
 prompt in the terminal, the Background tasks pane in the desktop app) shows
 each agent too.
@@ -329,7 +334,7 @@ git ignores it, and you can edit or delete any line.
 - **builder**: makes the change and proves it with tests (also Factory
   line's builder and Contest's entrants).
 - **critic**: tries to break the change; can't edit files (also Relay's
-  tester and Factory line's security, code, UX and UI reviewers).
+  tester and Factory line's security, code, UX and UI reviewers and app check).
 - **judge**: runs each contest entry's tests and picks one; can't edit files
   (also Factory line's approver).
 - **worker**: does the whole task in Solo, or one part, area or queue task
@@ -344,6 +349,9 @@ tools and models, who hands what to whom, the caps and what counts as done.
 **Hooks**: record what agents run and edit, stop agents' edits outside
 their own copy, part or queue task, and refuse to start more agents at once
 than the formation allows.
+
+**App runner**: `scripts/apprun.py` starts your app, waits for it on a local
+address, runs one check and stops it. It never contacts another computer.
 
 **Tool**: `scripts/fm.py` keeps each run's state, branches, worktrees, round
 caps, hand-off notes and records. Plain Python, no dependencies.

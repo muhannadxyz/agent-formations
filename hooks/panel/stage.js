@@ -398,7 +398,7 @@ function layoutLine(W, v) {
   const cols = nums.map(n => {
     const list = v.agents.filter(a => a.station === n);
     const kinds = [...new Set(list.map(a => a.kind))];
-    const word = kinds.length === 1 && STATION_WORD[kinds[0]] ? STATION_WORD[kinds[0]] : "Station";
+    const word = list.every(a => a.role === "app-check") ? "Try app" : kinds.length === 1 && STATION_WORD[kinds[0]] ? STATION_WORD[kinds[0]] : "Station";
     return { n, list, word, across: list.length > 2 ? 2 : 1 };
   });
   const units = cols.reduce((t, c) => t + c.across, 0) || 1, GAP = 18;

@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from .common import FormationError
-from .formations import (BIG_RUN, EFFORTS, formation_notices, is_custom, limits_of, parallel_of, role_copies,
+from .formations import (BIG_RUN, EFFORTS, ONLY_IF, formation_notices, is_custom, limits_of, parallel_of, role_copies,
                          stations_of, validate)
 
 # ---------------------------------------------------------------------------
@@ -235,7 +235,7 @@ def make_plan(f: dict, max_rounds=None, names: str | None = None, models: str | 
         "cost_x_solo": list(f.get("cost_x_solo", [])), "limits": limits, "max_rounds": max_rounds,
         "parallel": parallel_of(limits), "big": limits["agents"] > BIG_RUN,
         "tasks_per_worker": f.get("tasks_per_worker"),
-        "stations": [[r["name"] + (" (if screen files changed)" if r.get("only_if") == "screen-files" else "")
+        "stations": [[r["name"] + (f" ({ONLY_IF[r['only_if']]})" if r.get("only_if") else "")
                       for r in st] for st in stations_of(f)],
         "round_cap": cap, "shrink": shrink, "done": f.get("done", ""), "stop": stop, "model_notes": notes,
         "notices": formation_notices(f), "usage_note": USAGE_NOTE,
