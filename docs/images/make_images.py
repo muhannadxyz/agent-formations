@@ -54,6 +54,11 @@ PROPS = {
     "screen": (17, 12, ["kkkkkkk", "kBBBBBk", "kBWBBBk", "kBWWBBk", "kBWBBBk", "kBBBBBk", "kkkkkkk", "..GGG.."]),
     "beret": (5, 5, ["......k.......", "...BBBBBBBB...", ".BBBBBBBBBBBB.", "BBBBBBBBBBBBBB"]),
     "brush": (20, 6, [".q.", "qqq", "qqq", ".g.", ".g.", ".n.", ".n.", ".n.", ".n.", ".n.", ".N."]),
+    # Scout's scouts and source checker
+    "explorer": (5, 5, ["....nnnnnn....", "...nnnnnnnn...", "...NNNNNNNN...", "nnnnnnnnnnnnnn"]),
+    "spyglass": (17, 13, [".....gG", "...yyGG", ".nnyy..", "nnn....", "nn....."]),
+    "visor": (5, 7, ["..ssssssssss..", ".ssssssssssss.", "SSSSSSSSSSSSSS"]),
+    "checked": (17, 11, ["WWWWWW.", "WVVVVW.", "WWWWWWs", "WVVWss.", "sWWss..", "WssssW.", "WWssWW."]),
     "crown": (8, 5, ["y..yy..y", "yyyyyyyy", "yryyyyry", "dddddddd"]),
 }
 LOOKS = {
@@ -65,6 +70,8 @@ LOOKS = {
     "main": ("#9aa3ad", "#525a63", "#cfd5db", ["star"]),
     "reader": ("#d77aa6", "#8a3a62", "#f2b9d3", ["book"]),
     "lead": ("#e9774f", "#8a3a1c", "#f6b39a", ["crown"]),
+    "scout": ("#5fa8b8", "#22525e", "#a8dbe6", ["explorer", "spyglass"]),
+    "source-check": ("#b9a88f", "#5e4f38", "#e2d6c2", ["visor", "checked"]),
     "spec-writer": ("#e3a14a", "#8a5a1a", "#f6cf8f", ["specs", "pencil", "clipboard"]),
     "security-review": ("#d95b5b", "#7a2222", "#f0a0a0", ["helmet", "shield"]),
     "code-review": ("#8e6ccf", "#4a3480", "#c4b0ee", ["codetag", "glass"]),
@@ -328,11 +335,28 @@ def factory_line_cast():
                "reviewers, app check and approver")
 
 
+def scene_scout():
+    s = 3
+    body = []
+    for i, angle in enumerate(["official docs", "prices", "reviews"]):
+        y = 4 + i * 92
+        body.append(character("scout", 20, y, s))
+        body.append(label(56, y + 84, angle, 13))
+        body.append(arrow(100, y + 40, 226, 126 + i * 8))
+    body += [character("source-check", 234, 96, s), label(270, 186, "source checker", 13),
+             label(270, 208, "reopens every page", 13, 400),
+             arrow(314, 134, 372, 134), character("main", 380, 96, s), label(416, 186, "answer", 13),
+             label(416, 208, "with links", 13, 400)]
+    return svg(480, 276, body, "Scout: scouts search the web at once, a source checker reopens every page, "
+               "and you get one answer with links")
+
+
 def main():
     files = {"cast.svg": cast(), "solo.svg": scene_solo(), "critic-pair.svg": scene_critic_pair(), "relay.svg": scene_relay(),
              "contest.svg": scene_contest(), "hub.svg": scene_hub(), "team.svg": scene_team(),
              "swarm.svg": scene_swarm(), "factory-line.svg": scene_factory_line(),
-             "factory-line-cast.svg": factory_line_cast()}
+             "factory-line-cast.svg": factory_line_cast(),
+             "scout.svg": scene_scout()}
     for name, text in files.items():
         (OUT / name).write_text(text)
         print("wrote", name)

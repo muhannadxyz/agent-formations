@@ -13,7 +13,7 @@ BUILTIN_DIR = PLUGIN_ROOT / "formations"
 # Formation files
 # ---------------------------------------------------------------------------
 
-ENGINES = ("one", "split", "steps", "loop", "copies-judge", "shared", "line")
+ENGINES = ("one", "split", "steps", "loop", "copies-judge", "shared", "line", "gather")
 KINDS = ("builder", "critic", "judge", "reader", "worker")
 WEB_TOOLS = {"WebFetch", "WebSearch"}
 WRITE_TOOLS = {"Edit", "Write", "Bash"}
@@ -39,7 +39,8 @@ DEFAULT_PARALLEL = 8   # the old single cap, so formations without `parallel` ru
 BIG_RUN = 8            # a plan with more agents than this asks the person before starting
 TASKS_PER_WORKER_MAX = 50
 NEEDS = ("agent-teams",)
-# engine "line": roles run station by station; roles at the same station run at once
+# engines "line" and "gather": roles run station by station; roles at the same station run at once
+STATION_ENGINES = ("line", "gather")
 STATION_MAX = 10
 ONLY_IF = {"screen-files": "if screen files changed", "runnable-app": "if the app can be started"}                                       # a role that runs only when that is true
 ALWAYS_ASK = ("migrations", "ci", "deploy", "new-dependency")     # changes the approver always hands over
@@ -240,16 +241,17 @@ def validate(f: dict) -> list[str]:
 
 
 def _validate_line(f: dict, roles: list, limits: dict) -> list[str]:
-    """Stations, focus, only_if and always_ask: the keys of engine \"line\"."""
+    """Stations, focus, only_if and always_ask: the keys of engines \"line\" and \"gather\"."""
     out: list[str] = []
-    line = f.get("engine") == "line"
+    line, gather = f.get("engine") == "line", f.get("engine") == "gather"
+    stationed = f.get("engine") in STATION_ENGINES
     roles = [r for r in roles if isinstance(r, dict)]
     for r in roles:
         label = f"role {r.get('name')!r}"
-        if "station" in r and not line:
-            out.append(f"{label} has a station, which only engine \"line\" uses. "
+        if "station" in r and not stationed:
+            out.append(f"{label} has a station, which only engine \"line\" uses (or \"gather\"). "
                        "Fix: set engine = \"line\" or remove station.")
-        elif line and (not _pos_int(r.get("station")) or r["station"] > STATION_MAX):
+        elif stationed and (not _pos_int(r.get("station")) or r["station"] > STATION_MAX):
             out.append(f"{label} needs a station from 1 to {STATION_MAX}. "
                        "Fix: add station = 1 for the first station, 2 for the next, and so on.")
         if "focus" in r and (not isinstance(r["focus"], str) or not r["focus"].strip()):
@@ -266,12 +268,20 @@ def _validate_line(f: dict, roles: list, limits: dict) -> list[str]:
         elif not isinstance(ask, list) or any(a not in ALWAYS_ASK for a in ask):
             out.append(f"always_ask must be a list from {', '.join(ALWAYS_ASK)}, not {ask!r}. "
                        "Fix: write always_ask = [\"migrations\", \"ci\"].")
-    if not line:
+    if not stationed:
         return out
     stations = sorted({r["station"] for r in roles if _pos_int(r.get("station"))})
     if stations and stations != list(range(1, len(stations) + 1)):
         out.append(f"stations must run 1, 2, 3 ... with no gap, not {stations}. Fix: number them in order from 1.")
-    if not any(r.get("kind") in ("builder", "worker") for r in roles):
+    if gather:
+        for r in roles:
+            if r.get("kind") != "reader":
+                out.append(f"role {r.get('name')!r} is a {r.get('kind')}, but engine \"gather\" only reads. "
+                           "Fix: set kind = \"reader\", or use another engine.")
+            elif "WebFetch" not in (r.get("tools") if isinstance(r.get("tools"), list) else []):
+                out.append(f"role {r.get('name')!r} can't open web pages, and a gather claim needs an opened page. "
+                           "Fix: add \"WebFetch\" to its tools.")
+    elif not any(r.get("kind") in ("builder", "worker") for r in roles):
         out.append("a line needs a role that builds. Fix: add a role with kind = \"builder\".")
     most = parallel_of(limits)
     for st in stations:
@@ -283,7 +293,7 @@ def _validate_line(f: dict, roles: list, limits: dict) -> list[str]:
 
 
 def stations_of(f: dict) -> list[list[dict]]:
-    """Engine line: the roles at each station, in order."""
+    """Engines line and gather: the roles at each station, in order."""
     roles = [r for r in f.get("roles", []) if isinstance(r, dict) and _pos_int(r.get("station"))]
     return [[r for r in roles if r["station"] == st] for st in sorted({r["station"] for r in roles})]
 

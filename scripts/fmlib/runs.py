@@ -19,6 +19,7 @@ from .store import (_git_out, _is_branch, _is_commit, _locked, _now_iso, _prepar
                     tracked_error)
 from .line import app_check_missing, open_findings, piped, track_findings
 from .testfiles import locked_tests_changed
+from .sources import claim_source, find_source, is_opened, same_page
 from .tools import redact
 
 # ---------------------------------------------------------------------------
@@ -80,7 +81,10 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
         rid = _new_run_id(project, name)
         if base_branch is None and is_git_repo(project):
             base_branch = _git_out(project, "branch", "--show-current") or None  # where `approve` merges to
-        branch, start_commit, warnings = _prepare_branch(project, rid, keep_branch)
+        if f["engine"] == "gather" and not keep_branch:  # it only reads, so it needs no branch
+            branch, start_commit, warnings = None, _git_out(project, "rev-parse", "HEAD"), []
+        else:
+            branch, start_commit, warnings = _prepare_branch(project, rid, keep_branch)
         if fallback:
             warnings.insert(0, fallback)
         run_dir(project, rid).mkdir(mode=0o700, parents=True)
@@ -207,6 +211,8 @@ def _check_claims(claims) -> list[dict]:
         item = {"status": c["status"], "text": c["text"], "fact": fact}
         if closes is not None and c["status"] == "done":
             item["closes"] = closes
+        if c.get("source") is not None:
+            item["source"] = claim_source(k, c["source"])
         if expect == "fail" or (c["status"] == "failed" and c.get("expect") == "pass"):
             item["expect"] = expect
         out.append(item)
@@ -223,11 +229,15 @@ def verify_claim(claim: dict, events: list[dict], agent: str | None = None) -> s
     `"expect": "pass"` (its output is the proof, for a person to read).
     A piped command without `pipefail` that exited 0 proves nothing about the commands before the last
     one, so it supports no claim unless the claim says `"expect": "pass"`.
+    A claim with a `source` (a web address) is supported only when the agent
+    itself opened that page. That proves the page was read, not that it is right.
     """
     fact = claim["fact"]
     ev = events[fact] if fact is not None and 0 <= fact < len(events) else None
     if ev is None or ev.get("kind") != "tool" or ev.get("agent") != agent:
         return "unsupported"
+    if claim.get("source"):
+        return "supported" if is_opened(ev) and same_page(ev["data"].get("url"), claim["source"]) else "unsupported"
     code = ev.get("data", {}).get("exit_code")
     if code == 0 and piped(ev.get("data", {}).get("command")) and claim.get("expect") != "pass":
         return "unsupported"  # exit 0 from a pipe only says the last command passed
@@ -279,6 +289,10 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
             aid, label = a["id"], a["label"]
         events = read_events(project, run["id"])
         mine = [e for e in events if e.get("agent") == aid]
+        gather = run.get("engine") == "gather"
+        for c in claims:
+            if c.get("source"):  # the plugin finds the opened page itself; nobody has to look up its number
+                c["fact"] = find_source(events, aid, c["source"])
         cmds = [e for e in mine if e.get("kind") == "tool" and e.get("data", {}).get("command")]
         errors = [e for e in mine if e.get("kind") == "error" or
                   (isinstance(e.get("data", {}).get("exit_code"), int) and e["data"]["exit_code"] != 0)]
@@ -293,7 +307,8 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
              f"- Branch: {branch or 'none (not a git repo)'}" + (" (its own copy)" if wt else ""),
              f"- Start commit: {start or 'none'}",
              f"- End commit: {end_commit or 'none'}"]
-        files = _files_changed(repo, dict(run, start_commit=start), mine)
+        # a gather run has no branch of its own, so a git diff would only show the person's own edits
+        files = [] if gather else _files_changed(repo, dict(run, start_commit=start), mine)
         L.append(f"- Files changed: {', '.join(files) if files else 'none recorded'}")
         locked = locked_tests_changed(project, run, None if aid == "main" else aid)
         L.append(f"- Locked test files changed: {', '.join(locked) if locked else 'none'}")
@@ -306,6 +321,10 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
             tail = redact("\n".join(str(d.get("output") or "").splitlines()[-20:]))
             if tail:
                 L += _indent(tail)
+        pages = [e for e in mine if is_opened(e)]
+        if gather or pages:
+            L += ["", "### Web pages opened", ""]
+            L += [f"- [#{e['i']}] {redact(str(e['data']['url']))}" for e in pages] or ["None recorded for this agent."]
         L += ["", "### Last errors", ""]
         if not errors:
             L.append("None.")
@@ -318,16 +337,23 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
             L.append("No claims.")
         for c in claims:
             fact = f"fact #{c['fact']}" if c["fact"] is not None else "no fact"
-            L.append(f"- [{c['status']}] {c['text']} ({fact})")
+            src = f" Source: {redact(c['source'])}" if c.get("source") else ""
+            L.append(f"- [{c['status']}] {c['text']} ({fact}){src}")
         L += ["", "## VERIFICATION", ""]
         results = []
         for c in claims:
             v = verify_claim(c, events, aid)
+            if gather and aid != "main" and not c.get("source") and c["status"] in ("done", "failed"):
+                v = "unsupported"  # research without a page is only an opinion
             results.append(v)
             extra = ""
             fe = events[c["fact"]] if c["fact"] is not None and 0 <= c["fact"] < len(events) else {}
             fd = fe.get("data") if isinstance(fe.get("data"), dict) else {}
-            if v == "unsupported" and fe.get("agent") == aid and fd.get("exit_code") == 0 and piped(fd.get("command")):
+            if v == "unsupported" and c.get("source"):
+                extra = " (this agent has no record of opening that page, so leave the claim out)"
+            elif v == "unsupported" and gather and c["status"] in ("done", "failed"):
+                extra = " (no source page given, so leave the claim out)"
+            elif v == "unsupported" and fe.get("agent") == aid and fd.get("exit_code") == 0 and piped(fd.get("command")):
                 extra = (" (its command was piped, so exit 0 covers only the last command: run it again "
                          "without the pipe, or start it with `set -o pipefail;`)")
             elif v == "unsupported" and c["status"] == "done":

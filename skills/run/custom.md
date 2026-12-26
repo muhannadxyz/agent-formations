@@ -10,7 +10,7 @@ a formation file. `fm` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fm.py"`.
    `critic-pair` (engine `loop`), `contest` (engine `copies-judge`), `hub`
    (engine `split`), `swarm` (engine `split` with `queue = true`), `team`
    (engine `shared`, `needs = "agent-teams"`), `relay` (engine `steps`) or
-   `factory-line` (engine `line`).
+   `factory-line` (engine `line`) or `scout` (engine `gather`).
 2. Draft the TOML from the person's words only. Choose a name: lower case
    letters, digits and dashes, no `:` (for example `two-critics`).
 3. Write the draft to a temp file **outside** the project and run
@@ -34,7 +34,7 @@ somewhere outside `.formations/` (which git ignores) and copy it in.
 
 ```toml
 name = "two-critics"
-engine = "loop"          # one | split | steps | loop | copies-judge | shared | line
+engine = "loop"          # one | split | steps | loop | copies-judge | shared | line | gather
 summary = "A builder makes the change; two critics check it, one for security."
 done = "all checks pass and no critic reports a proven problem"
 avoid_when = "small, low-risk changes (use solo)"
@@ -98,7 +98,10 @@ carries = "change"
   app with `apprun.py` (the run can't finish as done until it passes or is
   skipped with a reason). `always_ask` lists changes the approver always
   hands to the person: `migrations`, `ci`, `deploy`, `new-dependency`.
-  These keys only work with engine `line`.
+  These keys only work with engine `line`, except `station`.
+- Engine `gather` (like `scout`): web research. Every role is a `reader` with
+  WebFetch and a `station`. The run gets no branch, and a claim counts only
+  with a `source` page that agent opened.
 - `limits.agents` is at most 50 and `limits.parallel` at most 16, and
   `parallel` can't be more than `agents`. A formation with more than 8
   agents asks the person before it starts.

@@ -40,6 +40,11 @@ const PROPS = {
   headset: [5, 6, ["....kkkkkk....", "..kk......kk..", ".kk........kk.", "GGG........GGG", "GgG........GgG", "GGG........GGG"]],
   screen: [17, 12, ["kkkkkkk", "kBBBBBk", "kBWBBBk", "kBWWBBk", "kBWBBBk", "kBBBBBk", "kkkkkkk", "..GGG.."]],
   beret: [5, 5, ["......k.......", "...BBBBBBBB...", ".BBBBBBBBBBBB.", "BBBBBBBBBBBBBB"]],
+  // Scout's scouts and source checker
+  explorer: [5, 5, ["....nnnnnn....", "...nnnnnnnn...", "...NNNNNNNN...", "nnnnnnnnnnnnnn"]],
+  spyglass: [17, 13, [".....gG", "...yyGG", ".nnyy..", "nnn....", "nn....."]],
+  visor: [5, 7, ["..ssssssssss..", ".ssssssssssss.", "SSSSSSSSSSSSSS"]],
+  checked: [17, 11, ["WWWWWW.", "WVVVVW.", "WWWWWWs", "WVVWss.", "sWWss..", "WssssW.", "WWssWW."]],
   brush: [20, 6, [".q.", "qqq", "qqq", ".g.", ".g.", ".n.", ".n.", ".n.", ".n.", ".n.", ".N."]],
 };
 const LOOKS = {
@@ -55,6 +60,8 @@ const LOOKS = {
   "ux-review": { body: "#e07fae", line: "#8a3a62", light: "#f5bfd8", props: ["cap", "pointer"] },
   "ui-review": { body: "#e8c33e", line: "#8a6a10", light: "#f8e8a0", props: ["beret", "brush"] },
   "app-check": { body: "#5fb37a", line: "#235c38", light: "#a6e0b8", props: ["headset", "screen"] },
+  scout: { body: "#5fa8b8", line: "#22525e", light: "#a8dbe6", props: ["explorer", "spyglass"] },
+  "source-check": { body: "#b9a88f", line: "#5e4f38", light: "#e2d6c2", props: ["visor", "checked"] },
   base: { body: "#9aa3ad", line: "#525a63", light: "#cfd5db", props: [] },
 };
 const BEE = [

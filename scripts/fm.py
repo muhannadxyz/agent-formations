@@ -57,6 +57,7 @@ from fmlib.worktrees import *  # noqa: E402,F401,F403
 from fmlib.parallel import *  # noqa: E402,F401,F403
 from fmlib.line import *  # noqa: E402,F401,F403
 from fmlib.lessons import *  # noqa: E402,F401,F403
+from fmlib.sources import *  # noqa: E402,F401,F403
 from fmlib.common import FormationError  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -306,7 +307,7 @@ def _cmd_events(args) -> int:
     events = [e for e in read_events(args.project, run["id"]) if who is None or e.get("agent") == who]
     for e in events[-args.last:] if args.last else events:
         d = e.get("data") or {}
-        what = d.get("command") or d.get("file_path") or d.get("tool_name") or ""
+        what = d.get("command") or d.get("file_path") or d.get("url") or d.get("query") or d.get("tool_name") or ""
         code = f" -> exit {d['exit_code']}" if isinstance(d.get("exit_code"), int) else ""
         print(f"#{e.get('i')} {e.get('kind')} {e.get('agent') or 'main'} {what}{code}".rstrip())
     return 0
