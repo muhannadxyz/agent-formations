@@ -331,7 +331,7 @@ def rework_run(project: Path, rid: str, note: str) -> str:
     return start_run(project, run["formation"], task, "person", "rework of " + rid, run.get("max_rounds"), None,
                      None, session_model=run.get("session_model", ""), risky=bool(run.get("risky")),
                      from_run=rid, keep_branch=branch if branch and _is_branch(branch) else None,
-                     base_branch=run.get("base_branch"))
+                     base_branch=run.get("base_branch"), watch=bool(run.get("watch")))
 
 
 __all__ = ["app_check_line", "app_check_missing", "approve_run", "changed_files", "close_finding", "is_app_run", "open_findings", "piped", "reject_run", "rework_run",

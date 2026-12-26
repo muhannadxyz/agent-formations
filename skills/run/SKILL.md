@@ -1,7 +1,7 @@
 ---
 name: run
-description: Run sub-agents in a named formation (solo, critic-pair, relay, contest, hub, team, swarm, factory-line, scout, or a custom one), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a plan-build-test relay, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, a software-factory line of spec, build, reviews and approval, a team of scouts researching a question on the web with checked sources, or approves, reworks or rejects a finished run.
-argument-hint: <name|off|plan|mode|auto|new|view|panel|blame|export|records|statusline|approve|rework|reject|lessons> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...]
+description: Run sub-agents in a named formation (solo, critic-pair, relay, contest, hub, team, swarm, factory-line, scout, fan-out, council, chain-of-command, board, watcher, red-vs-blue, or a custom one), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a plan-build-test relay, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, a software-factory line of spec, build, reviews and approval, a team of scouts researching a question on the web with checked sources, readers going through many files, a council on a design choice, team leads with workers, investigators on a shared board, attackers against a defender, a guard near secrets or production, or approves, reworks or rejects a finished run.
+argument-hint: <name|off|plan|mode|auto|new|view|panel|blame|export|records|statusline|approve|rework|reject|lessons> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...] [--watch]
 ---
 
 # Formations
@@ -26,7 +26,7 @@ the error and the fix; never work around it.
 
 ## Parse the arguments
 
-Split off the flags `--max-rounds`, `--names`, `--models`, `--effort` (pass them through), then
+Split off the flags `--max-rounds`, `--names`, `--models`, `--effort`, `--watch` (pass them through), then
 read the first word:
 
 | First word | Do |
@@ -77,7 +77,14 @@ tasks, such as one fix per file → `swarm`. A feature that should go through
 a spec, several kinds of review and a sign-off before it reaches the main
 branch → `factory-line`. A question about the outside world that needs
 several searches and checked sources, with no change to the project →
-`scout`. Parallel formations that change files need git and
+`scout`. A question about many of the project's own files → `fan-out`. A
+design choice that is hard to undo → `council`. Finding out why something
+happens when the cause isn't clear → `board`. A large job across several parts
+of the project → `chain-of-command` (many agents: always ask). Code that
+strangers can reach, such as a login, an upload or a public API → offer
+`red-vs-blue`. Work near secrets, customer data, migrations or production →
+add `--watch` to the formation that fits (`watcher` when that is Solo).
+Parallel formations that change files need git and
 parts that don't share files. Custom formations in `fm list` can be picked too. A poor
 fit named by the person gets a one-line hint, never a refusal.
 
@@ -144,8 +151,9 @@ Limits in every mode:
 - `subagent_type`: `formations:<kind>`, where kind is `worker`,
   `builder`, `critic` or `judge` (contest entrants use `builder`; hub
   helpers, teammates and swarm workers use `worker`; the relay tester uses
-  `critic`); the relay planner, Scout's scouts and source checker, and any
-  custom `reader` role use `reader`.
+  `critic`); the relay planner, Scout's scouts and source checker, the readers of Fan-out and Council, the
+  watcher and any custom `reader` role use `reader`; Chain of command's team
+  leads, Board's investigators and Red vs blue's attackers use `critic`.
 - If a `builder` or `worker` type is not available, use `general-purpose`
   and paste the body of `agents/<kind>.md` from the plugin root at the top
   of the prompt. Never do that for `critic`, `judge` or `reader`: stop and
@@ -178,7 +186,8 @@ Limits in every mode:
    with a `command`, find that command's event number in
    `fm events --agent <id>` and set `"fact": <number>`; claims without one
    get `"fact": null`. A claim with a `source` (a web page) keeps it and needs
-   no number: the plugin looks up the opened page. Keep `"expect": "fail"` on claims that have it. A
+   no number: the plugin looks up the opened page. So does one with a `file` and
+   a `quote`. Keep `"expect": "fail"` on claims that have it. A
    critic's finding is a `failed` claim; its command must have failed
    because of the problem. If the command passed and its output is the
    proof, add `"expect": "pass"` and read that output yourself. Use the

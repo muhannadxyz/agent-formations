@@ -13,7 +13,8 @@ BUILTIN_DIR = PLUGIN_ROOT / "formations"
 # Formation files
 # ---------------------------------------------------------------------------
 
-ENGINES = ("one", "split", "steps", "loop", "copies-judge", "shared", "line", "gather")
+ENGINES = ("one", "split", "steps", "loop", "copies-judge", "shared", "line", "gather", "fan", "debate", "tree", "board",
+           "duel")
 KINDS = ("builder", "critic", "judge", "reader", "worker")
 WEB_TOOLS = {"WebFetch", "WebSearch"}
 WRITE_TOOLS = {"Edit", "Write", "Bash"}
@@ -39,10 +40,18 @@ DEFAULT_PARALLEL = 8   # the old single cap, so formations without `parallel` ru
 BIG_RUN = 8            # a plan with more agents than this asks the person before starting
 TASKS_PER_WORKER_MAX = 50
 NEEDS = ("agent-teams",)
-# engines "line" and "gather": roles run station by station; roles at the same station run at once
-STATION_ENGINES = ("line", "gather")
+# in these engines roles run station by station; roles at the same station run at once
+STATION_ENGINES = ("line", "gather", "fan", "debate", "tree", "board", "duel")
+NO_BRANCH_ENGINES = ("gather", "fan", "debate", "board")  # they change no files, so a run makes no branch
+QUOTE_ENGINES = ("fan", "debate")            # readers of the project: a claim needs a quote from a file they opened
+FINDING_ENGINES = ("line", "tree", "duel")   # proven findings stay open until their command passes
+# the kinds an engine is made of: (kinds it needs, kinds it may have)
+ENGINE_KINDS = {"fan": (("reader",), ("reader",)), "debate": (("reader",), ("reader",)),
+                "board": (("critic",), ("critic",)), "tree": (("critic", "worker"), ("critic", "worker")),
+                "duel": (("critic", "builder"), ("critic", "builder"))}
+WATCHER = "watcher"                          # the guard's role name; it has no station and stands beside the others
 STATION_MAX = 10
-ONLY_IF = {"screen-files": "if screen files changed", "runnable-app": "if the app can be started"}                                       # a role that runs only when that is true
+ONLY_IF = {"screen-files": "if screen files changed", "runnable-app": "if the app can be started"}  # a role that runs only when that is true
 ALWAYS_ASK = ("migrations", "ci", "deploy", "new-dependency")     # changes the approver always hands over
 OLD_LIMIT_KEYS = ("tokens",)  # older files may still have it; ignored with a notice
 
@@ -218,7 +227,8 @@ def validate(f: dict) -> list[str]:
             problems.append(f"queue must be true or false, not {f['queue']!r}. Fix: write queue = true.")
         elif f["queue"] and f.get("engine") != "split":
             problems.append("queue = true needs engine = \"split\". Fix: set engine = \"split\" or remove queue.")
-    problems += _validate_line(f, roles, limits)
+    problems += _validate_watch(f, roles)
+    problems += _validate_line(f, [r for r in roles if not (f.get("watch") and is_watcher(r))], limits)
     for key in ("summary", "done", "avoid_when"):
         if key in f and not isinstance(f[key], str):
             problems.append(f"{key} must be text. Fix: write {key} = \"...\".")
@@ -241,7 +251,7 @@ def validate(f: dict) -> list[str]:
 
 
 def _validate_line(f: dict, roles: list, limits: dict) -> list[str]:
-    """Stations, focus, only_if and always_ask: the keys of engines \"line\" and \"gather\"."""
+    """Stations and the kinds of the station engines; focus, only_if and always_ask (engine \"line\")."""
     out: list[str] = []
     line, gather = f.get("engine") == "line", f.get("engine") == "gather"
     stationed = f.get("engine") in STATION_ENGINES
@@ -249,7 +259,7 @@ def _validate_line(f: dict, roles: list, limits: dict) -> list[str]:
     for r in roles:
         label = f"role {r.get('name')!r}"
         if "station" in r and not stationed:
-            out.append(f"{label} has a station, which only engine \"line\" uses (or \"gather\"). "
+            out.append(f"{label} has a station, which only engine \"line\" uses (or {', '.join(STATION_ENGINES[1:])}). "
                        "Fix: set engine = \"line\" or remove station.")
         elif stationed and (not _pos_int(r.get("station")) or r["station"] > STATION_MAX):
             out.append(f"{label} needs a station from 1 to {STATION_MAX}. "
@@ -281,6 +291,23 @@ def _validate_line(f: dict, roles: list, limits: dict) -> list[str]:
             elif "WebFetch" not in (r.get("tools") if isinstance(r.get("tools"), list) else []):
                 out.append(f"role {r.get('name')!r} can't open web pages, and a gather claim needs an opened page. "
                            "Fix: add \"WebFetch\" to its tools.")
+    elif f["engine"] in ENGINE_KINDS:
+        need, may = ENGINE_KINDS[f["engine"]]
+        for r in roles:
+            if r.get("kind") not in may:
+                out.append(f"role {r.get('name')!r} is a {r.get('kind')}, but engine \"{f['engine']}\" uses only "
+                           f"{' and '.join(may)}. Fix: change its kind, or use another engine.")
+            elif f["engine"] in QUOTE_ENGINES:
+                tools = r.get("tools") if isinstance(r.get("tools"), list) else []
+                if WEB_TOOLS & set(tools):
+                    out.append(f"role {r.get('name')!r} reads the project and the web, so it could leak one to the "
+                               "other. Fix: remove WebFetch and WebSearch, or use engine = \"gather\".")
+                elif "Read" not in tools:
+                    out.append(f"role {r.get('name')!r} can't open files, and its claims need a quote from one. "
+                               "Fix: add \"Read\" to its tools.")
+        for k in need:
+            if not any(r.get("kind") == k for r in roles):
+                out.append(f"engine \"{f['engine']}\" needs a role with kind = \"{k}\". Fix: add one.")
     elif not any(r.get("kind") in ("builder", "worker") for r in roles):
         out.append("a line needs a role that builds. Fix: add a role with kind = \"builder\".")
     most = parallel_of(limits)
@@ -292,8 +319,46 @@ def _validate_line(f: dict, roles: list, limits: dict) -> list[str]:
     return out
 
 
+def is_watcher(role: dict) -> bool:
+    return isinstance(role, dict) and role.get("name") == WATCHER
+
+
+def _validate_watch(f: dict, roles: list) -> list[str]:
+    if "watch" not in f:
+        return []
+    if not isinstance(f["watch"], bool):
+        return [f"watch must be true or false, not {f['watch']!r}. Fix: write watch = true, or leave it out."]
+    if not f["watch"]:
+        return []
+    if f.get("engine") in NO_BRANCH_ENGINES and f.get("engine") != "board":
+        return [f"watch = true guards files and commands, and engine \"{f['engine']}\" changes no files and runs no "
+                "commands. Fix: remove watch."]
+    if not any(is_watcher(r) and r.get("kind") == "reader" and role_copies(r) == 1 for r in roles):
+        return ["watch = true needs one role called \"watcher\" with kind = \"reader\". "
+                "Fix: add it (see formations/watcher.toml), or remove watch."]
+    return []
+
+
+def add_watcher(f: dict) -> dict:
+    """The same formation with the guard on and the watcher role added (`--watch`)."""
+    if f.get("watch"):
+        return f
+    if f.get("engine") in NO_BRANCH_ENGINES and f.get("engine") != "board":
+        raise FormationError(f"{f.get('name')} changes no files and runs no commands, so there is nothing to watch. "
+                             "Fix: start it without --watch.")
+    if any(is_watcher(r) for r in f.get("roles", [])):
+        raise FormationError(f"{f.get('name')} already has a role called watcher. Fix: add watch = true to its file.")
+    role = next(r for r in read_formation_file(BUILTIN_DIR / "watcher.toml")["roles"] if is_watcher(r))
+    out = dict(f, watch=True, roles=[*f["roles"], role])
+    out["limits"] = dict(f["limits"], agents=f["limits"]["agents"] + 1)
+    out["done"] = "; ".join(x for x in (f.get("done"), "the watcher cleared the final work") if x)
+    if len(f.get("cost_x_solo", [])) == 2:
+        out["cost_x_solo"] = [f["cost_x_solo"][0] + 0.5, f["cost_x_solo"][1] + 1.0]
+    return out
+
+
 def stations_of(f: dict) -> list[list[dict]]:
-    """Engines line and gather: the roles at each station, in order."""
+    """Station engines: the roles at each station, in order."""
     roles = [r for r in f.get("roles", []) if isinstance(r, dict) and _pos_int(r.get("station"))]
     return [[r for r in roles if r["station"] == st] for st in sorted({r["station"] for r in roles})]
 

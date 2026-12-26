@@ -234,7 +234,7 @@ def make_plan(f: dict, max_rounds=None, names: str | None = None, models: str | 
         "agents": [{k: a[k] for k in ("id", "role", "kind", "name", "label", "model", "effort", "tools")} for a in agents],
         "cost_x_solo": list(f.get("cost_x_solo", [])), "limits": limits, "max_rounds": max_rounds,
         "parallel": parallel_of(limits), "big": limits["agents"] > BIG_RUN,
-        "tasks_per_worker": f.get("tasks_per_worker"),
+        "tasks_per_worker": f.get("tasks_per_worker"), "watch": bool(f.get("watch")),
         "stations": [[r["name"] + (f" x{role_copies(r)}" if role_copies(r) > 1 else "") + (f" ({ONLY_IF[r['only_if']]})" if r.get("only_if") else "")
                       for r in st] for st in stations_of(f)],
         "round_cap": cap, "shrink": shrink, "done": f.get("done", ""), "stop": stop, "model_notes": notes,
@@ -268,6 +268,9 @@ def format_plan(plan: dict) -> str:
     if plan.get("stations"):
         lines.append("Stations: " + " -> ".join(f"{k} {', '.join(st)}"
                                                 for k, st in enumerate(plan["stations"], 1)))
+    if plan.get("watch"):
+        lines.append("Guard: agents are kept from secrets, production and destructive commands; you are asked first "
+                     "when the main session reaches for one")
     lim = plan["limits"]
     rounds = f"Rounds: at most {plan['round_cap']}"
     if plan["max_rounds"]:

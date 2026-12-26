@@ -1,7 +1,7 @@
 // What the agents panel shows for one run, computed from the run's files with the
 // replay page's own functions (model.js), so the panel and the page always agree.
 import { buildStory, commandKind, stateAt, trustItems, nowSentence, scenePlan, characterOf, jobOf, nameOf, isSwarm,
-  plainFormation, siteOf, ICONS, CARRIES } from "./model.js";
+  plainFormation, siteOf, stationWord, isWatcher, STATION_ENGINES, ICONS, CARRIES } from "./model.js";
 
 const TONES = { ok: "ok", bad: "bad", warn: "warn" };
 const ENDED = { done: "Done", stopped: "Stopped", failed: "Failed" };
@@ -24,8 +24,8 @@ export function parseEvents(raw) {
 function layoutOf(live) {
   const plan = scenePlan(live).layout;
   if (plan === "swarm" || plan === "contest") { return plan; }
-  // Factory line: agents by station, left to right.
-  if ((live.engine === "line" || live.engine === "gather") && live.agents.some(a => Number.isInteger(a.station))) { return "line"; }
+  // Factory line and its kin: agents by station, left to right.
+  if (STATION_ENGINES[live.engine] && live.agents.some(a => Number.isInteger(a.station))) { return "line"; }
   // A Hub or Team always shows its lead, even with one or two agents.
   if (live.engine === "split") { return "hub"; }
   if (live.engine === "shared") { return "team"; }
@@ -97,7 +97,7 @@ function pillOf(live, layout, st, agents, queue) {
     return agents.filter(a => st.agents[a.id] === "working").length + " of " + agents.length + " working";
   }
   const cap = live.round_cap || (live.limits && live.limits.rounds) || 1;
-  if (live.engine === "loop") { return "Round " + st.round + " of " + cap; }
+  if (live.engine === "loop" || live.engine === "duel" || live.engine === "tree") { return "Round " + st.round + " of " + cap; }
   return "Working";
 }
 
@@ -163,6 +163,13 @@ function taskOf(live, a, layout, summary) {
     const done = (Array.isArray(live.queue) ? live.queue : []).filter(j => j && j.worker === a.id && j.state === "done").length;
     return (q ? `Job: ${text(q.task)}` : "Taking jobs from the queue") + (done ? ` · ${done} done` : "");
   }
+  const council = live.options && typeof live.options === "object" ? live.options[a.id] : "";
+  if (council) return "Argue for: " + text(council);
+  if (role === "watcher") return "Keep the agents from secrets, production and destructive commands, then check the work";
+  if (role === "combiner") return "Check the readers' quotes and join them into one answer: " + summary;
+  if (role === "decider") return "Weigh the arguments and pick an option: " + summary;
+  if (live.engine === "board") return "Look for clues and share them on the board: " + summary;
+  if (live.engine === "duel") return (kind === "critic" ? "Try to break this and prove each hole: " : "Close the holes red proves: ") + summary;
   if (role === "app-check") return "Start the app and try it as a person would: " + summary;
   if (kind === "critic" || role === "critic") return "Check the change and try to break it: " + summary;
   if (kind === "judge" || role === "judge") return "Compare the entries and pick one";
@@ -228,6 +235,7 @@ function viewOf(live, events) {
     wiring: (Array.isArray(live.wiring) ? live.wiring : []).filter(w => w && typeof w === "object" && typeof w.from === "string" && typeof w.to === "string") };
   events = Array.isArray(events) ? events : [];
   const agents = live.agents;
+  const crew = agents.filter(a => !isWatcher(a));  // the watcher stands beside them, outside the lines of work
   const pos = events.length - 1;
   const st = stateAt(events, live, pos, true);
   const story = buildStory(events, live);
@@ -235,7 +243,7 @@ function viewOf(live, events) {
   const queue = queueOf(live);
   const folders = foldersOf(live);
   const isLive = live.state === "active";
-  const pill = pillOf(live, layout, st, agents, queue);
+  const pill = pillOf(live, layout, st, crew, queue);
   const now = nowSentence(st, story, pos, live);
   const rows = agents.map(a => {
     const state = ICONS[st.agents[a.id]] ? st.agents[a.id] : "waiting";
@@ -243,7 +251,7 @@ function viewOf(live, events) {
     const row = { id: text(a.id), name: nameOf(live, a.id), role: text(a.role), character, state,
       doing: state === "working" ? doingOf(live, a, st.doing[a.id]) : state, model: text(a.model) };
     if (a.effort) { row.effort = text(a.effort); }
-    if (Number.isInteger(a.station) && a.station > 0) { row.station = a.station; row.kind = text(a.kind); }
+    if (Number.isInteger(a.station) && a.station > 0) { row.station = a.station; row.kind = text(a.kind); row.word = stationWord(live, a.role, a.station, true) || ""; }
     if (character === "entrant") { row.letter = ((/-([a-z0-9])[a-z0-9]*$/i.exec(text(a.id)) || ["", "?"])[1]).toUpperCase(); }
     return row;
   });
@@ -253,14 +261,14 @@ function viewOf(live, events) {
     runId: text(live.id),
     formation,
     layout,
-    isResearch: live.engine === "gather",
+    back: live.engine === "duel" ? "next round" : live.engine === "tree" ? "review" : "",
     pill,
     isLive,
     startedTs: typeof live.started_ts === "number" ? live.started_ts : 0,
     now,
     agents: rows,
     details: detailsOf(live, events, agents, layout),
-    wires: wiresOf(live, layout, st, agents, folders),
+    wires: wiresOf(live, layout, st, crew, folders),
     chips: trustItems(st, live).map(c => {
       const chip = { text: text(c.text), tone: TONES[c.status] || "plain" };
       if (c.sub) { chip.sub = text(c.sub); }

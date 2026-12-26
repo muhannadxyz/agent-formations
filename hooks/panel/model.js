@@ -5,14 +5,26 @@
   var EDIT_TOOLS = { Edit: 1, Write: 1, NotebookEdit: 1, MultiEdit: 1 };
   var READ_TOOLS = { Read: 1, Grep: 1, Glob: 1, LS: 1 };
   var CHARACTERS = ["spec-writer", "security-review", "code-review", "ux-review", "ui-review", "app-check", "builder", "critic",
-                    "judge", "entrant", "worker", "scout", "source-check", "reader"];
+                    "judge", "entrant", "worker", "scout", "source-check", "combiner", "advocate", "decider",
+                    "team-lead", "investigator", "watcher", "red", "blue", "reader"];
   var JOBS = { builder: "making the change", critic: "checking the fix", judge: "comparing the entries",
                entrant: "building an entry", worker: "doing the task", reader: "reading the code",
                bee: "taking jobs from the queue", "spec-writer": "writing the spec",
                "security-review": "checking for security problems", "code-review": "checking the code",
                "ux-review": "checking how it feels to use", "ui-review": "checking how it looks",
                "app-check": "trying the running app",
-               scout: "searching the web", "source-check": "checking the sources" };
+               scout: "searching the web", "source-check": "checking the sources",
+               combiner: "joining what the readers found", advocate: "arguing for its option",
+               decider: "weighing the options", "team-lead": "leading its area", investigator: "looking for clues",
+               watcher: "checking the work is safe", red: "trying to break it", blue: "closing the holes" };
+  // Formations whose agents only read or run commands: no branch, and your files stay as they are.
+  var HANDS_OFF = { gather: "scouts can only read the web", fan: "readers can only read files",
+                    debate: "advocates can only read files", board: "investigators can't edit files" };
+  var STATION_ENGINES = { line: 1, gather: 1, fan: 1, debate: 1, tree: 1, board: 1, duel: 1 };
+  // What a station is called, by the role that works there (the replay page's words, the panel's short ones).
+  var STATION_ROLES = { "app-check": ["Try the app", "Try app"], combiner: ["Combine", "Combine"], advocate: ["Argue", "Argue"],
+                        decider: ["Decide", "Decide"], "team-lead": ["Plan and review", "Lead"],
+                        investigator: ["Investigate", "Investigate"], red: ["Attack", "Attack"], blue: ["Defend", "Defend"] };
   var CARRIES = { change: "the fix", "proven findings": "problems found", entry: "entries" };
   var SHRINK_WORDS = { "fewer-rounds": "no more rounds", "drop-entry": "dropped an entry",
                        solo: "finishing solo", "fewer-workers": "fewer workers next round", "ask:solo": "asking you before dropping the critic", stop: "stopping here" };
@@ -177,6 +189,10 @@
           return;
         case "denied":
           var why = str(d.reason);
+          if (d.guard) {
+            add(i, "bad", [["The watcher blocked " + who + ": " + str(d.guard) + ".", null]], e.agent);
+            return;
+          }
           var what = /existing test/.test(why) ? "tried to edit a locked test" :
             /only the main session runs fm\.py/.test(why) ? "tried to run a command only the main session may run" :
             /role may only use/.test(why) && !d.file_path ? "tried to use " + (str(d.tool_name) || "a tool") + ", which its role may not do" :
@@ -184,6 +200,28 @@
               "tried to change " + (baseName(d.file_path) || "a file") + ", which is not one of its files" :
             "tried to change " + (baseName(d.file_path) || "a file") + ", which its role may not do";
           add(i, "bad", [["Blocked: " + who + " " + what, null]], e.agent);
+          return;
+        case "asked":
+          add(i, "warn", [["The watcher asked you first: " + str(d.guard) + ".", null]]);
+          return;
+        case "watch-allow":
+          add(i, "info", [["You let agents use " + str(d.path) + ".", null]]);
+          return;
+        case "skipped":
+          add(i, "info", [["Left out " + str(d.path) + ": " + str(d.note), null]]);
+          return;
+        case "options":
+          add(i, "info", [["The options: " + Object.keys(d.options || {}).map(function (id) { return str(d.options[id]); }).join(", ") + ".", null]]);
+          return;
+        case "decided":
+          add(i, "ok", [["The council decided: " + (d.choice === "none" ? "none of the options" : str(d.choice)) + ".", null]]);
+          return;
+        case "board":
+          add(i, d.kind === "clue" ? "ok" : "info", [[who + (d.confirms ? " confirmed " + str(d.confirms) + ": " :
+            d.kind === "clue" ? " posted a clue: " : d.kind === "idea" ? " has an idea: " : " ruled something out: ") + str(d.text), null]], e.agent);
+          return;
+        case "answered":
+          add(i, "ok", [["The answer rests on " + (d.clues || []).join(", ") + ".", null]]);
           return;
         case "subagent":
           add(i, "warn", [["A helper outside the formation started (" + str(d.agent_type) + ")", null]]);
@@ -234,7 +272,9 @@
     var agents = (live && live.agents) || [];
     var st = { agents: {}, doing: {}, round: 1, tests: { passed: 0, failed: 0, onPurpose: 0, last: null, runs: [] },
                claims: { proven: 0, unsupported: 0, contradicted: 0, reports: 0 }, notes: {},
-               lastCmd: {}, files: {}, pages: [], result: null, lit: [] };
+               lastCmd: {}, files: {}, pages: [], opened: [], choice: null,
+               clues: { all: 0, confirmed: 0 }, held: 0, result: null, lit: [] };
+    var confirmed = {};
     var roleOf = {}, lastHandoffRole = null, idle = {};
     agents.forEach(function (a) { st.agents[a.id] = "waiting"; st.files[a.id] = []; roleOf[a.id] = a.role; });
     for (var k = 0; k <= pos && k < events.length; k++) {
@@ -264,6 +304,14 @@
         st.claims.reports++;
         lastHandoffRole = roleOf[e.agent] || null;
         st.doing[e.agent] = "writing a report";
+      } else if (e.kind === "decided") {
+        st.choice = str(d.choice);
+      } else if (e.kind === "board") {
+        if (d.kind === "clue") { st.clues.all++; }
+        if (d.confirms && !confirmed[d.confirms]) { confirmed[d.confirms] = true; st.clues.confirmed++; }
+        st.doing[e.agent] = "posting to the board";
+      } else if ((e.kind === "denied" || e.kind === "asked") && d.guard) {
+        st.held++;
       } else if (e.kind === "stop") {
         st.result = d.result;
         Object.keys(st.agents).forEach(function (id) {
@@ -281,7 +329,10 @@
         else if (kind === "app") { st.doing[e.agent] = "trying the running app"; }
         else if (kind) { st.doing[e.agent] = "running the " + kind; }
         else if (d.tool_name === "Bash") { st.doing[e.agent] = "running a command"; }
-        else if (READ_TOOLS[d.tool_name]) { st.doing[e.agent] = "reading the code"; }
+        else if (READ_TOOLS[d.tool_name]) {
+          if (d.tool_name === "Read" && d.file_path && !d.failed && e.agent !== "main" && st.opened.indexOf(d.file_path) < 0) { st.opened.push(d.file_path); }
+          st.doing[e.agent] = "reading the code";
+        }
         else if (d.tool_name === "WebSearch") { st.doing[e.agent] = "searching the web"; }
         else if (d.tool_name === "WebFetch") {
           st.doing[e.agent] = "reading " + siteOf(d.url);
@@ -309,7 +360,7 @@
 
   function verdictOf(st, live) {
     var checkers = ((live && live.agents) || []).filter(function (a) { return a.kind === "critic" || a.kind === "judge"; });
-    if (!checkers.length) { return null; }
+    if (!checkers.length || (live && (live.engine === "board" || live.engine === "tree" || live.engine === "duel"))) { return null; }
     var a = checkers[checkers.length - 1], who = nameOf(live, a.id), state = st.agents[a.id], note = str(st.notes[a.id]);
     if (a.kind === "judge" && /\bNEEDS YOU\b/.test(note)) { return { status: "bad", text: who + ": needs you" + reasonOf(note) }; }
     if (a.kind === "judge" && /\bREADY\b/.test(note)) { return { status: "ok", text: who + ": ready for you to approve" }; }
@@ -329,17 +380,47 @@
     return parts.join(", ");
   }
 
+  // What the newer formations count: files opened, the decision, clues, holes, the watcher's answer.
+  function crewItems(st, live) {
+    var out = [], e = live && live.engine;
+    if (e === "fan") { out.push({ key: "read", status: st.opened.length ? "ok" : "info", text: plural(st.opened.length, "file") + " opened" }); }
+    if (e === "debate") {
+      out.push(st.choice ? { key: "choice", status: "ok", text: "Decided: " + (st.choice === "none" ? "none of the options" : st.choice) } :
+        { key: "choice", status: "info", text: "Not decided yet" });
+    }
+    if (e === "board") {
+      out.push({ key: "clues", status: st.clues.confirmed ? "ok" : "info",
+                 text: plural(st.clues.all, "clue") + ", " + st.clues.confirmed + " confirmed" });
+    }
+    if ((e === "tree" || e === "duel") && Array.isArray(live.findings)) {
+      var word = e === "duel" ? "hole" : "problem", open = live.findings.filter(function (f) { return f && f.state === "open"; }).length;
+      out.push({ key: "findings", status: open ? "bad" : live.findings.length ? "ok" : "info",
+                 text: !live.findings.length ? "No proven " + word + "s so far" : open ? plural(open, "proven " + word) + " open" :
+                   plural(live.findings.length, "proven " + word) + ", all closed" });
+    }
+    if (live && live.watch) {
+      var dog = (live.agents || []).filter(isWatcher)[0], note = str(dog && st.notes[dog.id]);
+      out.push({ key: "watch", status: /^CLEAR\b/.test(note) ? "ok" : /^STOP\b/.test(note) ? "bad" : "info",
+                 text: "Watcher: " + (note || "on guard"), sub: st.held ? plural(st.held, "call") + " held back" : "" });
+    }
+    return out;
+  }
+
   function trustItems(st, live) {
     var out = [], t = st.tests, c = st.claims, web = !!live && live.engine === "gather";
+    var quiet = !!live && (live.engine === "fan" || live.engine === "debate" || live.engine === "board");
     if (web) {
       out.push({ key: "pages", status: st.pages.length ? "ok" : "info",
                  text: st.pages.length ? plural(st.pages.length, "web page") + " opened" : "No web pages opened yet" });
+    } else if (quiet && !t.last) {
+      // reading and arguing need no tests
     } else if (t.last) {
       out.push({ key: "tests", status: t.last === "passed" ? "ok" : "bad",
                  text: "Tests " + t.last, sub: testsSub(t) });
     } else {
       out.push({ key: "tests", status: "info", text: "No tests run yet" });
     }
+    out = out.concat(crewItems(st, live));
     var v = verdictOf(st, live);
     if (v) { out.push({ key: "verdict", status: v.status, text: v.text }); }
     if (c.contradicted) {
@@ -354,8 +435,8 @@
       out.push({ key: "claims", status: c.reports ? "ok" : "info",
                  text: c.reports ? "Every claim had proof" : "No reports yet" });
     }
-    if (web && !live.branch) {
-      out.push({ key: "branch", status: "ok", text: "Your files untouched", sub: "scouts can only read the web" });
+    if (live && HANDS_OFF[live.engine] && !live.branch) {
+      out.push({ key: "branch", status: "ok", text: "Your files untouched", sub: HANDS_OFF[live.engine] });
     } else if (live && live.branch) {
       out.push({ key: "branch", status: "ok", text: "Your main branch untouched", sub: "work is on " + live.branch });
     } else {
@@ -382,8 +463,23 @@
   }
   function leadStep(step) { return /^Main session /.test(str(step.text)); }
 
-  // How the scene is laid out for this formation.
+  function isWatcher(a) { return !!a && a.role === "watcher"; }
+  // A station's name when its role or formation gives it one, else null.
+  function stationWord(live, role, n, short) {
+    if (live && live.engine === "gather") { return n === 1 ? "Search" : "Check sources"; }
+    if (live && live.engine === "fan" && n === 1) { return "Read"; }
+    var words = STATION_ROLES[role];
+    return words ? words[short ? 1 : 0] : null;
+  }
+
+  // How the scene is laid out for this formation. A watcher stands beside the others: `watch` holds its id.
   function scenePlan(live) {
+    var dogs = ((live && live.agents) || []).filter(isWatcher);
+    var plan = crewPlan(dogs.length ? Object.assign({}, live, { agents: live.agents.filter(function (a) { return !isWatcher(a); }) }) : live);
+    if (dogs.length) { plan.watch = dogs.map(function (a) { return a.id; }); }
+    return plan;
+  }
+  function crewPlan(live) {
     var agents = (live && live.agents) || [], wiring = (live && live.wiring) || [];
     var ids = agents.map(function (a) { return a.id; });
     function wire(from, to) {
@@ -403,7 +499,7 @@
                  wire: entrants.length ? wire(entrants[0].role, judges[0].role) : -1 };
       }
     }
-    if (live && (live.engine === "line" || live.engine === "gather")) {
+    if (live && STATION_ENGINES[live.engine]) {
       var nums = [];
       agents.forEach(function (a) { if (typeof a.station === "number" && nums.indexOf(a.station) < 0) { nums.push(a.station); } });
       if (nums.length) {
@@ -422,4 +518,4 @@
     return { layout: "row", ids: ids };
   }
 
-export { buildStory, commandKind, stateAt, trustItems, nowSentence, scenePlan, characterOf, jobOf, nameOf, isSwarm, plainFormation, plural, siteOf, ICONS, CARRIES };
+export { buildStory, commandKind, stateAt, trustItems, nowSentence, scenePlan, characterOf, jobOf, nameOf, isSwarm, plainFormation, plural, siteOf, stationWord, isWatcher, STATION_ENGINES, ICONS, CARRIES };

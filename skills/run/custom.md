@@ -10,7 +10,10 @@ a formation file. `fm` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fm.py"`.
    `critic-pair` (engine `loop`), `contest` (engine `copies-judge`), `hub`
    (engine `split`), `swarm` (engine `split` with `queue = true`), `team`
    (engine `shared`, `needs = "agent-teams"`), `relay` (engine `steps`) or
-   `factory-line` (engine `line`) or `scout` (engine `gather`).
+   `factory-line` (engine `line`), `scout` (engine `gather`), `fan-out` (engine
+   `fan`), `council` (engine `debate`), `chain-of-command` (engine `tree`),
+   `board` (engine `board`), `red-vs-blue` (engine `duel`) or `watcher`
+   (engine `one` with `watch = true`).
 2. Draft the TOML from the person's words only. Choose a name: lower case
    letters, digits and dashes, no `:` (for example `two-critics`).
 3. Write the draft to a temp file **outside** the project and run
@@ -34,7 +37,7 @@ somewhere outside `.formations/` (which git ignores) and copy it in.
 
 ```toml
 name = "two-critics"
-engine = "loop"          # one | split | steps | loop | copies-judge | shared | line | gather
+engine = "loop"          # one | split | steps | loop | copies-judge | shared | line | gather | fan | debate | tree | board | duel
 summary = "A builder makes the change; two critics check it, one for security."
 done = "all checks pass and no critic reports a proven problem"
 avoid_when = "small, low-risk changes (use solo)"
@@ -102,6 +105,15 @@ carries = "change"
 - Engine `gather` (like `scout`): web research. Every role is a `reader` with
   WebFetch and a `station`. The run gets no branch, and a claim counts only
   with a `source` page that agent opened.
+- The other engines with a `station` for every role: `fan` (like `fan-out`)
+  and `debate` (like `council`) use only `reader` roles with Read and no web
+  tools; `board` only `critic` roles; `tree` (like `chain-of-command`) `critic`
+  leads and `worker` roles; `duel` (like `red-vs-blue`) `critic` attackers and a
+  `builder`. `fan`, `debate` and `board` runs get no branch.
+- `watch = true` turns the guard on and needs one `reader` role called
+  `watcher`, without a station. It doesn't work with `gather`, `fan` or
+  `debate`, which change no files and run no commands. To add it for one run
+  only, use `--watch` instead of a new file.
 - `limits.agents` is at most 50 and `limits.parallel` at most 16, and
   `parallel` can't be more than `agents`. A formation with more than 8
   agents asks the person before it starts.

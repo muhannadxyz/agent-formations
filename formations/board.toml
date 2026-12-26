@@ -1,0 +1,20 @@
+name = "board"
+engine = "board"           # investigators share one board of clues; no branch, no file changes
+summary = "Investigators work at once and share one board of clues; the answer rests only on clues a second agent confirmed."
+done = "the answer names the clues it rests on, and another investigator confirmed each of them"
+avoid_when = "a bug whose cause is already clear (use critic-pair)"
+shrink = ["fewer-rounds"]   # past the round cap: say what is known and what is not
+cost_x_solo = [2.0, 4.0]
+
+[limits]
+agents = 4
+rounds = 3                 # look, follow up, confirm
+parallel = 4
+
+[[roles]]
+name = "investigator"
+kind = "critic"            # may run commands, never edits
+station = 1
+model = "sonnet"
+copies = 4                 # at most; one per lead to follow
+tools = ["Read", "Grep", "Glob", "Bash"]

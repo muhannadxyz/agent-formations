@@ -1,0 +1,33 @@
+name = "council"
+engine = "debate"          # advocates argue one option each, then a decider picks; no branch, no file changes
+summary = "Advocates each argue for one option and answer the others; a decider picks one and writes down why."
+done = "the decision names one option, says why, and says why each other option lost"
+avoid_when = "a choice that is easy to change later (just pick), or one a quick experiment settles (use contest)"
+shrink = ["fewer-rounds"]   # past the round cap: decide on the arguments so far
+cost_x_solo = [2.0, 4.0]
+
+[limits]
+agents = 5
+rounds = 2                 # make the case, then answer the others
+parallel = 4
+
+[[roles]]
+name = "advocate"
+kind = "reader"
+station = 1
+model = "sonnet"
+copies = 4                 # at most; one per option, so a run may use fewer
+copy_names = "letters"
+tools = ["Read", "Grep", "Glob"]
+
+[[roles]]
+name = "decider"
+kind = "reader"
+station = 2
+model = "opus"
+tools = ["Read", "Grep", "Glob"]
+
+[[wiring]]
+from = "advocate"
+to = "decider"
+carries = "arguments"
