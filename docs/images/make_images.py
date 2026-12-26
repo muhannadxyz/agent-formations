@@ -220,7 +220,9 @@ def cast():
     rows = [[("lead", "lead"), ("builder", "builder"), ("critic", "critic"), ("reader", "planner"),
              ("judge", "judge"), ("entrant", "entrant"), ("worker", "worker")],
             [("spec-writer", "spec writer"), ("security-review", "security"), ("code-review", "code review"),
-             ("ux-review", "UX review"), ("ui-review", "UI review"), ("app-check", "app check"), ("judge", "approver"), None]]
+             ("ux-review", "UX review"), ("ui-review", "UI review"), ("app-check", "app check"), ("judge", "approver"), None],
+            [("combiner", "combiner"), ("advocate", "advocate"), ("decider", "decider"), ("team-lead", "team lead"),
+             ("investigator", "investigator"), ("watcher", "watcher"), ("red", "red"), ("blue", "blue")]]
     body = []
     for r, people in enumerate(rows):
         y = 10 + r * 140
@@ -234,9 +236,10 @@ def cast():
             kind, name = person
             body.append(character(kind, x, y, s, "B" if kind == "entrant" else ""))
             body.append(label(x + 48, y + 108, name, 18))
-    return svg(20 + 8 * 130, 290, body,
+    return svg(20 + 8 * 130, 430, body,
                "The cast: the lead, builder, critic, planner, judge, entrant and worker; Factory line's spec writer, "
-               "security, code, UX and UI reviewers, app check and approver; and the swarm bees")
+               "security, code, UX and UI reviewers, app check and approver; the newer formations' combiner, advocate, decider, team lead, "
+               "investigator, watcher, red and blue; and the swarm bees")
 
 
 def scene_solo():
@@ -369,12 +372,81 @@ def scene_scout():
                "and you get one answer with links")
 
 
+def scene_fan_out():
+    s = 3
+    body = []
+    for i, share in enumerate(["src/api/", "src/web/", "jobs/"]):
+        y = 4 + i * 92
+        body += [character("reader", 20, y, s), label(56, y + 84, share, 13), arrow(100, y + 40, 216, 126 + i * 8)]
+    body += [character("combiner", 224, 96, s), label(260, 186, "combiner", 13), label(260, 208, "checks the quotes", 13, 400),
+             arrow(304, 134, 362, 134), character("main", 370, 96, s), label(406, 186, "answer", 13)]
+    return svg(470, 276, body, "Fan-out: readers each take a share of the files at once, a combiner checks their quotes "
+               "and joins them into one answer")
+
+
+def scene_council():
+    s = 3
+    body = []
+    for i, x in enumerate([20, 126, 232]):
+        body += [character("advocate", x, 40, s), label(x + 36, 128, f"option {'ABC'[i]}", 13)]
+    body += [two_way(94, 92, 128, 92), two_way(200, 92, 234, 92), label(162, 20, "each argues, then answers the others", 13, 400),
+             arrow(312, 80, 364, 80), character("decider", 370, 40, s), label(406, 128, "decider", 13),
+             label(330, 152, "picks one and writes down why", 13, 400)]
+    return svg(470, 166, body, "Council: advocates argue for one option each, a decider picks one and writes down why")
+
+
+def scene_chain():
+    s = 3
+    body = [character("main", 214, 0, s), label(250, 84, "main Claude", 13)]
+    for i, x in enumerate([84, 344]):
+        body += [character("team-lead", x, 104, s), label(x + 36, 190, f"team lead {i + 1}", 13),
+                 arrow(222 if i == 0 else 278, 90, x + (62 if i == 0 else 10), 112)]
+        for k, dx in enumerate([-56, 56]):
+            body += [character("worker", x + dx, 214, s), label(x + dx + 36, 300, f"worker {i * 2 + k + 1}", 13),
+                     two_way(x + 36 + dx // 5, 196, x + 36 + dx, 222)]
+    body.append(label(250, 324, "leads plan and review, workers build", 13, 400))
+    return svg(500, 334, body, "Chain of command: main hands areas to team leads, who hand orders to workers and review "
+               "their work")
+
+
+def scene_board():
+    s = 3
+    body = [sprite(BOARD, BOARD_COLORS, 178, 66, 6), label(226, 168, "shared clues", 13)]
+    for x, y, tx, ty in [(20, 0, 172, 84), (20, 100, 172, 126), (358, 0, 280, 84), (358, 100, 280, 126)]:
+        body += [character("investigator", x, y, s), two_way(x + 78 if x < 200 else x - 6, y + 48, tx, ty)]
+    body += [label(56, 190, "investigators", 13), label(226, 216, "the answer rests on clues someone else confirmed", 13, 400)]
+    return svg(450, 228, body, "Board: investigators post clues to one shared board, and the answer rests on confirmed clues")
+
+
+def scene_watcher():
+    s = 3
+    body = [character("worker", 20, 20, s), label(56, 110, "any formation", 13), arrow(100, 64, 172, 64),
+            character("watcher", 180, 20, s), label(216, 110, "watcher", 13), arrow(260, 64, 332, 64),
+            f'<rect x="342" y="24" width="112" height="70" rx="8" fill="none" stroke="{TEXT}" stroke-width="2.5"/>',
+            label(398, 48, "secrets", 13), label(398, 66, "production", 13), label(398, 84, "deletes", 13),
+            f'<path d="M286 52L306 76M306 52L286 76" stroke="#d23c3c" stroke-width="5"/>',
+            label(236, 138, "blocks agents, and asks you before main Claude goes there", 13, 400)]
+    return svg(470, 150, body, "Watcher: a guard blocks agents from secrets, production and destructive commands")
+
+
+def scene_red_blue():
+    s = 3
+    body = [character("red", 20, 0, s), character("red", 20, 86, s), label(56, 176, "red attacks", 13),
+            character("blue", 330, 44, s), label(366, 134, "blue defends", 13),
+            arrow(104, 70, 322, 70), label(212, 60, "proven holes", 13, 400),
+            arrow(322, 104, 104, 104), label(212, 124, "fixed code, attacked again", 13, 400),
+            label(220, 200, "ends when a full round of attacks finds nothing", 13, 400)]
+    return svg(440, 212, body, "Red vs blue: attackers prove holes and a defender closes them, round after round")
+
+
 def main():
     files = {"cast.svg": cast(), "solo.svg": scene_solo(), "critic-pair.svg": scene_critic_pair(), "relay.svg": scene_relay(),
              "contest.svg": scene_contest(), "hub.svg": scene_hub(), "team.svg": scene_team(),
              "swarm.svg": scene_swarm(), "factory-line.svg": scene_factory_line(),
              "factory-line-cast.svg": factory_line_cast(),
-             "scout.svg": scene_scout()}
+             "scout.svg": scene_scout(), "fan-out.svg": scene_fan_out(), "council.svg": scene_council(),
+             "chain-of-command.svg": scene_chain(), "board.svg": scene_board(), "watcher.svg": scene_watcher(),
+             "red-vs-blue.svg": scene_red_blue()}
     for name, text in files.items():
         (OUT / name).write_text(text)
         print("wrote", name)

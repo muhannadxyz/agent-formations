@@ -11,8 +11,9 @@ Agent Formations collects nothing and sends nothing.
 - **Where data lives:** everything the plugin records is in `.formations/` in
   your project: run state, the event log (commands, exit codes, the end of
   command output, edited file paths and text, the web addresses agents open
-  and the words they search for), hand-off notes, run records
-  and your custom formations. The folder holds a `.gitignore` of `*`, so git
+  and the words they search for), hand-off notes, the short lines agents
+  quote from your files (Fan-out, Council), the shared board, decisions,
+  answers, run records and your custom formations. The folder holds a `.gitignore` of `*`, so git
   ignores it and it is not committed or pushed by default.
 - **No usage tracking.** The hooks never read agent transcripts or
   conversations, and the plugin does not count usage. Claude Code's `/usage`

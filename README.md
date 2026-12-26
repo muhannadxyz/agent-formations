@@ -1,19 +1,22 @@
 # Agent Formations
 
-Agent Formations is a Claude Code plugin that lets you choose how your
-sub-agents and agent teams work together on a task: one worker alone, a
-builder checked by a critic, a plan handed down a relay, three attempts
-judged against each other,
-helpers splitting the work, a team that talks, a swarm emptying a queue, a
-factory line of spec, build, reviews, a try of the running app and your
-sign-off, or scouts researching a question on the web. You pick the formation by
-name (or let Claude suggest one), and the plugin runs it with caps, keeps the
-work on its own branch and records what every agent actually did.
+**The formations layer for Claude Code: how your agents line up and prove
+their work.**
 
-![The cast: the lead, builder, critic, planner, judge, entrant and worker; Factory line's spec writer, security, code, UX and UI reviewers, app check and approver; and the swarm bees](docs/images/cast.svg)
+An agent that says "tests pass" may not have run them. Agent Formations is a
+Claude Code plugin that records every command your agents run and checks what
+they claim against that record. You pick one of 15 formations: one worker
+alone, a builder checked by a critic, attempts judged against each other,
+helpers splitting the work, a factory line of spec, build, reviews and your
+sign-off, attackers against a defender, a council on a hard choice, and more.
+Each run has caps, work that changes files stays on its own branch, and
+merging is your call.
+
+![The cast: the lead, builder, critic, planner, judge, entrant and worker; Factory line's spec writer, security, code, UX and UI reviewers, app check and approver; the newer formations' combiner, advocate, decider, team lead, investigator, watcher, red and blue; and the swarm bees](docs/images/cast.svg)
 
 ## Table of Contents
 
+- [A real run](#a-real-run)
 - [How it works](#how-it-works)
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -25,10 +28,30 @@ work on its own branch and records what every agent actually did.
 - [What's inside](#whats-inside)
 - [Making your own](#making-your-own)
 - [Safety and privacy](#safety-and-privacy)
-- [Coming later](#coming-later)
 - [Contributing](#contributing)
 - [Updating](#updating)
 - [License](#license)
+
+## A real run
+
+A Critic pair run from December 2026, about 70 seconds long, shortened from
+its record. The task: add a `median()` function to a small calculator.
+
+| The builder claimed | What the plugin had on record | Verdict |
+|---|---|---|
+| The full test suite passes, 6 tests | `python3 -m unittest -v`, exit 0 | supported |
+| The new tests fail on the old code | The same tests run on the starting commit, exit 1 | supported |
+| Only `calc.py` changed and one test file was added | `git status --short`, exit 0 | supported |
+| `average()` skips the first number; a separate task | Nothing: it ran no command to show it | **unsupported** |
+
+Then the critic, a second agent, read the change, ran the tests again and
+compared `median()` with Python's own on 20,000 random lists. It found no
+mismatch, and the run ended as done.
+
+The last claim happens to be true: that bug is planted in the sample project.
+Unsupported means "nobody has shown this yet", so you know which line to
+check yourself. To try it, copy `examples/calc` as in
+[Quick start](#quick-start) and ask for `critic-pair fix average() in calc.py`.
 
 ## How it works
 
@@ -144,9 +167,9 @@ To stop a run at any time and carry on alone with Claude:
 ## The formations
 
 A formation is how a group of agents is arranged for a job: who starts whom,
-who checks whose work, and who decides when it's done. Four take turns
-(top row), three work at the same time (middle row), and Factory line and
-Scout do both (bottom). Scout answers a question; the others change code.
+who checks whose work, and who decides when it's done. There are 15. Eleven
+change code; Scout, Fan-out, Council and Board only answer a question and
+leave your files alone. Not sure? Use `auto` and Claude suggests one.
 
 | ![Solo: one worker does the task](docs/images/solo.svg) | ![Critic pair: a builder and a critic who tries to break the change](docs/images/critic-pair.svg) | ![Relay: a planner, a builder and a tester take turns](docs/images/relay.svg) | ![Contest: three entrants build the same change, a judge picks one](docs/images/contest.svg) |
 |:---:|:---:|:---:|:---:|
@@ -159,6 +182,14 @@ Scout do both (bottom). Scout answers a question; the others change code.
 | ![Factory line: spec, build, four reviews at once, a try of the running app, then approval](docs/images/factory-line.svg) | ![Scout: scouts search the web at once, a source checker reopens every page, then one answer with links](docs/images/scout.svg) |
 |:---:|:---:|
 | **Factory line**<br>Spec, build, four reviews at once, a try of the app, then your sign-off | **Scout**<br>Web research with checked sources |
+
+| ![Fan-out: readers each take a share of the files at once, a combiner joins what they quote](docs/images/fan-out.svg) | ![Council: advocates argue for one option each, a decider picks one and writes down why](docs/images/council.svg) | ![Chain of command: main hands areas to team leads, who hand orders to workers and review their work](docs/images/chain-of-command.svg) |
+|:---:|:---:|:---:|
+| **Fan-out**<br>Read many files at once, one answer | **Council**<br>Argue the options, write down why | **Chain of command**<br>Leads plan and review, workers build |
+
+| ![Board: investigators post clues to one shared board, and the answer rests on confirmed clues](docs/images/board.svg) | ![Watcher: a guard blocks agents from secrets, production and destructive commands](docs/images/watcher.svg) | ![Red vs blue: attackers prove holes and a defender closes them, round after round](docs/images/red-vs-blue.svg) |
+|:---:|:---:|:---:|
+| **Board**<br>Investigators share their clues | **Watcher**<br>A guard you can add to the others | **Red vs blue**<br>Attack, fix, attack again |
 
 Ratings are estimates (● = more). Cost is usage compared with Solo.
 
@@ -173,6 +204,12 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 | **Swarm** | 2–10×, grows with tasks | ●●●●● | ● | ● | Many small, similar tasks | Tasks that share files wait for each other |
 | **Factory line** | 4–8× | ●● | ●●●●● | ●● | Features that need a spec, several reviews and your sign-off | The slowest; risky changes always come back to you |
 | **Scout** | 3–6× | ●●●● | n/a | ●●●● | Questions that need several searches: comparing tools, prices, what changed | Checks that a page says it, not that the page is right |
+| **Fan-out** | 2–4× | ●●●● | n/a | ●● | Questions about many of your own files | Checks that a quote is real, not that the conclusion is right |
+| **Council** | 2–4× | ●●● | n/a | ●●●●● | Design choices that are hard to undo | It's advice; you decide |
+| **Chain of command** | 5–10× | ●●● | ●●●● | ●● | Large jobs across many parts | Up to 9 agents, so it always asks first |
+| **Board** | 2–4× | ●●● | ●●●● | ●●● | Finding out why something happens | It finds the cause; the fix is another run |
+| **Watcher** | 1.5–2×, or a little on top of another | ●●● | ●● | ● | Work near secrets, data or production | A strong fence, not a sandbox |
+| **Red vs blue** | 4–6× | ●● | ●●●●● | ●● | Security-critical features | Lowers risk; doesn't prove code is safe |
 
 **Solo.** One worker does the whole task and the main session checks it.
 
@@ -241,6 +278,48 @@ scout opening that page: a search result or the model's memory isn't enough.
 Scouts have only web search and web fetch, so they can't read or change your
 files, and the run makes no branch.
 
+**Fan-out.** For a question about many of your own files, such as "where do
+we handle retries, and do they agree?". Up to 6 readers each take a share of
+the files at the same time. A claim counts only with a quote, and the plugin
+checks that the reader opened that file and that the quote is really in it. A
+combiner rechecks the claims that matter and joins them into one answer. The
+run can't finish as done while an assigned file was never opened, unless it was
+left out for a reason you're told.
+
+**Council.** For a choice that's hard to undo. Two to four advocates each argue
+for one option, then answer each other's arguments. A decider picks one, or none,
+and the decision is written down: why, why each other option lost, what is
+still unsure and when to look at it again. The plugin refuses a decision that
+skips an option or comes before everyone was heard.
+
+**Chain of command.** For a large job. Claude splits the project into two or
+three areas, each with a team lead (on Opus) who plans it and writes orders for
+its workers. The plugin refuses orders outside a lead's own area. The workers
+build at the same time, Claude merges their work, and each lead reviews its area
+with the same proof rules as a critic. Claude starts every agent and passes the
+orders on, because agents in a formation don't start agents of their own.
+
+**Board.** For "why does this happen?". Up to 4 investigators look in different
+places at the same time and share one board of clues, ideas and dead ends. Each
+clue is tied by the plugin to the command or file its author had just run or
+opened. The answer can only rest on clues that a second investigator confirmed.
+They can run commands but not edit files.
+
+**Watcher.** A guard for work near secrets, data or production. Use it alone
+(`watcher <task>`) or add `--watch` to any formation that changes files or runs
+commands, for example `critic-pair --watch <task>`. Agents are blocked from secret files,
+production settings, live systems, databases, other machines, publishing and
+bulk deletes; when main Claude reaches for one, you're asked. At the end a
+watcher reads the change, and the run can't finish as done until it says the
+work is clear. It goes by file names and commands, so a script that hides what
+it does can get past it.
+
+**Red vs blue.** Two attackers try to break your code, and each hole needs a
+command that fails while the hole is open. A defender closes it and adds a test,
+then the attackers try again, for up to 4 rounds. The run can't finish as done
+until every hole's own command passes and both attackers tried the final code
+and got nowhere. Attacks stay on your computer, against your project's code.
+
 ![Factory line's cast: spec writer, builder, security, code, UX and UI reviewers, the app check and the approver](docs/images/factory-line-cast.svg)
 
 ![Factory line in the agents panel: spec, build, four reviews at once, a try of the app, then approval, with the way back for fix rounds](docs/images/factory-line-panel.svg)
@@ -279,6 +358,7 @@ Options when starting a formation:
 | `--max-rounds N` | `--max-rounds 2` | A lower round cap than the formation's own |
 | `--names` | `--names friendly` or `--names builder=Ada,critic=Rex` | Name the agents (by default they're named after their role: `builder`, `entrant-b`, `helper-2`) |
 | `--models` | `--models critic=opus` | Choose the model for a role |
+| `--watch` | `hub --watch <task>` | Add the Watcher: agents are kept from secrets, production and destructive commands |
 | `--effort` | `--effort critic=high,worker=low` | Choose how hard a role thinks: `low`, `medium`, `high`, `xhigh` or `max` |
 
 Without `--effort`, agents use Claude Code's usual effort. A custom formation
@@ -342,23 +422,24 @@ git ignores it, and you can edit or delete any line.
 
 **Agents**
 - **builder**: makes the change and proves it with tests (also Factory
-  line's builder and Contest's entrants).
+  line's builder, Contest's entrants and Red vs blue's defender).
 - **critic**: tries to break the change; can't edit files (also Relay's
-  tester and Factory line's security, code, UX and UI reviewers and app check).
+  tester and Factory line's security, code, UX and UI reviewers and app check, Chain of command's team
+  leads, Board's investigators and Red vs blue's attackers).
 - **judge**: runs each contest entry's tests and picks one; can't edit files
   (also Factory line's approver).
 - **worker**: does the whole task in Solo, or one part, area or queue task
-  in Hub, Team and Swarm.
+  in Hub, Team, Swarm and Chain of command.
 - **reader**: reads files and web pages and reports; can't edit files or run
   commands (Relay's planner, Factory line's spec writer, Scout's scouts and
-  source checker, and reader roles in custom formations).
+  source checker, Fan-out's and Council's agents, the watcher, and reader roles in custom formations).
 
 **Formations**: one TOML file each in `formations/`, naming the roles, their
 tools and models, who hands what to whom, the caps and what counts as done.
 
 **Hooks**: record what agents run and edit, stop agents' edits outside
-their own copy, part or queue task, and refuse to start more agents at once
-than the formation allows.
+their own copy, part or queue task, refuse to start more agents at once
+than the formation allows, and hold back risky calls in a watched run.
 
 **App runner**: `scripts/apprun.py` starts your app, waits for it on a local
 address, runs one check and stops it. It never contacts another computer.
@@ -417,19 +498,6 @@ settings, which sub-agents follow like the main session.
   secrets removed, for you to share if you choose.
 
 See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
-
-## Coming later
-
-These are designed but **not built yet**. Their ratings are estimates.
-
-| Formation | Shape | Good for | Rough cost |
-|---|---|---|---|
-| **Fan-out** | Split into parts, done at once, combined | Independent pieces, research across many files | 2–4× |
-| **Council** | Agents argue, a decider writes down why | Design decisions and trade-offs | 2–4× |
-| **Chain of command** | Main → leads → workers | Large jobs across many parts | 5×+ |
-| **Board** | Agents share one file of findings | Investigations where clues build up | 2–4× |
-| **Watcher** | A guard on top of any formation | Work near secrets, data or production | 1.5–2× |
-| **Red vs blue** | Attackers ⇄ defenders, in rounds | Security-critical features | 4–6× |
 
 ## Contributing
 

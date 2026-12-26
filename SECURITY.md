@@ -34,7 +34,13 @@ created or completed and when a teammate goes idle.
     its own part (hub, team) or outside the files of the queue task it holds
     (swarm);
   - a sub-agent running the plugin's `fm.py` for anything but taking and
-    finishing its own queue tasks.
+    finishing its own queue tasks, or reading and posting to the shared
+    board as itself (Board);
+  - with the Watcher on (the Watcher formation, or `--watch`), an agent
+    opening files that usually hold secrets or production settings, and
+    commands that touch them, delete in bulk, push, publish, deploy or
+    call another computer. When the main session tries one, you are asked
+    instead.
 
   They block nothing else.
 
@@ -54,5 +60,8 @@ backup and your existing status line command.
 - Choosing formations only from your request and project files reduces, but
   does not prevent, prompt injection. Review changes from runs that read
   outside content.
+- The Watcher matches file names and command text. It catches the usual
+  mistakes, not an agent that hides what it does, for example inside a
+  script. Don't rely on it to protect real production access.
 - Outside a git repo there is no separate branch; changes are made in place.
 - Always review the diff before merging a formation's branch.

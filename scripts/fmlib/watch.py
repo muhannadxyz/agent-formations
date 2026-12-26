@@ -20,7 +20,7 @@ SECRET_PATH = re.compile(
     r"|\.(?:pem|key|p12|pfx|jks|keystore|kdbx|tfvars|tfstate)$|(?:^|/)id_(?:rsa|dsa|ecdsa|ed25519)$"
     r"|(?:^|/)\.(?:aws|ssh|gnupg|kube|docker)(?:/|$)|(?:^|/)\.(?:netrc|npmrc|pypirc|pgpass)$"
     r"|(?:^|/)(?:secrets?|credentials?)(?:/|$|\.(?:json|ya?ml|toml|ini|env|txt|enc)$)"
-    r"|(?:^|/)service[-_]?account[^/]*\.json$", re.IGNORECASE)
+    r"|(?:^|/)[^/]*service[-_]?account[^/]*\.json$", re.IGNORECASE)
 LIVE_PATH = re.compile(
     r"(?:^|/)(?:prod|production)(?:/|[^/]*\.(?:ya?ml|json|env|toml|ini|conf|cfg|properties)$)"
     r"|(?:^|/)[^/]*[._-](?:prod|production)\.(?:ya?ml|json|env|toml|ini|conf|cfg|properties)$"

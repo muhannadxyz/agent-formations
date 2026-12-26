@@ -12,7 +12,8 @@ SYNC = REPO / "scripts" / "sync_panel_model.py"
 MODEL = REPO / "hooks" / "panel" / "model.js"
 FIXTURES = REPO / "tests" / "fixtures" / "panel"
 EXPORTS = sorted(["buildStory", "commandKind", "stateAt", "trustItems", "nowSentence", "scenePlan", "characterOf", "jobOf",
-                  "nameOf", "isSwarm", "plainFormation", "plural", "siteOf", "ICONS", "CARRIES"])
+                  "nameOf", "isSwarm", "plainFormation", "plural", "siteOf", "stationWord", "isWatcher",
+                  "STATION_ENGINES", "ICONS", "CARRIES"])
 
 
 def node_module(body):
