@@ -1,18 +1,21 @@
 # Agent Formations
 
-Agent Formations is a Claude Code plugin that lets you choose how your
-sub-agents and agent teams work together on a task: one worker alone, a
-builder checked by a critic, a plan handed down a relay, three attempts
-judged against each other,
-helpers splitting the work, a team that talks, a swarm emptying a queue, or a
-factory line of spec, build, reviews and your sign-off. You pick the formation by
-name (or let Claude suggest one), and the plugin runs it with caps, keeps the
-work on its own branch and records what every agent actually did.
+**The formations layer for Claude Code: how your agents line up and prove
+their work.**
+
+An agent that says "tests pass" may not have run them. Agent Formations is a
+Claude Code plugin that records every command your agents run and checks what
+they claim against that record. You pick how they work together: one worker
+alone, a builder checked by a critic, a plan handed down a relay, three
+attempts judged against each other, helpers splitting the work, a team that
+talks, a swarm emptying a queue, or a factory line of spec, build, reviews and
+your sign-off. Each run has caps and its own branch, and merging is your call.
 
 ![The cast: the lead, builder, critic, planner, judge, entrant and worker; Factory line's spec writer, security, code, UX and UI reviewers and approver; and the swarm bees](docs/images/cast.svg)
 
 ## Table of Contents
 
+- [A real run](#a-real-run)
 - [How it works](#how-it-works)
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -28,6 +31,27 @@ work on its own branch and records what every agent actually did.
 - [Contributing](#contributing)
 - [Updating](#updating)
 - [License](#license)
+
+## A real run
+
+A Critic pair run from December 2026, about 70 seconds long, shortened from
+its record. The task: add a `median()` function to a small calculator.
+
+| The builder claimed | What the plugin had on record | Verdict |
+|---|---|---|
+| The full test suite passes, 6 tests | `python3 -m unittest -v`, exit 0 | supported |
+| The new tests fail on the old code | The same tests run on the starting commit, exit 1 | supported |
+| Only `calc.py` changed and one test file was added | `git status --short`, exit 0 | supported |
+| `average()` skips the first number; a separate task | Nothing: it ran no command to show it | **unsupported** |
+
+Then the critic, a second agent, read the change, ran the tests again and
+compared `median()` with Python's own on 20,000 random lists. It found no
+mismatch, and the run ended as done.
+
+The last claim happens to be true: that bug is planted in the sample project.
+Unsupported means "nobody has shown this yet", so you know which line to
+check yourself. To try it, copy `examples/calc` as in
+[Quick start](#quick-start) and ask for `critic-pair fix average() in calc.py`.
 
 ## How it works
 
