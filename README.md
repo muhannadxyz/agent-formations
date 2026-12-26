@@ -4,8 +4,9 @@ Agent Formations is a Claude Code plugin that lets you choose how your
 sub-agents and agent teams work together on a task: one worker alone, a
 builder checked by a critic, a plan handed down a relay, three attempts
 judged against each other,
-helpers splitting the work, a team that talks, a swarm emptying a queue, or a
-factory line of spec, build, reviews and your sign-off. You pick the formation by
+helpers splitting the work, a team that talks, a swarm emptying a queue, a
+factory line of spec, build, reviews and your sign-off, or scouts
+researching a question on the web. You pick the formation by
 name (or let Claude suggest one), and the plugin runs it with caps, keeps the
 work on its own branch and records what every agent actually did.
 
@@ -144,8 +145,8 @@ To stop a run at any time and carry on alone with Claude:
 
 A formation is how a group of agents is arranged for a job: who starts whom,
 who checks whose work, and who decides when it's done. Four take turns
-(top row), three work at the same time (middle row), and Factory line does
-both (bottom).
+(top row), three work at the same time (middle row), and Factory line and
+Scout do both (bottom). Scout answers a question; the others change code.
 
 | ![Solo: one worker does the task](docs/images/solo.svg) | ![Critic pair: a builder and a critic who tries to break the change](docs/images/critic-pair.svg) | ![Relay: a planner, a builder and a tester take turns](docs/images/relay.svg) | ![Contest: three entrants build the same change, a judge picks one](docs/images/contest.svg) |
 |:---:|:---:|:---:|:---:|
@@ -155,9 +156,9 @@ both (bottom).
 |:---:|:---:|:---:|
 | **Hub**<br>Helpers each do a separate part | **Team**<br>Teammates own areas and talk | **Swarm**<br>Workers empty a queue of small tasks |
 
-| ![Factory line: spec, build, four reviews at once, then approval](docs/images/factory-line.svg) |
-|:---:|
-| **Factory line**<br>Spec, build, four reviews at once, then your sign-off |
+| ![Factory line: spec, build, four reviews at once, then approval](docs/images/factory-line.svg) | ![Scout: scouts search the web at once, a source checker reopens every page, then one answer with links](docs/images/scout.svg) |
+|:---:|:---:|
+| **Factory line**<br>Spec, build, four reviews at once, then your sign-off | **Scout**<br>Web research with checked sources |
 
 Ratings are estimates (● = more). Cost is usage compared with Solo.
 
@@ -171,6 +172,7 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 | **Team** | 3–7× | ●●● | ●●● | ●●●● | Work that needs discussion | The most expensive; needs agent teams |
 | **Swarm** | 2–10×, grows with tasks | ●●●●● | ● | ● | Many small, similar tasks | Tasks that share files wait for each other |
 | **Factory line** | 4–7× | ●● | ●●●●● | ●● | Features that need a spec, several reviews and your sign-off | The slowest; risky changes always come back to you |
+| **Scout** | 3–6× | ●●●● | n/a | ●●●● | Questions that need several searches: comparing tools, prices, what changed | Checks that a page says it, not that the page is right |
 
 **Solo.** One worker does the whole task and the main session checks it.
 
@@ -225,6 +227,15 @@ passes after the fix, for up to 2 fix rounds. An approver ticks each
 criterion with a passing command and says ready or needs you. Login,
 payments, migrations, CI or deploy files and new dependencies always need
 you. Nothing is merged until you type `approve`, and nothing is ever pushed.
+
+**Scout.** For a question, not a code change. Claude splits it into 3 to 6
+angles and shows you them; one scout per angle searches the web at the same
+time. A source checker, who isn't told which scout found what, reopens the
+pages and drops claims they don't support. You get one answer with links and
+a list of what stayed unsure. A claim counts only if the plugin recorded that
+scout opening that page: a search result or the model's memory isn't enough.
+Scouts have only web search and web fetch, so they can't read or change your
+files, and the run makes no branch.
 
 ![Factory line's cast: spec writer, builder, security, code, UX and UI reviewers, and the approver](docs/images/factory-line-cast.svg)
 
@@ -335,8 +346,8 @@ git ignores it, and you can edit or delete any line.
 - **worker**: does the whole task in Solo, or one part, area or queue task
   in Hub, Team and Swarm.
 - **reader**: reads files and web pages and reports; can't edit files or run
-  commands (Relay's planner, Factory line's spec writer, and reader roles in
-  custom formations).
+  commands (Relay's planner, Factory line's spec writer, Scout's scouts and
+  source checker, and reader roles in custom formations).
 
 **Formations**: one TOML file each in `formations/`, naming the roles, their
 tools and models, who hands what to whom, the caps and what counts as done.
@@ -392,7 +403,9 @@ settings, which sub-agents follow like the main session.
   `127.0.0.1` that only this computer can reach, answers only for the page and
   the run files, and stops after an hour unused (`view --file` skips it). The agents panel reads only the run files in
   `.formations/` and the git index, and sends nothing anywhere.
-- No telemetry and no calls to the internet. Run records stay in `.formations/` in
+- No telemetry, and the plugin itself makes no calls to the internet. Scout's
+  agents search and open web pages with Claude Code's own web tools; the
+  addresses and search words are recorded in `.formations/`. Run records stay in `.formations/` in
   your project, which ignores itself in git. `export` writes a copy with
   secrets removed, for you to share if you choose.
 

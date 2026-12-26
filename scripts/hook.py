@@ -985,6 +985,23 @@ def _bash_duration(fm, project: Path, run: dict, payload: dict, data: dict) -> N
         fm.save_run(project, run)
 
 
+def _web_data(tool, ti: dict, resp) -> dict:
+    """The address a WebFetch opened or the words a WebSearch looked for; never the page's text.
+
+    A fetch can "work" without opening the page: Claude Code hands a redirect to another site back
+    instead of following it, and a server can answer with an error page. Those get `opened: false`.
+    """
+    if tool == "WebSearch" and isinstance(ti.get("query"), str):
+        return {"query": ti["query"][:TEXT_MAX]}
+    if tool != "WebFetch" or not isinstance(ti.get("url"), str):
+        return {}
+    code = resp.get("code") if isinstance(resp, dict) else None
+    body = resp.get("result") if isinstance(resp, dict) else resp
+    bad = isinstance(code, int) and not isinstance(code, bool) and not 200 <= code < 300
+    moved = isinstance(body, str) and body.lstrip().startswith("REDIRECT DETECTED")
+    return {"url": ti["url"][:TEXT_MAX], "opened": resp is not None and not bad and not moved}
+
+
 def post_tool(fm, project: Path, payload: dict) -> None:
     tool = payload.get("tool_name")
     ti = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
@@ -1005,6 +1022,7 @@ def post_tool(fm, project: Path, payload: dict) -> None:
                     break
     if text is not None:
         data["text"] = text[:TEXT_MAX]
+    data.update(_web_data(tool, ti, resp))
     with fm.locked(project):
         run = fm.load_run(project)
         # a call that ran (it was allowed) may settle an unconfirmed match, as at PreToolUse
@@ -1043,6 +1061,7 @@ def post_tool_failure(fm, project: Path, payload: dict) -> None:
         data["file_path"] = rel
     if interrupted:
         data["interrupted"] = True
+    data.update(_web_data(tool, ti, None))
     with fm.locked(project):
         run = fm.load_run(project)
         aid, how = attribute(run, payload, project)

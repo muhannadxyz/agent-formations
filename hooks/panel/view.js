@@ -1,7 +1,7 @@
 // What the agents panel shows for one run, computed from the run's files with the
 // replay page's own functions (model.js), so the panel and the page always agree.
 import { buildStory, commandKind, stateAt, trustItems, nowSentence, scenePlan, characterOf, jobOf, nameOf, isSwarm,
-  plainFormation, ICONS, CARRIES } from "./model.js";
+  plainFormation, siteOf, ICONS, CARRIES } from "./model.js";
 
 const TONES = { ok: "ok", bad: "bad", warn: "warn" };
 const ENDED = { done: "Done", stopped: "Stopped", failed: "Failed" };
@@ -25,7 +25,7 @@ function layoutOf(live) {
   const plan = scenePlan(live).layout;
   if (plan === "swarm" || plan === "contest") { return plan; }
   // Factory line: agents by station, left to right.
-  if (live.engine === "line" && live.agents.some(a => Number.isInteger(a.station))) { return "line"; }
+  if ((live.engine === "line" || live.engine === "gather") && live.agents.some(a => Number.isInteger(a.station))) { return "line"; }
   // A Hub or Team always shows its lead, even with one or two agents.
   if (live.engine === "split") { return "hub"; }
   if (live.engine === "shared") { return "team"; }
@@ -142,7 +142,9 @@ function stepOf(e) {
   else if (d.tool_name === "Bash") {
     const kind = commandKind(d.command);
     words = kind ? "Ran the " + kind : "Ran: " + shortCommand(d.command);
-  } else if (d.tool_name && d.tool_name !== "Agent") words = "Used " + text(d.tool_name);
+  } else if (d.tool_name === "WebSearch") words = "Searched the web" + (d.query ? ": " + shortCommand(d.query) : "");
+  else if (d.tool_name === "WebFetch" && d.url) words = (d.opened === true ? "Opened " : "Could not open ") + siteOf(d.url);
+  else if (d.tool_name && d.tool_name !== "Agent") words = "Used " + text(d.tool_name);
   if (!words) return null;
   const step = { text: words, ts: typeof e.ts === "number" ? e.ts : 0 };
   if (failed) step.failed = true;
@@ -164,6 +166,8 @@ function taskOf(live, a, layout, summary) {
   if (kind === "critic" || role === "critic") return "Check the change and try to break it: " + summary;
   if (kind === "judge" || role === "judge") return "Compare the entries and pick one";
   if (role === "entrant" || /^entrant/.test(text(a.id))) return "Make an entry for: " + summary;
+  if (role === "source-check") return "Open the scouts' pages and check they say it: " + summary;
+  if (live.engine === "gather" && kind === "reader") return "Search one angle of: " + summary;
   if (kind === "reader") return "Read and report on: " + summary;
   return summary;
 }
@@ -248,6 +252,7 @@ function viewOf(live, events) {
     runId: text(live.id),
     formation,
     layout,
+    isResearch: live.engine === "gather",
     pill,
     isLive,
     startedTs: typeof live.started_ts === "number" ? live.started_ts : 0,

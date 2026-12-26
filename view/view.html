@@ -265,12 +265,13 @@
   var EDIT_TOOLS = { Edit: 1, Write: 1, NotebookEdit: 1, MultiEdit: 1 };
   var READ_TOOLS = { Read: 1, Grep: 1, Glob: 1, LS: 1 };
   var CHARACTERS = ["spec-writer", "security-review", "code-review", "ux-review", "ui-review", "builder", "critic",
-                    "judge", "entrant", "worker", "reader"];
+                    "judge", "entrant", "worker", "scout", "source-check", "reader"];
   var JOBS = { builder: "making the change", critic: "checking the fix", judge: "comparing the entries",
                entrant: "building an entry", worker: "doing the task", reader: "reading the code",
                bee: "taking jobs from the queue", "spec-writer": "writing the spec",
                "security-review": "checking for security problems", "code-review": "checking the code",
-               "ux-review": "checking how it feels to use", "ui-review": "checking how it looks" };
+               "ux-review": "checking how it feels to use", "ui-review": "checking how it looks",
+               scout: "searching the web", "source-check": "checking the sources" };
   var CARRIES = { change: "the fix", "proven findings": "problems found", entry: "entries" };
   var SHRINK_WORDS = { "fewer-rounds": "no more rounds", "drop-entry": "dropped an entry",
                        solo: "finishing solo", "fewer-workers": "fewer workers next round", "ask:solo": "asking you before dropping the critic", stop: "stopping here" };
@@ -285,6 +286,10 @@
   function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
   function capital(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
   function baseName(p) { return str(p).replace(/[\\/]+$/, "").split(/[\\/]/).pop(); }
+  function siteOf(url) {  // the site of a full web address, such as "example.com"
+    var m = /^[a-z]+:\/\/(?:[^\/?#@]*@)?(?:www\.)?([^\/?#:]+)/i.exec(str(url));
+    return m ? m[1].toLowerCase() : "a web page";
+  }
   function plainFormation(name) { return capital(str(name).replace(/[-_]+/g, " ").trim()) || "Formation"; }
 
   // Display only: the main session's own fm.py calls read as "fm <subcommand> ...".
@@ -428,6 +433,7 @@
           var why = str(d.reason);
           var what = /existing test/.test(why) ? "tried to edit a locked test" :
             /only the main session runs fm\.py/.test(why) ? "tried to run a command only the main session may run" :
+            /role may only use/.test(why) && !d.file_path ? "tried to use " + (str(d.tool_name) || "a tool") + ", which its role may not do" :
             /your part|your own folder|own copy|queue task|copy, not yours/.test(why) ?
               "tried to change " + (baseName(d.file_path) || "a file") + ", which is not one of its files" :
             "tried to change " + (baseName(d.file_path) || "a file") + ", which its role may not do";
@@ -482,7 +488,7 @@
     var agents = (live && live.agents) || [];
     var st = { agents: {}, doing: {}, round: 1, tests: { passed: 0, failed: 0, onPurpose: 0, last: null, runs: [] },
                claims: { proven: 0, unsupported: 0, contradicted: 0, reports: 0 }, notes: {},
-               lastCmd: {}, files: {}, result: null, lit: [] };
+               lastCmd: {}, files: {}, pages: [], result: null, lit: [] };
     var roleOf = {}, lastHandoffRole = null, idle = {};
     agents.forEach(function (a) { st.agents[a.id] = "waiting"; st.files[a.id] = []; roleOf[a.id] = a.role; });
     for (var k = 0; k <= pos && k < events.length; k++) {
@@ -529,6 +535,11 @@
         else if (kind) { st.doing[e.agent] = "running the " + kind; }
         else if (d.tool_name === "Bash") { st.doing[e.agent] = "running a command"; }
         else if (READ_TOOLS[d.tool_name]) { st.doing[e.agent] = "reading the code"; }
+        else if (d.tool_name === "WebSearch") { st.doing[e.agent] = "searching the web"; }
+        else if (d.tool_name === "WebFetch") {
+          st.doing[e.agent] = "reading " + siteOf(d.url);
+          if (d.opened === true && st.pages.indexOf(str(d.url)) < 0) { st.pages.push(str(d.url)); }
+        }
       }
     }
     if (follow && live) {  // at the live end, trust the current state file
@@ -572,8 +583,11 @@
   }
 
   function trustItems(st, live) {
-    var out = [], t = st.tests, c = st.claims;
-    if (t.last) {
+    var out = [], t = st.tests, c = st.claims, web = !!live && live.engine === "gather";
+    if (web) {
+      out.push({ key: "pages", status: st.pages.length ? "ok" : "info",
+                 text: st.pages.length ? plural(st.pages.length, "web page") + " opened" : "No web pages opened yet" });
+    } else if (t.last) {
       out.push({ key: "tests", status: t.last === "passed" ? "ok" : "bad",
                  text: "Tests " + t.last, sub: testsSub(t) });
     } else {
@@ -593,7 +607,9 @@
       out.push({ key: "claims", status: c.reports ? "ok" : "info",
                  text: c.reports ? "Every claim had proof" : "No reports yet" });
     }
-    if (live && live.branch) {
+    if (web && !live.branch) {
+      out.push({ key: "branch", status: "ok", text: "Your files untouched", sub: "scouts can only read the web" });
+    } else if (live && live.branch) {
       out.push({ key: "branch", status: "ok", text: "Your main branch untouched", sub: "work is on " + live.branch });
     } else {
       out.push({ key: "branch", status: "warn", text: "No separate branch", sub: "not a git repo" });
@@ -640,7 +656,7 @@
                  wire: entrants.length ? wire(entrants[0].role, judges[0].role) : -1 };
       }
     }
-    if (live && live.engine === "line") {
+    if (live && (live.engine === "line" || live.engine === "gather")) {
       var nums = [];
       agents.forEach(function (a) { if (typeof a.station === "number" && nums.indexOf(a.station) < 0) { nums.push(a.station); } });
       if (nums.length) {
@@ -748,6 +764,11 @@
     pointer: { x: 19, y: 12, rows: ["k....", "kk...", "kWk..", "kWWk.", "kWWWk", "kWkkk", "kk.k.", "....k"] },
     beret: { x: 5, y: 5, rows: ["......k.......", "...BBBBBBBB...", ".BBBBBBBBBBBB.", "BBBBBBBBBBBBBB"] },
     brush: { x: 20, y: 6, rows: [".q.", "qqq", "qqq", ".g.", ".g.", ".n.", ".n.", ".n.", ".n.", ".n.", ".N."] },
+    // Scout's scouts and source checker
+    explorer: { x: 5, y: 5, rows: ["....nnnnnn....", "...nnnnnnnn...", "...NNNNNNNN...", "nnnnnnnnnnnnnn"] },
+    spyglass: { x: 17, y: 13, rows: [".....gG", "...yyGG", ".nnyy..", "nnn....", "nn....."] },
+    visor: { x: 5, y: 7, rows: ["..ssssssssss..", ".ssssssssssss.", "SSSSSSSSSSSSSS"] },
+    checked: { x: 17, y: 11, rows: ["WWWWWW.", "WVVVVW.", "WWWWWWs", "WVVWss.", "sWWss..", "WssssW.", "WWssWW."] },
     crown: { x: 8, y: 5, rows: ["y..yy..y", "yyyyyyyy", "yryyyyry", "dddddddd"] }
   };
   // body, outline, light patch; then props drawn on top
@@ -763,6 +784,8 @@
     "code-review": { body: "#8e6ccf", line: "#4a3480", light: "#c4b0ee", props: ["codetag", "glass"] },
     "ux-review": { body: "#e07fae", line: "#8a3a62", light: "#f5bfd8", props: ["cap", "pointer"] },
     "ui-review": { body: "#e8c33e", line: "#8a6a10", light: "#f8e8a0", props: ["beret", "brush"] },
+    scout: { body: "#5fa8b8", line: "#22525e", light: "#a8dbe6", props: ["explorer", "spyglass"] },
+    "source-check": { body: "#b9a88f", line: "#5e4f38", light: "#e2d6c2", props: ["visor", "checked"] },
     lead: { body: "#e9774f", line: "#8a3a1c", light: "#f6b39a", props: ["crown"] },
     base: { body: "#9aa3ad", line: "#525a63", light: "#cfd5db", props: [] }
   };
@@ -1097,13 +1120,15 @@
   var LEAD_JOBS = { line: "runs the line, runs the checks, starts each station",
                     swarm: "fills the queue, starts the workers, runs the checks",
                     contest: "starts the entrants, then the judge, and runs the checks" };
+  var GATHER_JOB = "splits the question into angles, starts the scouts, writes the answer";
   function inCharge(live, plan) {
+    var web = live.engine === "gather";
     var box = el("div", "charge");
     box.setAttribute("aria-label", "Who is in charge");
     var you = el("div", "who you");
     var youText = el("span");
     youText.appendChild(el("b", null, "You"));
-    youText.appendChild(el("small", null, "approve, rework or reject"));
+    youText.appendChild(el("small", null, web ? "ask the question, get the answer" : "approve, rework or reject"));
     you.appendChild(youText);
     var lead = el("div", "who lead");
     var pic = el("span", "pic");
@@ -1111,7 +1136,7 @@
     lead.appendChild(pic);
     var leadText = el("span");
     leadText.appendChild(el("b", null, "Main Claude · lead"));
-    leadText.appendChild(el("small", null, LEAD_JOBS[plan.layout] || "starts each agent, runs the checks, writes the hand-off notes"));
+    leadText.appendChild(el("small", null, (web ? GATHER_JOB : LEAD_JOBS[plan.layout]) || "starts each agent, runs the checks, writes the hand-off notes"));
     lead.appendChild(leadText);
     box.appendChild(you);
     box.appendChild(el("span", "handover", "◀ hands over to"));
@@ -1122,7 +1147,8 @@
   var STATION_NAMES = { reader: "Spec", builder: "Build", critic: "Review", judge: "Approve", worker: "Work", entrant: "Build" };
   function station(live, stn, card) {
     var box = el("div", "station");
-    var head = el("h3", null, stn.n + " · " + (STATION_NAMES[stn.kind] || capital(str(stn.kind))));
+    var head = el("h3", null, stn.n + " · " + (live.engine === "gather" ? (stn.n === 1 ? "Search" : "Check sources")
+      : STATION_NAMES[stn.kind] || capital(str(stn.kind))));
     if (stn.ids.length > 1) { head.appendChild(el("span", "tag", "run at once")); }
     box.appendChild(head);
     var grid = el("div", "grid");
@@ -1268,6 +1294,10 @@
           var code = typeof d.exit_code === "number" ? "exit " + d.exit_code : "exit unknown";
           var cmd = e.agent === "main" ? shortCmd(str(d.command)) : str(d.command);
           return "ran " + cmd.split("\n")[0].slice(0, 120) + " -> " + code;
+        }
+        if (d.tool_name === "WebSearch" && d.query) { return "searched the web: " + str(d.query).slice(0, 120); }
+        if (d.tool_name === "WebFetch" && d.url) {
+          return (d.opened === true ? "opened " : "could not open ") + str(d.url).slice(0, 160);
         }
         if (d.failed) { return "tried " + str(d.tool_name) + (d.file_path ? " on " + d.file_path : "") + " - failed"; }
         if (EDIT_TOOLS[d.tool_name]) { return (d.tool_name === "Write" ? "wrote " : "edited ") + str(d.file_path); }
