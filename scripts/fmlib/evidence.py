@@ -27,7 +27,8 @@ def claim_file(k: int, file) -> str:
 def claim_quote(k: int, quote) -> str:
     if not isinstance(quote, str) or len(quote) > QUOTE_MAX or len(re.findall(r"\w", quote)) < QUOTE_MIN:
         raise FormationError(f"claim {k} quote must be a short piece of the file, copied exactly. "
-                             f"Fix: copy a line or two (at most {QUOTE_MAX} characters, more than a word).")
+                             f"Fix: copy the whole line that backs the claim, with the lines around it if it is "
+                             f"short (at most {QUOTE_MAX} characters, more than a word).")
     return quote
 
 

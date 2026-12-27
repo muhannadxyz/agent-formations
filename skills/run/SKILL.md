@@ -16,7 +16,9 @@ Arguments: `$ARGUMENTS`
 ## The tool
 
 Every command is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fm.py" <command>`,
-run from the project folder. Below, `fm` means that whole prefix. If
+run from the project folder. Below, `fm` means that whole prefix: write it out
+in full in every command. Never put it in a shell variable or alias; Claude
+Code can refuse a command it can't read before it runs. If
 `${CLAUDE_PLUGIN_ROOT}` is empty or the file is not there, the plugin root is
 the folder two levels above the folder holding this SKILL.md; use
 `python3 <root>/scripts/fm.py`.
@@ -187,7 +189,10 @@ Limits in every mode:
    `fm events --agent <id>` and set `"fact": <number>`; claims without one
    get `"fact": null`. A claim with a `source` (a web page) keeps it and needs
    no number: the plugin looks up the opened page. So does one with a `file` and
-   a `quote`. Keep `"expect": "fail"` on claims that have it. A
+   a `quote`. Never swap in another quote yourself: if one is refused, leave it
+   out and the claim stays unproven. Keep `"expect": "fail"` on claims that
+   have it. For "the plugin blocked my call", use the number of that agent's
+   `denied` event with `"status": "done", "expect": "blocked"`. A
    critic's finding is a `failed` claim; its command must have failed
    because of the problem. If the command passed and its output is the
    proof, add `"expect": "pass"` and read that output yourself. Use the

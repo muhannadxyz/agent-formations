@@ -305,7 +305,8 @@ only; nothing goes to the web.
    hit is not enough. End with claims in the quote format from your
    instructions, at most 12, the most useful first."
 4. **Hand-off notes.** Pass the claims on as they are, with `file` and
-   `quote`; the plugin finds the opened file and checks the quote. Drop
+   `quote`; the plugin finds the opened file and checks that the quote is in
+   it, not that it backs the whole claim: read that yourself. Drop
    "unsupported" and "contradicted" claims. The note lists the reader's files
    nobody opened.
 5. **Combiner** (`formations:reader`, its model). Give it the question and the

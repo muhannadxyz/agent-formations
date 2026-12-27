@@ -220,6 +220,44 @@ class TestChainOfCommand(RunCase):
         self.finish()  # team-lead-2 has no workers, so it has nothing to review
 
 
+class TestAfterTheFirstLiveRuns(RunCase):
+    def test_earlier_notes_are_kept(self):
+        self.start("council")
+        d = fm.run_dir(self.project, fm.active_id(self.project))
+        for text in ("first case", "answer", "last"):
+            self.note("advocate-a", {"status": "next", "text": text})
+        got = [(d / f"handoff-advocate-a{n}.md").read_text() for n in (".1", ".2", "")]
+        for text, note in zip(("first case", "answer", "last"), got):
+            self.assertIn(f"[next] {text}", note)
+
+    def test_a_block_is_proof_of_the_block_only(self):
+        self.start("watcher")
+        i = fm.log_event(self.project, "denied", {"tool_name": "Read", "file_path": ".env", "guard": "x", "reason": "x"},
+                         "worker")["i"]
+        ran = self.bash("worker", "true")
+        got, text = self.note("worker", {"status": "done", "text": "blocked", "fact": i, "expect": "blocked"},
+                              {"status": "done", "text": "tests pass", "fact": i},
+                              {"status": "done", "text": "blocked", "fact": ran, "expect": "blocked"},
+                              {"status": "done", "text": "blocked", "fact": None, "expect": "blocked"})
+        self.assertEqual(got, ["supported"] + ["unsupported"] * 3)
+        self.assertIn("this proves nothing else", text)
+        got, _ = self.note("watcher", {"status": "done", "text": "blocked", "fact": i, "expect": "blocked"})
+        self.assertEqual(got, ["unsupported"])  # another agent's block
+        self.refused("must be \"done\"", fm.write_handoff, "worker",
+                     [{"status": "failed", "text": "x", "fact": i, "expect": "blocked"}])
+
+    def test_the_record_counts_only_the_work(self):
+        self.start("solo")
+        self.bash("main", 'python3 "/p/scripts/fm.py" round 1')
+        self.bash("main", "python3 /p/scripts/fm.py coverage", 1)
+        self.bash("worker", "python3 -m unittest")
+        self.read("worker", "src/a.py")
+        for p in ("src/b.py", "/private/tmp/claims.json"):
+            fm.log_event(self.project, "tool", {"tool_name": "Write", "file_path": p}, "worker")
+        rec = self.finish()
+        self.assertEqual((rec["checks"], rec["files_touched"]), ({"passed": 1, "failed": 0}, ["src/b.py"]))
+
+
 class TestBoard(RunCase):
     def test_clues_need_proof_and_a_second_pair_of_eyes(self):
         self.start("board")
