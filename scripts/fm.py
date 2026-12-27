@@ -238,7 +238,7 @@ def _cmd_stop(args) -> int:
 
 def _warn_locked_tests(record: Path) -> None:
     try:
-        changed = json.loads(Path(record).read_text()).get("locked_tests_changed") or []
+        changed = json.loads(Path(record).read_text(encoding="utf-8")).get("locked_tests_changed") or []
     except (OSError, ValueError, AttributeError):
         return
     if changed:

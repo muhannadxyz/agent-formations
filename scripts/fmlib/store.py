@@ -467,7 +467,7 @@ def set_mode(project: Path, mode: str) -> None:
         raise FormationError(f"mode '{mode}' is unknown. Fix: use one of {', '.join(MODES)}.")
     _ensure_fdir(project)
     try:
-        settings = json.loads(_settings_path(project).read_text())
+        settings = json.loads(_settings_path(project).read_text(encoding="utf-8"))
         if not isinstance(settings, dict):
             settings = {}
     except (OSError, ValueError):
