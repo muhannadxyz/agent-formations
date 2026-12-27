@@ -196,7 +196,8 @@ Limits in every mode:
    critic's finding is a `failed` claim; its command must have failed
    because of the problem. If the command passed and its output is the
    proof, add `"expect": "pass"` and read that output yourself. Use the
-   agent id (`builder`, `helper-2`), never the run id. Write the list to a temp file outside the project and
+   agent id (`builder`, `helper-2`), never the run id. Write the list to a temp file outside the project with
+   the Write tool (Claude Code can refuse JSON inside a shell command) and
    run `fm handoff <id> --claims <file>`. Read the VERIFICATION part: facts
    win over claims. "contradicted" or "unsupported" means not done.
 2. **Cheap checks first.** Run the build, type checker, linter or the program
