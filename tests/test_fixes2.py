@@ -262,12 +262,12 @@ class TestAgentRules(unittest.TestCase):
     def test_no_tail_pipes_and_task_tools_loaded(self):
         running = (REPO / "skills" / "run" / "running.md").read_text()
         team = running.split("### Team", 1)[1].split("### Swarm", 1)[0]
-        for word in ("`tail`", "-q", "select:TaskCreate", "separate commands"):
+        for word in ("`tail`", "-q", "select:TaskCreate", "Don't commit"):
             self.assertIn(word, team, word)
         for name in ("builder", "worker"):
             text = (REPO / "agents" / f"{name}.md").read_text()
             self.assertIn("`tail`", text, name)
-            self.assertIn("separate commands", text, name)
+            self.assertRegex(text, "(?i)don't commit", name)  # the main session saves their work
 
 
 class TestSkillSafetyRules(unittest.TestCase):

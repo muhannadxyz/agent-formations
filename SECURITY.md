@@ -44,6 +44,11 @@ created or completed and when a teammate goes idle.
 
   They block nothing else.
 
+When agents work in their own copies of the project, the plugin commits their
+files there itself, on `formation/...` branches only. It turns the project's git
+hooks off for those commits, so nothing an agent changed in its copy runs as a
+hook. Your check commands run on the merged code instead.
+
 Hooks can't make you fully safe. An agent can still run any command your
 Claude Code permissions allow. The real safety net is that work happens on a
 separate branch (`formation/<run-id>`) or a separate worktree, never on your

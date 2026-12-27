@@ -1,8 +1,8 @@
 """Board (engine "board"): one shared list of clues, each tied to the last thing its agent really did.
 
 An investigator posts through `fm.py board post`, the only fm.py command besides `board read` that the hook
-lets it run. A clue or a dead end takes the agent's latest recorded step (a command it ran or a file it
-opened) as its proof; an idea needs none. The answer may rest only on clues another investigator confirmed.
+lets it run. A clue or a dead end takes a recorded step of its agent (a command it ran or a file it opened) as
+its proof: the one it names with `--fact`, or else its latest; an idea needs none. The answer may rest only on clues another investigator confirmed.
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from .tools import redact
 
 POST_KINDS = ("clue", "idea", "dead-end")
 POST_MAX = 500
+STEP_MAX = 400
 STEPS = ("Bash", "Read", "Grep", "Glob")
 _FM = re.compile(r"fm\.py")
 
@@ -32,21 +33,36 @@ def _last_step(events: list[dict], aid: str) -> dict | None:
             continue
         if e.get("kind") == "board":
             return None
-        d = e.get("data") or {}
-        if e.get("kind") == "tool" and d.get("tool_name") in STEPS and not _FM.search(str(d.get("command") or "")):
+        if _is_step(e, aid):
             return e
     return None
+
+
+def _is_step(e: dict, aid: str) -> bool:
+    d = e.get("data") or {}
+    return e.get("agent") == aid and e.get("kind") == "tool" and d.get("tool_name") in STEPS \
+        and not _FM.search(str(d.get("command") or ""))
+
+
+def recent_steps(project: Path, run: dict, who: str, n: int = 5) -> str:
+    """The agent's own last steps with their numbers, for `--fact`."""
+    aid = find_agent(run, who)["id"]
+    mine = [e for e in read_events(project, run["id"]) if _is_step(e, aid)][-n:]
+    return "\n".join(f"#{e['i']} {_step_words(e)}" for e in mine)
 
 
 def _step_words(ev: dict) -> str:
     d = ev["data"]
     if d.get("command"):
         code = d.get("exit_code")
-        return redact(f"`{str(d['command']).splitlines()[0][:160]}` -> exit {code if isinstance(code, int) else 'unknown'}")
+        cmd = " ; ".join(x.strip() for x in str(d["command"]).splitlines() if x.strip())
+        cmd = cmd if len(cmd) <= STEP_MAX else cmd[:STEP_MAX] + " ..."
+        return redact(f"`{cmd}` -> exit {code if isinstance(code, int) else 'unknown'}")
     return redact(f"{d['tool_name']} {d.get('file_path') or 'the code'}")
 
 
-def board_post(project: Path, who: str, kind: str, text: str, confirms: str | None = None) -> dict:
+def board_post(project: Path, who: str, kind: str, text: str, confirms: str | None = None,
+               fact: int | None = None) -> dict:
     text = redact(" ".join(str(text or "").split()))
     if kind not in POST_KINDS:
         raise FormationError(f"'{kind}' is not something to post. Fix: use {', '.join(POST_KINDS)}.")
@@ -56,7 +72,10 @@ def board_post(project: Path, who: str, kind: str, text: str, confirms: str | No
         run = load_run(project)
         board = _board(run)
         aid = find_agent(run, who)["id"]
-        ev = _last_step(read_events(project, run["id"]), aid)
+        events = read_events(project, run["id"])
+        ev = _last_step(events, aid) if fact is None else events[fact] if 0 <= fact < len(events) else None
+        if fact is not None and (ev is None or not _is_step(ev, aid)):
+            raise FormationError(f"#{fact} is not a step of yours. Fix: use a number `board read {aid}` lists under your steps.")
         if kind != "idea" and ev is None:
             raise FormationError(f"a {kind} needs proof: you have run or opened nothing since your last post. "
                                  "Fix: run the command that shows it, then post; or post it as an idea.")
@@ -132,4 +151,4 @@ def answer_missing(run: dict) -> str | None:
     return None
 
 
-__all__ = ["answer_missing", "board_answer", "board_post", "format_board"]
+__all__ = ["answer_missing", "board_answer", "board_post", "format_board", "recent_steps"]

@@ -245,11 +245,12 @@ Use it for `off`, for a switch, and when a limit is hit.
 1. `fm deadlines` gives `soft <s> hard <h>` in seconds.
 2. A step already running finishes. Do not start new steps.
 3. Tell any running agent (SendMessage, if it is still running) to stop: by
-   the soft deadline it may only read, run tests, commit to its own branch or
-   worktree, and give its claims.
+   the soft deadline it may only read, run tests and
+   give its claims.
 4. Write each agent's hand-off note (as above). Swarm: put each stopped
    worker's unfinished tasks back with `fm queue release <agent>`. At the hard deadline, stop the
-   agent (TaskStop), commit its work yourself on the run branch, and add a
+   agent (TaskStop), commit its work yourself on the run branch
+   (`fm copy save <agent>` if it has its own copy), and add a
    claim `{"status": "half-done", "text": "forced stop", "fact": null}`.
 5. The next formation starts only when every agent has stopped.
 

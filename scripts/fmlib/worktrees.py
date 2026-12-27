@@ -2,10 +2,18 @@
 mates, swarm workers): one git worktree and branch each."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .common import FormationError
-from .store import _git, _git_out, _locked, _no_links, fdir, is_git_repo, is_under, load_run, log_event, save_run
+from .parallel import covers
+from .store import (_git, _git_out, _locked, _no_links, fdir, find_agent, is_git_repo, is_under, load_run, log_event,
+                    save_run)
+
+# Files a test run or an install leaves behind: never part of an agent's work.
+BUILD_RE = re.compile(r"(^|/)(__pycache__|node_modules|\.pytest_cache|\.venv)/|\.pyc$")
+# Git hooks don't run for these commits: an agent could have changed one in its copy. The checks run after merging.
+NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
 
 
 def worktree_root(project: Path, rid: str) -> Path:
@@ -113,4 +121,83 @@ def remove_worktrees(project: Path, rid: str) -> list[str]:
         return removed
 
 
-__all__ = ["make_worktrees", "remove_worktrees", "worktree_root"]
+def _copy_of(project: Path, run: dict, who: str) -> tuple[str, dict]:
+    aid = find_agent(run, who)["id"]
+    w = (run.get("worktrees") or {}).get(aid)
+    if not w or not Path(w.get("root", w["path"])).is_dir():
+        raise FormationError(f"{aid} has no copy of the project. Fix: make the copies with `fm.py worktrees <run> <n>`.")
+    root = Path(w.get("root", w["path"]))
+    _safe_place(project, root)
+    if _git_out(root, "symbolic-ref", "--short", "HEAD") != w["branch"]:
+        raise FormationError(f"{aid}'s copy is not on its own branch {w['branch']}. Fix: switch it back, then try again.")
+    return aid, w
+
+
+def _own_files(run: dict, aid: str) -> list[str] | None:
+    """The files this agent was given (its part, or the queue tasks it finished); None means any file."""
+    if isinstance(run.get("queue"), list):
+        return [f for x in run["queue"] if x.get("worker") == aid and x.get("state") == "done"
+                for f in x.get("files", [])]
+    part = (run.get("parts") or {}).get(aid)
+    return part.get("files", []) if part else None
+
+
+def save_copy(project: Path, who: str, message: str | None = None) -> dict:
+    """Commit an agent's work in its own copy, on its own branch: only the files it was given.
+
+    Returns {"id", "commit" (None if there was nothing to save), "files", "left_out"}.
+    """
+    project = Path(project)
+    with _locked(project):
+        run = load_run(project)
+        aid, w = _copy_of(project, run, who)
+        root, prefix = w.get("root", w["path"]), (run.get("git_prefix") or "")
+        r = _git(root, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
+        if r is None or r.returncode != 0:
+            raise FormationError(f"could not read {aid}'s copy. Fix: run `git status` in {root} to see why.")
+        changed = [x[3:] for x in r.stdout.split("\0") if len(x) > 3]
+        own = _own_files(run, aid)
+
+        def is_own(p: str) -> bool:
+            if prefix and not p.startswith(prefix + "/"):
+                return False
+            rel = p[len(prefix) + 1:] if prefix else p
+            return own is None or any(covers(a, rel) for a in own)
+        changed = [p for p in changed if not BUILD_RE.search(p)]
+        files = [p for p in changed if is_own(p)]
+        out = {"id": aid, "commit": None, "files": files, "left_out": [p for p in changed if p not in files]}
+        if files:
+            names = [f":(top,literal){p}" for p in files]
+            text = " ".join(str(message or "work").split())[:200]
+            for args in (("add", "-A", "--", *names),
+                         (*NO_HOOKS, "commit", "-q", "-m", f"{aid}: {text}", "--", *names)):
+                r = _git(root, *args)
+                if r is None or r.returncode != 0:
+                    err = (r.stderr.strip() or r.stdout.strip()) if r is not None else "git not found"
+                    raise FormationError(f"could not save {aid}'s work ({err}). Fix: solve that in {root}, then try again.")
+            out["commit"] = _git_out(root, "rev-parse", "--short", "HEAD")
+        log_event(project, "copy-saved", out, aid)
+        return out
+
+
+def update_copy(project: Path, who: str) -> str:
+    """Bring the run branch (the merged work of all agents) into an agent's copy, for its next round."""
+    project = Path(project)
+    with _locked(project):
+        run = load_run(project)
+        aid, w = _copy_of(project, run, who)
+        root = w.get("root", w["path"])
+        if not run.get("branch"):
+            raise FormationError("this run has no branch to update from. Fix: start it in a git project.")
+        r = _git(root, *NO_HOOKS, "merge", "-q", "--no-edit", run["branch"])
+        if r is None or r.returncode != 0:
+            err = (r.stderr.strip() or r.stdout.strip()) if r is not None else "git not found"
+            _git(root, "merge", "--abort")
+            raise FormationError(f"could not bring {run['branch']} into {aid}'s copy ({err}). "
+                                 f"Fix: save its work first (`fm.py copy save {aid}`); if it still conflicts, ask the person.")
+        head = _git_out(root, "rev-parse", "--short", "HEAD") or ""
+        log_event(project, "copy-updated", {"commit": head}, aid)
+        return head
+
+
+__all__ = ["save_copy", "update_copy", "make_worktrees", "remove_worktrees", "worktree_root"]

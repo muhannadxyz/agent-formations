@@ -40,6 +40,11 @@ ASK_WORDS = {"migrations": "a database migration", "ci": "CI configuration", "de
 SCREEN_RE = re.compile(r"\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less|html?|erb|hbs|ejs|njk|liquid"
                        r"|swift|xib|storyboard|kt|dart)$|(^|/)(components?|views?|pages|screens|ui|templates)/",
                        re.IGNORECASE)
+# Page markup or styles written inside a code file, such as a login form in a .py file.
+MARKUP_RE = re.compile(r"</?(html|body|div|form|input|button|label|h[1-6]|p|span|table|ul|nav|main|section|style|img)\b[^<]*>",
+                       re.IGNORECASE)
+CODE_RE = re.compile(r"\.(py|rb|php|go|rs|java|cs|js|mjs|cjs|ts|ex|exs|pl|lua)$", re.IGNORECASE)
+TEST_RE = re.compile(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_|[._-](test|spec)\.")
 
 
 # ---------------------------------------------------------------------------
@@ -217,6 +222,23 @@ def changed_files(project: Path, run: dict) -> list[str]:
     return sorted(f for f in files if f and not f.startswith(".formations/"))
 
 
+def _changes_markup(project: Path, run: dict, files: list[str]) -> bool:
+    """Whether a changed line of a code file (not a test) holds page markup."""
+    code = [p for p in files if CODE_RE.search(p) and not TEST_RE.search(p)]
+    if not code:
+        return False
+    diff = _git_out(project, "diff", "-U0", "--relative", "--end-of-options", run["start_commit"], "--",
+                    *[f":(literal){p}" for p in code]) or ""
+    lines = [x[1:] for x in diff.splitlines() if x[:1] in "+-" and x[:3] not in ("+++", "---")]
+    for p in (_git_out(project, "ls-files", "--others", "--exclude-standard") or "").splitlines():
+        if p in code:
+            try:
+                lines += (Path(project) / p).read_text(encoding="utf-8", errors="replace")[:200_000].splitlines()
+            except OSError:
+                pass
+    return any(MARKUP_RE.search(x) for x in lines)
+
+
 def risk_report(project: Path, run: dict | None = None) -> dict:
     """Why the approver must hand this run to the person (empty = low risk), and whether screens changed."""
     run = run or load_run(project)
@@ -240,7 +262,8 @@ def risk_report(project: Path, run: dict | None = None) -> dict:
         reasons.append(f"{len(still)} proven finding(s) still open: " + ", ".join(f["id"] for f in still))
     if any(f.get("repeat") for f in run.get("findings") or []):
         reasons.append("a finding came back after it was fixed")
-    return {"files": files, "reasons": reasons, "screens": any(SCREEN_RE.search(p) for p in files)}
+    return {"files": files, "reasons": reasons, 
+            "screens": any(SCREEN_RE.search(p) for p in files) or _changes_markup(project, run, files)}
 
 
 # ---------------------------------------------------------------------------

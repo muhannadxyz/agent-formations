@@ -2,6 +2,7 @@
 import json
 import shutil
 import unittest
+from pathlib import Path
 
 from helpers import ProjectCase, deep, git, init_repo, run_cli
 from test_hook import HookCase
@@ -258,6 +259,96 @@ class TestAfterTheFirstLiveRuns(RunCase):
         self.assertEqual((rec["checks"], rec["files_touched"]), ({"passed": 1, "failed": 0}, ["src/b.py"]))
 
 
+class TestAfterTheSecondLiveRuns(RunCase):
+    def copies(self, name="chain-of-command", n=2):
+        self.start(name)
+        rid = fm.active_id(self.project)
+        return {w["id"]: w for w in fm.make_worktrees(self.project, rid, n)}
+
+    def test_the_plugin_saves_each_agents_own_files(self):
+        w = self.copies("hub")
+        fm.assign_parts(self.project, [{"agent": "helper-1", "task": "t", "files": ["src/"]},
+                                       {"agent": "helper-2", "task": "t", "files": ["web/"]}])
+        root = Path(w["helper-1"]["path"])
+        (root / "src/a.py").write_text("x = 1\n")
+        (root / "src/b.py").unlink()
+        (root / "src/new file.py").write_text("y = 1\n")
+        (root / "src/__pycache__").mkdir()
+        (root / "src/__pycache__/a.pyc").write_text("z")
+        (root / "web/c.js").write_text("changed\n")
+        hook = self.project / ".git/hooks/pre-commit"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        got = fm.save_copy(self.project, "helper-1", "the 'part'")
+        self.assertEqual((got["files"], got["left_out"]), (["src/a.py", "src/b.py", "src/new file.py"], ["web/c.js"]))
+        names = git(root, "show", "--name-only", "--format=%s", "HEAD").stdout.split("\n")
+        self.assertEqual(names[0], "helper-1: the 'part'")
+        self.assertNotIn("web/c.js", names)
+        self.assertIsNone(fm.save_copy(self.project, "helper-1")["commit"])
+        r = run_cli(self.project, "copy", "save", "helper-1", "helper-2")
+        self.assertIn("helper-2: nothing new to save", r.stdout)
+        self.assertIn("web/c.js", r.stderr)
+        git(root, "switch", "-q", "-c", "other")
+        self.refused("not on its own branch", fm.save_copy, "helper-1")
+        self.refused("has no copy", fm.save_copy, "helper-3")
+
+    def test_update_brings_the_merged_work_in(self):
+        w = self.copies("contest", 2)
+        a, b = sorted(w)
+        (Path(w[a]["path"]) / "src/a.py").write_text("x = 1\n")
+        self.assertIsNotNone(fm.save_copy(self.project, a)["commit"])
+        self.assertEqual(git(self.project, "merge", "-q", "--no-ff", w[a]["branch"], "-m", "m").returncode, 0)
+        self.assertEqual(run_cli(self.project, "copy", "update", b).returncode, 0)
+        self.assertEqual((Path(w[b]["path"]) / "src/a.py").read_text(), "x = 1\n")
+
+    def test_queue_done_saves_the_task(self):
+        git(self.project, "config", "user.name", "t")
+        git(self.project, "config", "user.email", "t@example.invalid")
+        w = self.copies("swarm", 1)["worker-1"]
+        fm.queue_add(self.project, [{"task": "fix a", "files": ["src/a.py"]}, {"task": "fix b", "files": ["src/b.py"]}])
+        root = Path(w["path"])
+        fm.queue_next(self.project, "worker-1")
+        (root / "src/a.py").write_text("x = 1\n")
+        self.assertEqual(run_cli(self.project, "queue", "done", "worker-1", "q1").returncode, 0)
+        self.assertEqual(git(root, "log", "-1", "--format=%s").stdout.strip(), "worker-1: q1 fix a")
+        fm.queue_next(self.project, "worker-1")
+        (root / "src/b.py").write_text("half\n")
+        self.assertEqual(run_cli(self.project, "queue", "done", "worker-1", "q2", "--failed").returncode, 0)
+        self.assertEqual(fm.save_copy(self.project, "worker-1")["left_out"], ["src/b.py"])
+
+    def test_a_clue_can_name_its_step(self):
+        self.start("board")
+        one = "investigator-1"
+        first = self.bash(one, "python3 -c \"\nfrom app import f\nassert f(3) == 3\n\"", 1)
+        self.bash(one, "python3 other.py")
+        other = self.bash("investigator-2", "ls")
+        p = fm.board_post(self.project, one, "clue", "f(3) gives 2", fact=first)
+        self.assertEqual(p["fact"], first)
+        self.assertIn("assert f(3) == 3", p["proof"])
+        self.refused("not a step of yours", fm.board_post, one, "clue", "x", None, other)
+        self.refused("not a step of yours", fm.board_post, one, "clue", "x", None, 9999)
+        out = run_cli(self.project, "board", "read", one).stdout
+        self.assertIn(f"#{first} `python3 -c", out)
+        self.assertNotIn(f"#{other} ", out)
+
+    def test_markup_in_a_code_file_is_a_screen_change(self):
+        for file, text, want in (("src/a.py", "PAGE = '<h1>Sign in</h1>'\n", True), ("src/new.py", "X = '<form>'\n", True),
+                                 ("src/a.py", "if a < b > c: pass\n", False), ("tests/test_x.py", "X = '<form>'\n", False)):
+            self.start("factory-line")
+            path = self.project / file
+            old = path.read_text() if path.exists() else None
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text)
+            self.assertEqual(fm.risk_report(self.project)["screens"], want, file)
+            path.write_text(old) if old is not None else path.unlink()
+            fm.stop_run(self.project, "stopped")
+
+    def test_notes_say_why_there_is_no_branch(self):
+        self.start("board")
+        self.assertIn("none (this run makes no branch)", self.note("investigator-1")[1])
+
+
 class TestBoard(RunCase):
     def test_clues_need_proof_and_a_second_pair_of_eyes(self):
         self.start("board")
@@ -398,11 +489,14 @@ class TestHooks(HookCase):
         self.sub("board", "investigator-1", "critic")
         base = f"python3 /x/scripts/fm.py --project {self.project} board"
         for ok in ("read investigator-1", "post investigator-1 clue 'empty input fails, exit 1'",
-                   "post investigator-1 clue 'seen too' --confirms b3"):
+                   "post investigator-1 clue 'seen too' --confirms b3",
+                   "post investigator-1 clue 'range(1, n) & attempts=3; $x `y` \"z\"' --fact 12 --confirms b3"):
             self.assertFalse(self.denied(self.call("Bash", {"command": f"{base} {ok}"})), ok)
         for bad in ("read investigator-2", "post investigator-2 clue 'x'", "answer --clues b1 --text-file x",
                     "post investigator-1 clue 'x' --confirms b3 && ls", "post investigator-1 fact 'x'",
-                    "post investigator-1 clue 'x' --text-file y"):
+                    "post investigator-1 clue 'x' --text-file y",
+                    "post investigator-1 clue \"'$(id)'\"", "post investigator-1 clue 'it's; id'", "post investigator-1 clue 'x\ny'",
+                    "post investigator-1 clue $'x'", "post investigator-1 clue 'x' --fact 1 --fact", "read investigator-1; id"):
             self.assertTrue(self.denied(self.call("Bash", {"command": f"{base} {bad}"})), bad)
         self.assertTrue(self.denied(self.pre("Edit", self.project / "app.py", **self.me)))
 

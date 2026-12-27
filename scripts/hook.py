@@ -701,10 +701,29 @@ def _mask_known_paths(cmd: str, project: Path | None) -> str:
     return cmd
 
 
+def _outside_single_quotes(cmd: str) -> str:
+    """The command without its single-quoted texts, which the shell takes as they are."""
+    out, quote = [], ""
+    for c in cmd:
+        if quote == "'":
+            if c == "'":
+                quote = ""
+            elif c in "\r\n":
+                out.append(c)
+            continue
+        if c == "'" and not quote:
+            quote = c
+            continue
+        if c == '"':
+            quote = "" if quote else c
+        out.append(c)
+    return "".join(out) + (quote if quote == "'" else "")
+
+
 def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> str | None:
     """Sub-agents may use fm.py only as `fm.py [--project P] queue next <me>`,
     `... queue done <me> <qN> [--failed] [--note TEXT]`, `... board read <me>` or
-    `... board post <me> <kind> TEXT [--confirms bN]`, alone on the line. Run state is the main session's."""
+    `... board post <me> <kind> TEXT [--confirms bN] [--fact N]`, alone on the line. Run state is the main session's."""
     if not (isinstance(payload.get("agent_id"), str) and payload.get("agent_id")):
         return None
     cmd = ti.get("command")
@@ -714,9 +733,13 @@ def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> s
             f"`python3 <...>/fm.py --project <folder> queue next {me}` or "
             f"`... queue done {me} <task id>` (optionally --failed --note \"why\"), alone on the line. "
             f"An investigator may run `... board read {me}` or `... board post {me} clue 'text'` "
-            "(plain words, no special characters).")
-    if CHAIN_CHARS & set(_mask_known_paths(cmd, project)):
-        return deny
+            "(optionally --confirms b3 --fact 12).")
+    known = _mask_known_paths(cmd, project)
+    if "'" not in str(project or "") + str(Path(__file__).resolve()):  # a path with a ' in it would hide where quotes end
+        known = _outside_single_quotes(known)
+    if CHAIN_CHARS & set(known):
+        return deny + (" This one was refused because something else is on the line. Run it alone, with no pipe, `&&`, "
+                       "`;` or redirect, and put the text in single quotes with no apostrophe in it.")
     try:
         toks = shlex.split(cmd)
     except ValueError:
@@ -731,9 +754,11 @@ def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> s
         return None
     if rest == ["board", "read", me]:
         return None
-    if rest[:3] == ["board", "post", me] and len(rest) in (5, 7) and rest[3] in ("clue", "idea", "dead-end") \
-            and not rest[4].startswith("-") and (len(rest) == 5 or (rest[5] == "--confirms" and re.fullmatch(r"b\d+", rest[6]))):
-        return None
+    if rest[:3] == ["board", "post", me] and len(rest) in (5, 7, 9) and rest[3] in ("clue", "idea", "dead-end") \
+            and not rest[4].startswith("-"):
+        opts = {"--confirms": r"b\d+", "--fact": r"\d+"}
+        if all(k in opts and re.fullmatch(opts[k], v) for k, v in zip(rest[5::2], rest[6::2])):
+            return None
     if rest[:2] == ["queue", "done"] and len(rest) >= 4 and rest[2] == me and QID_RE.match(rest[3]):
         tail = rest[4:]
         if tail[:1] == ["--failed"]:

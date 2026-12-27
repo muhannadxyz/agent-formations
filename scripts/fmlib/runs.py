@@ -340,7 +340,8 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
         L = [f"# Hand-off note: {label}", "",
              f"Run {run['id']} ({run['formation']}), task: {run['task']}", "",
              "## FACTS", "", "Written from recorded events; the agent did not write this part.", "",
-             f"- Branch: {branch or 'none (not a git repo)'}" + (" (its own copy)" if wt else ""),
+             f"- Branch: {branch or ('none (this run makes no branch)' if is_git_repo(project) else 'none (not a git repo)')}"
+             + (" (its own copy)" if wt else ""),
              f"- Start commit: {start or 'none'}",
              f"- End commit: {end_commit or 'none'}"]
         # a run without a branch changes nothing itself of its own, so a git diff would only show the person's own edits

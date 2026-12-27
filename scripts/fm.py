@@ -308,6 +308,20 @@ def _cmd_worktrees(args) -> int:
     return 0
 
 
+def _cmd_copy(args) -> int:
+    if args.action == "update":
+        for who in args.agents:
+            print(f"{who}: now at {update_copy(args.project, who)}")
+        return 0
+    for who in args.agents:
+        r = save_copy(args.project, who, args.note)
+        print(f"{r['id']}: " + (f"saved {len(r['files'])} file(s) as {r['commit']}" if r["commit"] else "nothing new to save"))
+        if r["left_out"]:
+            print(f"warning: not saved, because {r['id']} was not given these files: {', '.join(r['left_out'][:20])}",
+                  file=sys.stderr)
+    return 0
+
+
 def _cmd_events(args) -> int:
     run = load_run(args.project, args.run)
     who = find_agent(run, args.agent)["id"] if args.agent else None
@@ -361,7 +375,11 @@ def _cmd_decide(args) -> int:
 
 def _cmd_board(args) -> int:
     if args.action == "read":
-        print(format_board(load_run(args.project)))
+        run = load_run(args.project)
+        print(format_board(run))
+        steps = recent_steps(args.project, run, args.agent) if args.agent else ""
+        if steps:
+            print(f"\nYour last steps, for --fact:\n{steps}")
         return 0
     if args.action == "answer":
         clues = [c.strip() for c in (args.clues or "").split(",") if c.strip()]
@@ -372,7 +390,7 @@ def _cmd_board(args) -> int:
     if not (args.agent and args.kind and args.text):
         raise FormationError("a post needs an agent, a kind and a text. "
                              "Fix: `fm.py board post investigator-1 clue 'what you saw'`.")
-    p = board_post(args.project, args.agent, args.kind, args.text, args.confirms)
+    p = board_post(args.project, args.agent, args.kind, args.text, args.confirms, args.fact)
     print(f"{p['id']} posted" + (f", proof: #{p['fact']} {p['proof']}" if p["proof"] else ""))
     return 0
 
@@ -434,6 +452,10 @@ def _cmd_queue(args) -> int:
             raise FormationError(f"say which task. Fix: `fm.py queue done {args.arg} q1`.")
         item = queue_done(args.project, args.arg, args.qid, args.failed, args.note)
         print(f"{item['id']}: {item['state']}")
+        run = load_run(args.project)
+        who = find_agent(run, args.arg)["id"]
+        if item["state"] == "done" and who in (run.get("worktrees") or {}):
+            save_copy(args.project, who, f"{item['id']} {item['task']}")
         return 0
     back = queue_release(args.project, args.arg)
     print(f"back in the queue: {', '.join(back) if back else 'nothing'}")
@@ -635,6 +657,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--remove", action="store_true", help="remove the worktrees, keeping their branches")
     p.set_defaults(func=_cmd_worktrees)
 
+    p = sub.add_parser("copy", help="commit agents' work in their own copies (save), or bring the merged work in (update)")
+    p.add_argument("action", choices=("save", "update"))
+    p.add_argument("agents", nargs="+", metavar="agent")
+    p.add_argument("--note", metavar="TEXT", help="save: what the work is, for the commit message")
+    p.set_defaults(func=_cmd_copy)
+
     p = sub.add_parser("events", help="list a run's events, to find fact numbers for hand-off claims")
     p.add_argument("--agent", help="only this agent's events (id, name or label)")
     p.add_argument("--run", help="run id (default: the active run)")
@@ -665,6 +693,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("kind", nargs="?", help="post: clue, idea or dead-end")
     p.add_argument("text", nargs="?", help="post: one short text")
     p.add_argument("--confirms", help="post: the clue this one confirms, such as b3")
+    p.add_argument("--fact", type=int, metavar="N", help="post: the step that proves it (default: your latest)")
     p.add_argument("--clues", help="answer: the clues it rests on, comma separated")
     p.add_argument("--text-file", metavar="PATH", help="answer: read it from this UTF-8 text file")
     p.set_defaults(func=_cmd_board)
