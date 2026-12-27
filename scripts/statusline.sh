@@ -5,7 +5,8 @@
 # If FORMATIONS_WRAP holds another status line command, that command gets the
 # same JSON and its output follows on the same line.
 input=$(cat)
-dir=$(printf '%s' "$input" | python3 -I -c '
+here=$(cd "$(dirname "$0")" && pwd)
+dir=$(printf '%s' "$input" | sh "$here/python.sh" -I -c '
 import json, sys
 try:
     print((json.load(sys.stdin).get("workspace") or {}).get("current_dir") or "")
@@ -14,8 +15,7 @@ except Exception:
 if [ -n "$dir" ]; then
   cd "$dir" 2>/dev/null || true
 fi
-here=$(cd "$(dirname "$0")" && pwd)
-ours=$(python3 "$here/fm.py" statusline 2>/dev/null)
+ours=$(sh "$here/python.sh" "$here/fm.py" statusline 2>/dev/null)
 theirs=""
 if [ -n "$FORMATIONS_WRAP" ]; then
   theirs=$(printf '%s' "$input" | sh -c "$FORMATIONS_WRAP" 2>/dev/null | head -n 1)

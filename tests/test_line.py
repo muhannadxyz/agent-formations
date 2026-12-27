@@ -96,12 +96,12 @@ class LineRun(ProjectCase):
 
     def handoff(self, agent, claims):
         path = self.project.parent / f"claims-{agent}.json"
-        path.write_text(json.dumps(claims))
-        return fm.write_handoff(self.project, agent, json.loads(path.read_text()))
+        path.write_text(json.dumps(claims), encoding="utf-8")
+        return fm.write_handoff(self.project, agent, json.loads(path.read_text(encoding="utf-8")))
 
     def commit(self, rel, text, msg="change"):
         (self.project / rel).parent.mkdir(parents=True, exist_ok=True)
-        (self.project / rel).write_text(text)
+        (self.project / rel).write_text(text, encoding="utf-8")
         git(self.project, "add", "-A")
         git(self.project, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", msg)
 
@@ -112,7 +112,7 @@ class TestFindings(LineRun):
         self.assertEqual((run["findings"], run["base_branch"]), ([], "main"))
         bad = bash(self.project, "code-review", "pytest -q tests/test_new.py", 1)
         note = self.handoff("code-review", [{"status": "failed", "text": "empty input crashes", "fact": bad}])
-        self.assertIn("f1 open: empty input crashes", note.read_text())
+        self.assertIn("f1 open: empty input crashes", note.read_text(encoding="utf-8"))
         self.assertEqual([f["id"] for f in fm.open_findings(fm.load_run(self.project))], ["f1"])
         with self.assertRaises(fm.FormationError) as e:
             fm.stop_run(self.project, "done")
@@ -122,20 +122,20 @@ class TestFindings(LineRun):
         self.assertEqual(len(fm.open_findings(fm.load_run(self.project))), 1)
         good = bash(self.project, "code-review", "pytest -q tests/test_new.py", 0)
         note = self.handoff("code-review", [{"status": "done", "text": "fixed", "fact": good}])
-        self.assertIn(f"f1 closed by #{good}", note.read_text())
+        self.assertIn(f"f1 closed by #{good}", note.read_text(encoding="utf-8"))
         self.assertEqual(fm.open_findings(fm.load_run(self.project)), [])
         fm.set_agent(self.project, "app-check", "stopped", "no app to start")
-        record = json.loads(fm.stop_run(self.project, "done").read_text())
+        record = json.loads(fm.stop_run(self.project, "done").read_text(encoding="utf-8"))
         self.assertEqual(record["findings"][0]["state"], "closed")
 
     def test_unproven_findings_never_open(self):
         ok = bash(self.project, "security-review", "grep -rn password .", 0)
         note = self.handoff("security-review", [{"status": "failed", "text": "secret in code", "fact": ok}])
-        self.assertIn("not proven", note.read_text())
+        self.assertIn("not proven", note.read_text(encoding="utf-8"))
         self.assertEqual(fm.load_run(self.project)["findings"], [])
         note = self.handoff("security-review", [{"status": "failed", "text": "secret in code", "fact": ok,
                                                  "expect": "pass"}])
-        self.assertIn("read it before acting", note.read_text())
+        self.assertIn("read it before acting", note.read_text(encoding="utf-8"))
         self.assertEqual(len(fm.open_findings(fm.load_run(self.project))), 1)
 
     def test_builder_claims_never_open_findings(self):
@@ -170,7 +170,7 @@ class TestFindings(LineRun):
         self.handoff("code-review", [{"status": "done", "text": "colour ok", "fact": other, "closes": "f1"}])
         self.assertEqual(len(fm.open_findings(fm.load_run(self.project))), 1)  # not its finding
         note = self.handoff("ui-review", [{"status": "done", "text": "colour ok", "fact": fresh, "closes": "f1"}])
-        self.assertIn(f"f1 closed by #{fresh} (ui-review's re-check)", note.read_text())
+        self.assertIn(f"f1 closed by #{fresh} (ui-review's re-check)", note.read_text(encoding="utf-8"))
         self.assertEqual(fm.open_findings(fm.load_run(self.project)), [])
 
     def test_closes_needs_a_passing_run_after_the_finding(self):
@@ -237,13 +237,13 @@ class TestDecision(LineRun):
         self.assertEqual(git(self.project, "branch", "--show-current").stdout.strip(), "main")
         self.assertTrue((self.project / "feature.py").exists())
         self.assertIn(f"Merge formation/{self.rid}", git(self.project, "log", "-1", "--format=%s").stdout)
-        record = json.loads((fm.run_dir(self.project, self.rid) / "record.json").read_text())
+        record = json.loads((fm.run_dir(self.project, self.rid) / "record.json").read_text(encoding="utf-8"))
         self.assertEqual(record["decision"]["choice"], "approved")
         self.assertEqual(record["end_commit"], git(self.project, "rev-parse", f"formation/{self.rid}").stdout.strip())
 
     def test_approve_refuses_uncommitted_changes(self):
         self.finish()
-        (self.project / "app.py").write_text("x = 2\n")
+        (self.project / "app.py").write_text("x = 2\n", encoding="utf-8")
         r = run_cli(self.project, "approve", self.rid)
         self.assertEqual(r.returncode, 1)
         self.assertIn("uncommitted", r.stderr)
@@ -287,9 +287,9 @@ class TestPanel(LineRun):
         import subprocess
         d = fm.run_dir(self.project, self.rid)
         js = (f"import {{ buildView, parseEvents }} from {json.dumps(VIEW_JS.as_uri())};\n"
-              f"const v = buildView({(d / 'run.json').read_text()}, parseEvents({json.dumps((d / 'events.jsonl').read_text())}));\n"
+              f"const v = buildView({(d / 'run.json').read_text(encoding='utf-8')}, parseEvents({json.dumps((d / 'events.jsonl').read_text(encoding='utf-8'))}));\n"
               "process.stdout.write(JSON.stringify(v));")
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20)
+        r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         view = json.loads(r.stdout)
         self.assertEqual(len(view["agents"]), 8)

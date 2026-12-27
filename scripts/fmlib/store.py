@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import contextlib
-import fcntl
+import errno
 import json
 import os
 import re
@@ -15,6 +15,12 @@ from pathlib import Path
 from .common import FormationError, _pos_int
 from .formations import NAME_RE
 from .planning import AGENT_STATES
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 
 # ---------------------------------------------------------------------------
 # Run files
@@ -160,6 +166,30 @@ def run_problems(project: Path, run, rid: str) -> list[str]:
     return out
 
 
+def _lock_file(fh) -> None:
+    """Wait until this process alone holds the lock file (`_unlock_file`, or closing it, lets go)."""
+    if fcntl is not None:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        return
+    while True:  # msvcrt's own waiting lock gives up after ten tries, one second apart
+        try:
+            fh.seek(0)  # the lock covers the byte at the current position
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            return
+        except OSError as e:
+            if e.errno not in (errno.EACCES, errno.EDEADLK):
+                raise
+            time.sleep(0.02)
+
+
+def _unlock_file(fh) -> None:
+    if fcntl is not None:
+        fcntl.flock(fh, fcntl.LOCK_UN)
+        return
+    fh.seek(0)
+    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 @contextlib.contextmanager
 def _locked(project: Path, create: bool = False):
     """Process-wide, re-entrant lock on .formations/ (hooks may run in parallel).
@@ -179,13 +209,25 @@ def _locked(project: Path, create: bool = False):
         load_run(project)  # raises the clear "no active run" error
     d = _ensure_fdir(project)
     with os.fdopen(_open_new(d / ".lock", os.O_WRONLY | os.O_APPEND), "a") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
+        _lock_file(fh)
         _LOCK_DEPTH = 1
         try:
             yield
         finally:
             _LOCK_DEPTH = 0
-            fcntl.flock(fh, fcntl.LOCK_UN)
+            _unlock_file(fh)
+
+
+def _replace(tmp, path) -> None:
+    """os.replace, waiting up to two seconds on Windows, which refuses while another program (the live
+    view, a virus scanner) has the file open."""
+    for _ in range(100 if os.name == "nt" else 0):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            time.sleep(0.02)
+    os.replace(tmp, path)
 
 
 def _write_atomic(path: Path, text: str) -> None:
@@ -193,9 +235,9 @@ def _write_atomic(path: Path, text: str) -> None:
     _no_links(path.parent)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
-        os.replace(tmp, path)
+        _replace(tmp, path)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -233,7 +275,7 @@ def active_id(project: Path) -> str | None:
         return None
     p = fdir(project) / "active"
     try:
-        rid = p.read_text().strip()
+        rid = p.read_text(encoding="utf-8").strip()
     except OSError:
         return None
     return rid if is_run_id(rid) else None
@@ -364,7 +406,7 @@ def log_event(project: Path, kind: str, data: dict, agent: str | None = None, ri
         events = read_events(project, run["id"])
         ev = {"i": len(events), "t": _now_iso(), "ts": round(time.time(), 3), "kind": kind,
               "agent": agent, "round": run.get("round", 1), "data": data or {}}
-        with os.fdopen(_open_new(d / "events.jsonl", os.O_WRONLY | os.O_APPEND), "a", encoding="utf-8") as fh:
+        with os.fdopen(_open_new(d / "events.jsonl", os.O_WRONLY | os.O_APPEND), "a", encoding="utf-8", newline="\n") as fh:
             fh.write(json.dumps(ev) + "\n")
         events.append(ev)
         _write_atomic(d / "events.js", js_dump("FORMATION_EVENTS", events))
@@ -414,7 +456,7 @@ def get_mode(project: Path) -> str:
     if formations_tracked(project):
         return "suggest"
     try:
-        mode = json.loads(_settings_path(project).read_text()).get("mode")
+        mode = json.loads(_settings_path(project).read_text(encoding="utf-8")).get("mode")
     except (OSError, ValueError, AttributeError):
         mode = None
     return mode if mode in MODES else "suggest"
@@ -425,7 +467,7 @@ def set_mode(project: Path, mode: str) -> None:
         raise FormationError(f"mode '{mode}' is unknown. Fix: use one of {', '.join(MODES)}.")
     _ensure_fdir(project)
     try:
-        settings = json.loads(_settings_path(project).read_text())
+        settings = json.loads(_settings_path(project).read_text(encoding="utf-8"))
         if not isinstance(settings, dict):
             settings = {}
     except (OSError, ValueError):
@@ -440,7 +482,8 @@ def set_mode(project: Path, mode: str) -> None:
 
 def _git(project: Path, *args: str) -> subprocess.CompletedProcess | None:
     try:
-        return subprocess.run(["git", "-C", str(project), *args], capture_output=True, text=True, timeout=30)
+        return subprocess.run(["git", "-C", str(project), *args], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=30)
     except (OSError, subprocess.TimeoutExpired):
         return None
 

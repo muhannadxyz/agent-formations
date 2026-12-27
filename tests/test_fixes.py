@@ -121,7 +121,7 @@ class TestStaleActive(ProjectCase):
 
     def test_corrupt_run_is_not_stale(self):
         rid = fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
-        (fm.run_dir(self.project, rid) / "run.json").write_text("{bad")
+        (fm.run_dir(self.project, rid) / "run.json").write_text("{bad", encoding="utf-8")
         r = run_cli(self.project, "off")
         self.assertEqual(r.returncode, 1)
         self.assertEqual(fm.active_id(self.project), rid)  # never thrown away silently
@@ -129,7 +129,7 @@ class TestStaleActive(ProjectCase):
 
 class TestClaimsNeedOwnToolFacts(ProjectCase):
     def verif(self, path):
-        return path.read_text().split("## VERIFICATION", 1)[1]
+        return path.read_text(encoding="utf-8").split("## VERIFICATION", 1)[1]
 
     def test_start_event_does_not_support(self):
         fm.start_run(self.project, "critic-pair", "t", "person", "", None, None, None)

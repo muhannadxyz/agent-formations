@@ -1,96 +1,45 @@
 # Agent Formations
 
-**The formations layer for Claude Code: how your agents line up and prove
-their work.**
+**Line up your Claude Code agents, and make them prove their work.**
 
-An agent that says "tests pass" may not have run them. Agent Formations is a
-Claude Code plugin that records every command your agents run and checks what
-they claim against that record. You pick one of 15 formations: one worker
-alone, a builder checked by a critic, attempts judged against each other,
-helpers splitting the work, a factory line of spec, build, reviews and your
-sign-off, attackers against a defender, a council on a hard choice, and more.
-Each run has caps, work that changes files stays on its own branch, and
-merging is your call.
+An agent that says "tests pass" may not have run them. This plugin records
+every command your agents run and checks their claims against that record.
+Pick one of 15 formations, from one worker alone to a full factory line. Work
+stays on its own branch, and merging is your call.
+
+<a name="agent-teams"></a>
+
+## Turn on agent teams first
+
+> [!IMPORTANT]
+> **The Team formation needs Claude Code's experimental agent teams, and they
+> are OFF by default.** Without them, Team runs as Hub: the helpers work, but
+> **they can't talk to each other**.
+>
+> **1.** Add this to `~/.claude/settings.json` (inside the outer `{ }` if the
+> file already has settings):
+>
+> ```json
+> {
+>   "env": {
+>     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+>   }
+> }
+> ```
+>
+> **2.** Restart Claude Code.
+>
+> **3.** Start it in the terminal with `claude`. Teammates can't message each
+> other in the desktop app yet.
+>
+> The other 14 formations work without this. While it's on, Claude may also
+> start teammates [outside this plugin](https://code.claude.com/docs/en/agent-teams).
 
 ![The cast: the lead, builder, critic, planner, judge, entrant and worker; Factory line's spec writer, security, code, UX and UI reviewers, app check and approver; the newer formations' combiner, advocate, decider, team lead, investigator, watcher, red and blue; and the swarm bees](docs/images/cast.svg)
 
-## Table of Contents
+## Install
 
-- [A real run](#a-real-run)
-- [How it works](#how-it-works)
-- [Installation](#installation)
-- [Quick start](#quick-start)
-- [The formations](#the-formations)
-- [Commands](#commands)
-- [Agents panel](#agents-panel)
-- [Lessons](#lessons)
-- [When something goes wrong](#when-something-goes-wrong)
-- [What's inside](#whats-inside)
-- [Making your own](#making-your-own)
-- [Safety and privacy](#safety-and-privacy)
-- [Contributing](#contributing)
-- [Updating](#updating)
-- [License](#license)
-
-## A real run
-
-A Critic pair run from December 2026, about 70 seconds long, shortened from
-its record. The task: add a `median()` function to a small calculator.
-
-| The builder claimed | What the plugin had on record | Verdict |
-|---|---|---|
-| The full test suite passes, 6 tests | `python3 -m unittest -v`, exit 0 | supported |
-| The new tests fail on the old code | The same tests run on the starting commit, exit 1 | supported |
-| Only `calc.py` changed and one test file was added | `git status --short`, exit 0 | supported |
-| `average()` skips the first number; a separate task | Nothing: it ran no command to show it | **unsupported** |
-
-Then the critic, a second agent, read the change, ran the tests again and
-compared `median()` with Python's own on 20,000 random lists. It found no
-mismatch, and the run ended as done.
-
-The last claim happens to be true: that bug is planted in the sample project.
-Unsupported means "nobody has shown this yet", so you know which line to
-check yourself. To try it, copy `examples/calc` as in
-[Quick start](#quick-start) and ask for `critic-pair fix average() in calc.py`.
-
-## How it works
-
-You give Claude a task and a formation, for example "critic-pair: fix the
-login bug". Before anything runs, Claude writes a few plain checks for what
-"done" means, finds the commands that prove them (your tests, build or
-linter) and asks you to agree. If Claude picked the formation, it also shows
-the plan: which agents, which models, how many rounds at most, and a rough
-cost compared with doing it alone.
-
-Once you say yes, the plugin starts a run. The work goes on a new branch,
-`formation/<run-id>`, so the branch you're on is never touched. Agents that
-work at the same time each get their own copy of the project (a git
-worktree), so they can't overwrite each other. The plugin commits their work there itself, on
-`formation/...` branches only and without running your git hooks; your checks
-run after the work is merged together.
-
-While the agents work, hooks record every command they run, its exit code
-and every file they edit. When an agent finishes, it writes a hand-off note
-with its claims ("tests pass", "this test fails on the old code"), and the
-plugin checks each claim against what was actually recorded. A claim with no
-matching proof is marked unsupported; a claim the record disagrees with is
-marked contradicted. Facts win.
-
-At the end, Claude merges the agents' work onto the run branch, runs the
-checks and tells you what happened. Merging into `main` is your call.
-
-## Installation
-
-Needs Claude Code, Python 3.11 or newer (`python3` on your `PATH`) and git.
-No other dependencies. The Team formation also needs Claude Code's agent
-teams (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`); without them it runs as Hub.
-Real agent teams only run in the terminal (`claude`) for now: in the Claude
-desktop app, teammates run as ordinary helpers, so Team works like Hub there.
-
-The plugin installs from this GitHub repository, which works as its own
-plugin marketplace. It isn't in Anthropic's plugin directory, so it won't
-appear when you browse plugins in Claude Code: add the marketplace first,
-then install. No GitHub account is needed.
+You need Claude Code, git and Python 3.11 or newer.
 
 Inside Claude Code:
 
@@ -99,79 +48,42 @@ Inside Claude Code:
 /plugin install formations@agent-formations
 ```
 
-Or from your terminal:
+Restart Claude Code, then run `/formations:run` to check it's loaded.
 
-```sh
-claude plugin marketplace add muhannadxyz/agent-formations
-claude plugin install formations@agent-formations
-```
-
-Then restart Claude Code and run `/formations:run` to check it's loaded.
-
-Or try a local copy for one session:
-
-```sh
-claude --plugin-dir /path/to/agent-formations
-```
+**On Windows:** install [Git for Windows](https://git-scm.com/downloads/win)
+and Python from [python.org](https://www.python.org/downloads/) first. The
+plugin uses the Git Bash that comes with Git, and finds Python as `py`,
+`python3` or `python`.
 
 ## Quick start
 
-1. **Open your project** in Claude Code. A git repo is best: that's what
-   gives each run its own branch. To try it first, copy `examples/calc` (a
-   tiny project with a planted bug) to a new folder, run `git init`, commit,
-   and open that.
-
-2. **Start a formation with a task:**
+1. **Start a formation with a task**, in a project that uses git:
 
    ```
    /formations:run critic-pair fix the rounding bug in invoice totals
    ```
 
-   Not sure which one? Let Claude pick:
+   Not sure which one? Use `auto` in place of the name and Claude suggests one.
 
-   ```
-   /formations:run auto add CSV export to the reports page
-   ```
+2. **Agree on what "done" means.** Claude shows its checks. Nothing starts
+   until you say yes.
 
-   You can also just ask in plain words, such as "have a builder and a
-   critic fix this", and Claude will use the plugin.
-
-3. **Agree on what "done" means.** Claude shows its checks (and the plan, if
-   it picked the formation). Nothing starts until you say yes.
-
-4. **Watch it run** (optional):
-
-   ```
-   /formations:run view
-   ```
-
-   The replay page shows who's in charge, every agent at its station and
-   what happened in each round:
+3. **Watch it** if you like, with `/formations:run view`:
 
    ![The replay page for a Factory line run: you hand over to main Claude as the lead, then spec, build, four reviews, a try of the running app and approval](docs/images/replay-page.png)
 
-5. **Read the summary.** Claude reports each agent's claims, whether the
-   recorded facts support them, and the branch the work is on.
-
-6. **Review and merge** when you're happy:
+4. **Review and merge** when you're happy:
 
    ```sh
    git diff main formation/<run-id>
    git switch main && git merge formation/<run-id>
    ```
 
-To stop a run at any time and carry on alone with Claude:
-
-```
-/formations:run off
-```
+`/formations:run off` stops a run at any time. To practise first, copy
+`examples/calc` (a tiny project with a planted bug) to a new folder and run
+`git init` and commit there.
 
 ## The formations
-
-A formation is how a group of agents is arranged for a job: who starts whom,
-who checks whose work, and who decides when it's done. There are 15. Eleven
-change code; Scout, Fan-out, Council and Board only answer a question and
-leave your files alone. Not sure? Use `auto` and Claude suggests one.
 
 | ![Solo: one worker does the task](docs/images/solo.svg) | ![Critic pair: a builder and a critic who tries to break the change](docs/images/critic-pair.svg) | ![Relay: a planner, a builder and a tester take turns](docs/images/relay.svg) | ![Contest: three entrants build the same change, a judge picks one](docs/images/contest.svg) |
 |:---:|:---:|:---:|:---:|
@@ -193,6 +105,12 @@ leave your files alone. Not sure? Use `auto` and Claude suggests one.
 |:---:|:---:|:---:|
 | **Board**<br>Investigators share their clues | **Watcher**<br>A guard you can add to the others | **Red vs blue**<br>Attack, fix, attack again |
 
+Scout, Fan-out, Council and Board answer a question and leave your files alone.
+The others change code.
+
+<details>
+<summary><b>Compare them: cost, speed and what each is good for</b></summary>
+
 Ratings are estimates (● = more). Cost is usage compared with Solo.
 
 | Formation | Cost | Speed | Catches bugs | Finds better ideas | Good for | Watch out for |
@@ -213,123 +131,73 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 | **Watcher** | 1.5–2×, or a little on top of another | ●●● | ●● | ● | Work near secrets, data or production | A strong fence, not a sandbox |
 | **Red vs blue** | 4–6× | ●● | ●●●●● | ●● | Security-critical features | Lowers risk; doesn't prove code is safe |
 
-**Solo.** One worker does the whole task and the main session checks it.
+</details>
 
-**Critic pair.** A builder makes the change; a fresh critic (on Opus by
-default, or Fable on risky work or when the builder is on Opus) tries to
-break it. A finding counts only with proof: a failing test,
-or a command and its output. The builder fixes proven problems, for up to 3
-rounds. If the same proven problem comes back twice, it stops and hands it
-to you.
+<details>
+<summary><b>How each one works</b></summary>
 
-**Relay.** A planner reads the code (it can't edit or run anything) and
-writes a numbered plan. A builder follows it, then a fresh tester (set up
-like the critic in Critic pair, and never shown the plan) tries to break
-the result with proof. The builder fixes proven problems, for up to 2
-rounds; the planner doesn't run again.
-
-**Contest.** Three entrants build the same change separately, each in its
-own copy of the project. A judge runs each entry's tests, reads the code only
-to break ties, and picks one with its reason.
-
-**Hub.** Claude splits the task into two or three parts and gives each
-helper its part and the files it owns. Helpers work at the same time and
-don't talk to each other. Claude merges their work and runs the checks.
-
-**Team.** The main session leads three teammates who message each other
-while they work. Each teammate owns an area of the project and asks its
-owner when something outside it needs changing. The lead hands out tasks on
-a shared task list when your Claude Code has the task tools, or directly in
-each teammate's instructions when it doesn't. Team needs Claude Code's
-experimental agent teams: set `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in
-your shell or your settings' `env`, then restart Claude Code. Without it,
-`/formations:run` tells you before anything starts, and Team runs as
-Hub if you agree. Real teams only run in the terminal for now; in the
-desktop app, teammates can't message each other, so the lead passes
-messages between them and Team works like Hub.
-
-**Swarm.** Claude breaks the work into many small tasks, each naming its
-files, and workers (on Haiku) keep taking the next one until the queue is
-empty: up to 24 workers in total, 6 at a time. Each worker takes at most 5
-tasks, then a fresh one takes its place. A worker that takes a task owns its
-files for the run, so two workers never edit the same file. Their branches
-are merged one at a time, with checks after every few, and a branch that
-breaks the checks is found and left out.
-
-**Factory line.** A software-factory line in one formation. A spec writer
-turns the request into numbered acceptance criteria; a builder builds it;
-the checks run; then four reviewers look at the change at the same time
-(security on Opus; code, UX and UI design on Sonnet, with UX and UI skipped
-when no screen files changed). Every finding must come with a command that
-fails because of the problem, and it stays open until that same command
-passes after the fix, for up to 2 fix rounds. Then the app check starts your
-app, uses it as a person would and stops it again; a run can't finish as done
-until that passes on the final code, or Claude tells you why the app can't be
-started. It uses a browser tool only if you already have one, and says so when
-it couldn't look at the screens. An approver ticks each
-criterion with a passing command and says ready or needs you. Login,
-payments, migrations, CI or deploy files and new dependencies always need
-you. Nothing is merged until you type `approve`, and nothing is ever pushed.
-
-**Scout.** For a question, not a code change. Claude splits it into 3 to 6
-angles and shows you them; one scout per angle searches the web at the same
-time. A source checker, who isn't told which scout found what, reopens the
-pages and drops claims they don't support. You get one answer with links and
-a list of what stayed unsure. A claim counts only if the plugin recorded that
-scout opening that page: a search result or the model's memory isn't enough.
-Scouts have only web search and web fetch, so they can't read or change your
-files, and the run makes no branch.
-
-**Fan-out.** For a question about many of your own files, such as "where do
-we handle retries, and do they agree?". Up to 6 readers each take a share of
-the files at the same time. A claim counts only with a quote, and the plugin
-checks that the reader opened that file and that the quote is really in it. A
-combiner rechecks the claims that matter and joins them into one answer. The
-run can't finish as done while an assigned file was never opened, unless it was
-left out for a reason you're told.
-
-**Council.** For a choice that's hard to undo. Two to four advocates each argue
-for one option, then answer each other's arguments. A decider picks one, or none,
-and the decision is written down: why, why each other option lost, what is
-still unsure and when to look at it again. The plugin refuses a decision that
-skips an option or comes before everyone was heard.
-
-**Chain of command.** For a large job. Claude splits the project into two or
-three teams: database, backend and frontend when the job touches all three, or
-the teams you name. Each has a team lead (on Opus) who plans its area and writes
-orders for its workers, usually two. The plugin refuses orders outside a lead's own area. The workers
-build at the same time, Claude merges their work, and each lead reviews its area
-with the same proof rules as a critic. Claude starts every agent and passes the
-orders on, because agents in a formation don't start agents of their own.
-
-**Board.** For "why does this happen?". Up to 4 investigators look in different
-places at the same time and share one board of clues, ideas and dead ends. Each
-clue is tied by the plugin to the command or file its author had just run or
-opened. The answer can only rest on clues that a second investigator confirmed.
-They can run commands but not edit files.
-
-**Watcher.** A guard for work near secrets, data or production. Use it alone
-(`watcher <task>`) or add `--watch` to any formation that changes files or runs
-commands, for example `critic-pair --watch <task>`. Agents are blocked from secret files,
-production settings, live systems, databases, other machines, publishing and
-bulk deletes; when main Claude reaches for one, you're asked. At the end a
-watcher reads the change, and the run can't finish as done until it says the
-work is clear. It goes by file names and commands, so a script that hides what
-it does can get past it.
-
-**Red vs blue.** Two attackers try to break your code, and each hole needs a
-command that fails while the hole is open. A defender closes it and adds a test,
-then the attackers try again, for up to 4 rounds. The run can't finish as done
-until every hole's own command passes and both attackers tried the final code
-and got nowhere. Attacks stay on your computer, against your project's code.
+- **Solo.** One worker does the task and the main session checks it.
+- **Critic pair.** A fresh critic tries to break the builder's change. A
+  finding counts only with a failing test or command. Up to 3 rounds.
+- **Relay.** A planner reads the code and writes a plan, a builder follows it,
+  and a tester who never saw the plan tries to break the result. Up to 2 rounds.
+- **Contest.** Three entrants build the same change separately. A judge runs
+  each one's tests and picks one.
+- **Hub.** Two or three helpers each get a part and the files they own. They
+  don't talk to each other; Claude merges their work.
+- **Team.** Three teammates each own an area and message each other while they
+  work. **Needs [agent teams](#agent-teams) turned on.**
+- **Swarm.** Up to 24 workers, 6 at a time, empty a queue of small tasks. Two
+  workers never edit the same file.
+- **Factory line.** Spec, build, then security, code, UX and UI reviews at
+  once, then a try of the running app. Each finding stays open until its own
+  failing command passes. Nothing is merged until you type `approve`, and
+  risky changes always come back to you.
+- **Scout.** Scouts search the web from 3 to 6 angles, and a source checker
+  reopens the pages. A claim counts only if a scout really opened that page.
+- **Fan-out.** Up to 6 readers share out your files. Each claim needs a quote
+  that the plugin finds in the file.
+- **Council.** Advocates each argue for one option, a decider picks, and the
+  reasons are written down.
+- **Chain of command.** Two or three team leads (database, backend and
+  frontend by default) plan their area, give orders to workers and review the
+  result.
+- **Board.** Up to 4 investigators share clues about why something happens.
+  The answer rests only on clues a second investigator confirmed.
+- **Watcher.** Keeps agents away from secrets, production and bulk deletes. Use
+  it alone, or add `--watch` to a formation that changes files or runs
+  commands. It goes by file names and commands, so it's a fence, not a sandbox.
+- **Red vs blue.** Two attackers prove holes and a defender closes them, for up
+  to 4 rounds. Attacks stay on your computer.
 
 ![Factory line's cast: spec writer, builder, security, code, UX and UI reviewers, the app check and the approver](docs/images/factory-line-cast.svg)
 
 ![Factory line in the agents panel: spec, build, four reviews at once, a try of the app, then approval, with the way back for fix rounds](docs/images/factory-line-panel.svg)
 
+</details>
+
+## How it proves things
+
+From a real Critic pair run that added a `median()` function:
+
+| The builder claimed | What the plugin had on record | Verdict |
+|---|---|---|
+| The full test suite passes, 6 tests | `python3 -m unittest -v`, exit 0 | supported |
+| The new tests fail on the old code | The same tests run on the starting commit, exit 1 | supported |
+| Only `calc.py` changed and one test file was added | `git status --short`, exit 0 | supported |
+| `average()` skips the first number; a separate task | Nothing: it ran no command to show it | **unsupported** |
+
+Unsupported means nobody has shown it yet, so you know which line to check
+yourself. Agents working at the same time each get their own copy of the
+project, so they can't overwrite each other.
+
 ## Commands
 
-Every command starts with `/formations:run`.
+Every command starts with `/formations:run`. The ones you'll use most are
+`<formation> <task>`, `auto <task>`, `view` and `off`.
+
+<details>
+<summary><b>All commands and options</b></summary>
 
 | Command | What it does |
 |---|---|
@@ -351,11 +219,6 @@ Every command starts with `/formations:run`.
 | `reject <run>` | Drop a finished run; its branch is kept |
 | `lessons` | Show the private lessons file: mistakes from earlier runs that agents are told about next time |
 
-With nothing after it, the command shows the current mode, the formations
-you can use and this list.
-
-Options when starting a formation:
-
 | Option | Example | What it does |
 |---|---|---|
 | `--max-rounds N` | `--max-rounds 2` | A lower round cap than the formation's own |
@@ -364,94 +227,28 @@ Options when starting a formation:
 | `--watch` | `hub --watch <task>` | Add the Watcher: agents are kept from secrets, production and destructive commands |
 | `--effort` | `--effort critic=high,worker=low` | Choose how hard a role thinks: `low`, `medium`, `high`, `xhigh` or `max` |
 
-Without `--effort`, agents use Claude Code's usual effort. A custom formation
-can also set `effort` on a role. Effort needs Claude Code 2.1.292 or later,
-and Claude Code decides whether it applies to Team teammates.
+`--effort` needs Claude Code 2.1.292 or later.
+
+</details>
 
 ## Agents panel
 
-In the Claude Code desktop app, a panel beside the chat shows the formation
-at work: who is working, who is waiting, what each agent is doing and what
-passes between them. Each formation has its own picture: a builder and critic
-trading the change, contest entrants and their judge, a hub's helpers with
-their folders, a team around a shared task list, a swarm of bees working
-through a queue. A one-line band above the prompt shows the round and the
-current step.
-
-In the desktop app the panel opens by itself once when a run starts. In the
-terminal it stays closed unless you ask for it (a note at the start of each
-run says `/formations:run panel`, recommended), and progress shows in the
-chat instead, one line as each station or group of agents starts and
-finishes. `/formations:run panel` opens or closes it anywhere, and so does
-the Agents panel button in the band. Factory line draws its stations left to
-right: spec, build, the reviews side by side, the app check, then approval, with the way
-back for fix rounds. Claude Code's own list of running agents (under the
-prompt in the terminal, the Background tasks pane in the desktop app) shows
-each agent too.
-
-The panel needs Claude Code 2.1.287 or later. It reads the run files in
-`.formations/` (and the git index, to skip a `.formations` folder that git
-tracks), sends nothing anywhere and shows no token or cost counts.
-
-## Lessons
-
-When a mistake costs a round and could happen again (a finding that came
-back after a fix, the same check failing twice, a claim the facts
-contradicted, or you correcting the work), Claude adds one line to
-`.formations/lessons.md` and tells you. At the start of later runs the agents
-it fits get those lessons. The file is yours: it stays on your machine,
-git ignores it, and you can edit or delete any line.
+A panel beside the chat shows who is working, who is waiting and what passes
+between them. In the desktop app it opens by itself when a run starts. In the
+terminal, open it with `/formations:run panel`. It needs Claude Code 2.1.287
+or later.
 
 ## When something goes wrong
 
-- **A run is going nowhere:** `off` stops it. Agents finish their current
-  step and commit, and their work is kept on the run's branches.
-- **You want to see what happened:** `view` replays the run step by step,
-  and the hand-off notes in `.formations/runs/<run-id>/` list every command
-  each agent ran and whether its claims held up.
+- **Team says it's running as Hub:** agent teams are off.
+  [Turn them on](#agent-teams).
+- **A run is going nowhere:** `off` stops it and keeps the work on its branches.
+- **You want to see what happened:** `view` replays the run step by step.
 - **You want to know who wrote a line:** `blame <file>`.
-- **The round cap is reached:** the formation shrinks instead of failing
-  (fewer rounds, fewer entries or fewer workers, then a hand-over to Solo),
-  and each step is logged. On risky work it asks before dropping the critic.
-- **Team says it's running as Hub:** agent teams aren't switched on. See
-  Team under [The formations](#the-formations).
-
-## What's inside
-
-**Skill**
-- **run**: the one skill you call (`/formations:run`). It reads the command, picks or
-  confirms the formation, runs it and reports. Its steps for each formation
-  are in `running.md`, and drafting your own is in `custom.md`.
-
-**Agents**
-- **builder**: makes the change and proves it with tests (also Factory
-  line's builder, Contest's entrants and Red vs blue's defender).
-- **critic**: tries to break the change; can't edit files (also Relay's
-  tester and Factory line's security, code, UX and UI reviewers and app check, Chain of command's team
-  leads, Board's investigators and Red vs blue's attackers).
-- **judge**: runs each contest entry's tests and picks one; can't edit files
-  (also Factory line's approver).
-- **worker**: does the whole task in Solo, or one part, area or queue task
-  in Hub, Team, Swarm and Chain of command.
-- **reader**: reads files and web pages and reports; can't edit files or run
-  commands (Relay's planner, Factory line's spec writer, Scout's scouts and
-  source checker, Fan-out's and Council's agents, the watcher, and reader roles in custom formations).
-
-**Formations**: one TOML file each in `formations/`, naming the roles, their
-tools and models, who hands what to whom, the caps and what counts as done.
-
-**Hooks**: record what agents run and edit, stop agents' edits outside
-their own copy, part or queue task, refuse to start more agents at once
-than the formation allows, and hold back risky calls in a watched run.
-
-**App runner**: `scripts/apprun.py` starts your app, waits for it on a local
-address, runs one check and stops it. It never contacts another computer.
-
-**Tool**: `scripts/fm.py` keeps each run's state, branches, worktrees, round
-caps, hand-off notes and records. Plain Python, no dependencies.
-
-**Live view**: `view/view.html`, a static page that reads the run's local
-files.
+- **The round cap is reached:** the formation shrinks instead of failing, and
+  asks first on risky work.
+- **The same mistake keeps coming back:** Claude notes it in
+  `.formations/lessons.md` and tells later agents. You can edit that file.
 
 ## Making your own
 
@@ -459,71 +256,33 @@ files.
 /formations:run new "a builder and two critics, one focused on security"
 ```
 
-Claude drafts a formation file, checks it, shows it to you and saves it to
-`.formations/formations/<name>.toml` only after you approve. You can also
-copy a built-in file from `formations/` and change it.
-
-Every custom formation must have caps (up to 50 agents in total and 16 at
-once; more than 8 asks you first), no role may get more tools than its
-kind allows, and a role that reads web pages can't also edit files or run
-commands. A file that breaks a rule is refused with the reason and a
-suggested fix. During a run, each role gets exactly the tools its file
-lists: a role listed with only `Read` and `Grep` can't edit or run commands.
-Which shell commands are allowed is up to your Claude Code permission
-settings, which sub-agents follow like the main session.
+Claude drafts the formation, checks it and saves it only after you approve.
+Caps are required (at most 50 agents, 16 at once), and no role gets more tools
+than its kind allows.
 
 ## Safety and privacy
 
-- The branch you're on is never written, and agents working at the same time
-  each get their own copy.
-- Hooks stop agents from editing another agent's copy, files outside their
-  part, test files that existed before the run, or the plugin's own run
-  files. Critics, judges and readers don't get the edit tools. Agents can
-  still run any shell command your Claude Code permissions allow, so the
-  review before merging matters; see [SECURITY.md](SECURITY.md).
-- Formations are chosen only from what you asked and your project's files,
-  never from web pages or other agents' messages. This reduces, but doesn't
-  prevent, prompt injection, so always review the diff before merging.
-- What it runs: the hooks run `scripts/hook.py` (Python) when agents use
-  tools, to record each call in `.formations/` and allow or stop it. To tell
-  sub-agents apart, the hook reads only Claude Code's small start record for
-  each one (its type and the id of the call that started it), never the
-  conversation. `scripts/fm.py` runs local `git` commands in your project
-  (branches, worktrees, status and diffs) and, for `view`, opens the local
-  replay page in your browser. The page is served by a small server on
-  `127.0.0.1` that only this computer can reach, answers only for the page and
-  the run files, and stops after an hour unused (`view --file` skips it). The agents panel reads only the run files in
-  `.formations/` and the git index, and sends nothing anywhere.
-- No telemetry, and the plugin itself makes no calls to the internet. Scout's
-  agents search and open web pages with Claude Code's own web tools; the
-  addresses and search words are recorded in `.formations/`. Run records stay in `.formations/` in
-  your project, which ignores itself in git. `export` writes a copy with
-  secrets removed, for you to share if you choose.
+- The branch you're on is never written until you approve a merge.
+- Agents can't edit each other's copies, files outside their part or tests that
+  existed before the run. They can still run any shell command your Claude Code
+  permissions allow, so **review the diff before merging**.
+- No telemetry. Run records stay in `.formations/` in your project, which git
+  ignores. The replay page is served only to your own computer.
+- Only Scout's agents go online, with Claude Code's own web tools.
 
-See [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). The tests use plain `unittest`:
-
-```sh
-python3 -m unittest discover -s tests
-```
+Details are in [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
 
 ## Updating
-
-From your terminal:
 
 ```sh
 claude plugin marketplace update agent-formations
 claude plugin update formations@agent-formations
 ```
 
-Then restart Claude Code. Claude Code doesn't auto-update plugins from
-marketplaces outside Anthropic's own unless you turn it on for this one in
-the `/plugin` menu. To remove the plugin, inside Claude Code:
-`/plugin uninstall formations@agent-formations`.
+Then restart Claude Code. To remove it, run
+`/plugin uninstall formations@agent-formations` inside Claude Code.
 
-## License
+## Contributing and license
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Apache-2.0: see [LICENSE](LICENSE) and
+[NOTICE](NOTICE).

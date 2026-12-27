@@ -83,7 +83,7 @@ class TestHandoff(ProjectCase):
             {"status": "done", "text": "tests pass", "fact": ok},
             {"status": "done", "text": "refactored parser", "fact": None},
         ])
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         self.assertEqual(path.name, "handoff-builder.md")
         self.assertIn("## FACTS", text)
         self.assertIn("## CLAIMS", text)
@@ -99,10 +99,10 @@ class TestHandoff(ProjectCase):
         bad = bash(self.project, "python3 -m unittest", 1, out)
         claims = self.project / "claims.json"
         claims.write_text(json.dumps([{"status": "done", "text": "all green", "fact": bad},
-                                      {"status": "next", "text": "fix the test", "fact": None}]))
+                                      {"status": "next", "text": "fix the test", "fact": None}]), encoding="utf-8")
         r = run_cli(self.project, "handoff", "builder", "--claims", str(claims))
         self.assertEqual(r.returncode, 0, r.stderr)
-        text = Path(r.stdout.strip()).read_text()
+        text = Path(r.stdout.strip()).read_text(encoding="utf-8")
         verif = text.split("## VERIFICATION", 1)[1]
         self.assertIn("all green: contradicted", verif)
         self.assertIn("fix the test: unsupported", verif)
@@ -115,7 +115,7 @@ class TestHandoff(ProjectCase):
     def test_handoff_bad_claims_clear_error(self):
         fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
         claims = self.project / "claims.json"
-        claims.write_text('[{"status": "maybe", "text": "x"}]')
+        claims.write_text('[{"status": "maybe", "text": "x"}]', encoding="utf-8")
         r = run_cli(self.project, "handoff", "worker", "--claims", str(claims))
         self.assertEqual(r.returncode, 1)
         self.assertIn("error:", r.stderr)
@@ -124,10 +124,10 @@ class TestHandoff(ProjectCase):
     def test_handoff_git_facts(self):
         init_repo(self.project, {"app.py": "v1\n"})
         rid = fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
-        (self.project / "app.py").write_text("v2\n")
+        (self.project / "app.py").write_text("v2\n", encoding="utf-8")
         git(self.project, "commit", "-qam", "change")
-        (self.project / "extra.py").write_text("x\n")
-        text = fm.write_handoff(self.project, "worker", []).read_text()
+        (self.project / "extra.py").write_text("x\n", encoding="utf-8")
+        text = fm.write_handoff(self.project, "worker", []).read_text(encoding="utf-8")
         self.assertIn(f"formation/{rid}", text)
         self.assertIn("app.py", text)
         self.assertIn("extra.py", text)
@@ -143,7 +143,7 @@ class TestSwitchAndRecords(ProjectCase):
         self.assertEqual(fm.active_id(self.project), new)
         old_run = fm.load_run(self.project, old)
         self.assertEqual(old_run["agents"][0]["state"], "stopped")
-        rec = json.loads((fm.run_dir(self.project, old) / "record.json").read_text())
+        rec = json.loads((fm.run_dir(self.project, old) / "record.json").read_text(encoding="utf-8"))
         self.assertEqual(rec["switches"][0]["to_run"], new)
         self.assertEqual(rec["switches"][0]["reason"], "solo is struggling")
         new_run = fm.load_run(self.project, new)
@@ -167,7 +167,7 @@ class TestSwitchAndRecords(ProjectCase):
         bash(self.project, "make test", 0)
         path = fm.stop_run(self.project, "done")
         self.assertIsNone(fm.active_id(self.project))
-        rec = json.loads(path.read_text())
+        rec = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(path, fm.run_dir(self.project, rid) / "record.json")
         self.assertEqual((rec["task"], rec["formation"], rec["picked_by"], rec["reason"]),
                          ("fix login", "critic-pair", "ai", "risky code"))
@@ -188,7 +188,7 @@ class TestSwitchAndRecords(ProjectCase):
     def test_record_has_no_tokens(self):
         fm.start_run(self.project, "critic-pair", "t", "person", "", 1, None, None)
         fm.next_shrink_step(self.project, 2)
-        rec = json.loads(fm.stop_run(self.project, "stopped").read_text())
+        rec = json.loads(fm.stop_run(self.project, "stopped").read_text(encoding="utf-8"))
         self.assertFalse([k for k in deep_keys(rec) if "token" in k.lower()], rec)
         self.assertNotIn("budget", rec)
         self.assertEqual((rec["max_rounds"], rec["round_cap"], rec["budget_steps"]), (1, 1, ["fewer-rounds"]))
@@ -200,7 +200,7 @@ class TestSwitchAndRecords(ProjectCase):
         fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
         r = run_cli(self.project, "stop", "--result", "failed")
         self.assertEqual(r.returncode, 0, r.stderr)
-        rec = json.loads(Path(r.stdout.strip()).read_text())
+        rec = json.loads(Path(r.stdout.strip()).read_text(encoding="utf-8"))
         self.assertTrue(rec["custom"])
         self.assertEqual(rec["result"], "failed")
 
@@ -208,7 +208,7 @@ class TestSwitchAndRecords(ProjectCase):
         fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
         r = run_cli(self.project, "off")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(Path(r.stdout.strip()).read_text())["result"], "stopped")
+        self.assertEqual(json.loads(Path(r.stdout.strip()).read_text(encoding="utf-8"))["result"], "stopped")
 
     def test_stop_missing_run_clear_error(self):
         rid = fm.start_run(self.project, "solo", "t", "person", "", None, None, None)

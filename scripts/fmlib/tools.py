@@ -10,7 +10,7 @@ import stat
 from datetime import datetime
 from pathlib import Path
 
-from .common import PLUGIN_ROOT, FormationError
+from .common import PLUGIN_ROOT, FormationError, path_pattern
 from .store import (_ensure_fdir, _locked, _update_index, _write_atomic, active_id, fdir, is_run_id, js_dump,
                     read_events, run_dir, valid_run)
 
@@ -151,7 +151,7 @@ SECRET_PATTERNS = [
 
 def _home_rx(home: str):
     # the home folder only as a whole path part: /Users/ann/x and /Users/ann, never /Users/annie
-    return re.compile(re.escape(home.rstrip("/")) + r"(?![\w-]|\.[\w-])")
+    return re.compile(path_pattern(home) + r"(?![\w-]|\.[\w-])")
 
 
 def redact(value, home: str | None = None):

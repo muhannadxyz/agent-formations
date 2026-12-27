@@ -43,7 +43,7 @@ from pathlib import Path
 if sys.version_info < (3, 11):
     print(f"error: Agent Formations needs Python 3.11 or newer; this is {sys.version.split()[0]}. "
           "Fix: install a newer Python (for example from python.org or Homebrew) so that `python3` "
-          "is 3.11 or newer, then try again.", file=sys.stderr)
+          "(or `py -3` on Windows) is 3.11 or newer, then try again.", file=sys.stderr)
     sys.exit(1)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -238,7 +238,7 @@ def _cmd_stop(args) -> int:
 
 def _warn_locked_tests(record: Path) -> None:
     try:
-        changed = json.loads(Path(record).read_text()).get("locked_tests_changed") or []
+        changed = json.loads(Path(record).read_text(encoding="utf-8")).get("locked_tests_changed") or []
     except (OSError, ValueError, AttributeError):
         return
     if changed:
@@ -756,6 +756,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # Windows' own encoding can't print every character used here
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     args = build_parser().parse_args(argv)
     args.project = Path(args.project).resolve()
     if not args.project.is_dir():

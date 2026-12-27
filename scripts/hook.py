@@ -50,6 +50,7 @@ TEST_RE = re.compile(
     r"|_test\.(py|go|[jt]sx?|mjs|cjs)$|_spec\.rb$|\.test\.([jt]sx?|mjs|cjs)$|\.spec\.[^/]+$"
     r"|(?-i:[A-Za-z0-9_$](Tests?\.java|Test\.kt))$",  # Java/Kotlin names are case-sensitive: FooTest.java
     re.IGNORECASE)
+WINDOWS = os.name == "nt"
 EDIT_TOOLS = ("Edit", "Write", "NotebookEdit", "MultiEdit")
 NO_EDIT_KINDS = ("critic", "judge", "reader")
 NO_BASH_KINDS = ("reader",)
@@ -691,12 +692,18 @@ def _names_fm(cmd) -> bool:
 
 def _mask_known_paths(cmd: str, project: Path | None) -> str:
     """Blank out the real project and plugin paths, which may hold characters like ( ) & ! #,
-    so only the rest of the command is checked for shell tricks. $, ` and \\ are never blanked."""
+    so only the rest of the command is checked for shell tricks. $, ` and \\ are never
+    blanked, except the \\ in a real Windows path."""
     known = [Path(__file__).resolve().parent / "fm.py"]
     if project is not None:
         known += [Path(project), Path(project).resolve()]
-    for k in sorted({str(x) for x in known}, key=len, reverse=True):
-        if not (set(k) & set("$`\\")):
+    names = {str(x) for x in known}
+    if WINDOWS:  # its paths hold \\, may be written with / instead, and ignore letter case
+        names |= {k.replace("\\", "/") for k in names}
+    for k in sorted(names, key=len, reverse=True):
+        if WINDOWS and not set(k) & set("$`"):
+            cmd = re.sub(re.escape(k), "P", cmd, flags=re.IGNORECASE)
+        elif not (set(k) & set("$`\\")):
             cmd = cmd.replace(k, "P")
     return cmd
 
@@ -744,10 +751,11 @@ def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> s
         toks = shlex.split(cmd)
     except ValueError:
         return deny
-    if len(toks) < 5 or not re.fullmatch(r"python3?(\.\d+)?", os.path.basename(toks[0])) \
-            or os.path.basename(toks[1]) != "fm.py":
+    from fmlib.common import file_name, python_words
+    n = python_words(toks)
+    if not n or len(toks) < n + 4 or file_name(toks[n]) != "fm.py":
         return deny
-    rest = toks[2:]
+    rest = toks[n + 1:]
     if rest[:1] == ["--project"]:
         rest = rest[2:]
     if rest[:2] == ["queue", "next"] and rest[2:] == [me]:
@@ -831,7 +839,7 @@ def _edit_reason(fm, project: Path, run: dict, payload: dict, raw, aid: str, how
 
 
 TEST_RUN = re.compile(r"(?:^|[\s;&(])(?:npm(?: run)? test|yarn test|pnpm test|node --test|npx (?:jest|vitest|mocha)"
-                      r"|pytest|python3? -m (?:pytest|unittest)|go test|cargo test|make test)\b")
+                      r"|pytest|(?:python3?|py(?: -3)?) -m (?:pytest|unittest)|go test|cargo test|make test)\b")
 SLEEP = re.compile(r"(?:^|[;&]\s*)sleep\s+(\d+)")
 
 
@@ -1287,7 +1295,7 @@ def _fail_closed(payload: dict) -> bool:
 
 def main() -> int:
     try:
-        payload = json.loads(sys.stdin.read() or "null")
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "null")
     except Exception:
         return 0
     if not isinstance(payload, dict):
@@ -1299,7 +1307,7 @@ def main() -> int:
     if project is None:
         return 0
     try:
-        rid = (project / ".formations" / "active").read_text().strip()
+        rid = (project / ".formations" / "active").read_text(encoding="utf-8").strip()
         if not rid or not (project / ".formations" / "runs" / rid / "run.json").is_file():
             return 0  # stale or empty pointer: `fm.py start` / `off` clear it
         sys.path.insert(0, str(Path(__file__).resolve().parent))
