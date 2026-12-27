@@ -204,6 +204,36 @@ class TestChainOfCommand(RunCase):
         self.assertIn("outside your part", fm.edit_allowed(run, "worker-1", "src/b.py"))
         self.assertIn("no part yet", fm.edit_allowed(run, "worker-3", "src/a.py"))
 
+    def test_teams_name_their_agents(self):
+        fm.start_run(self.project, "chain-of-command", "t", "person", "", None, "worker-2=Rex", None)
+        leads = [{"agent": "team-lead-1", "team": "Database", "task": "d", "files": ["src/"]},
+                 {"agent": "team-lead-2", "team": "Frontend", "task": "f", "files": ["web/"]}]
+        fm.assign_parts(self.project, leads)
+        fm.assign_parts(self.project, [
+            {"agent": "worker-1", "lead": "team-lead-1", "task": "a", "files": ["src/a.py"]},
+            {"agent": "worker-2", "lead": "team-lead-1", "task": "b", "files": ["src/b.py"]},
+            {"agent": "worker-3", "lead": "team-lead-2", "task": "c", "files": ["web/c.js"]}])
+
+        def names():
+            return {a["id"]: a["label"] for a in fm.load_run(self.project)["agents"]}
+        got = names()
+        self.assertEqual([got[a] for a in ("team-lead-1", "team-lead-2", "team-lead-3", "worker-1", "worker-2", "worker-3")],
+                         ["Database lead (team-lead-1)", "Frontend lead (team-lead-2)", "team-lead-3",
+                          "Database 1 (worker-1)", "Rex (worker-2)", "Frontend 1 (worker-3)"])
+        self.assertEqual(fm.find_agent(fm.load_run(self.project), "Database 1")["id"], "worker-1")
+        rid = fm.active_id(self.project)
+        fm.assign_parts(self.project, [{"agent": w, "lead": "team-lead-1", "task": "a", "files": [f]}
+                                       for w, f in (("worker-1", "src/a.py"), ("worker-3", "src/b.py"))])
+        self.assertEqual([w["id"] for w in fm.make_worktrees(self.project, rid, 2)], ["worker-1", "worker-3"])
+        got = names()
+        self.refused("both be called", fm.assign_parts, [leads[0], {**leads[1], "team": "database"}])
+        for bad in ("", "a:b", "x" * 25, 3):
+            self.refused("short name", fm.assign_parts, [{**leads[0], "team": bad}])
+        self.assertEqual(names(), got)
+        fm.assign_parts(self.project, [{**leads[0], "team": "Backend"}])
+        self.assertEqual((names()["team-lead-1"], names()["worker-1"], names()["worker-2"]),
+                         ("Backend lead (team-lead-1)", "worker-1", "Rex (worker-2)"))
+
     def test_the_lead_reviews_the_last_work(self):
         self.start("chain-of-command")
         self.refused("no worker was given orders")

@@ -185,9 +185,9 @@ leave your files alone. Not sure? Use `auto` and Claude suggests one.
 |:---:|:---:|
 | **Factory line**<br>Spec, build, four reviews at once, a try of the app, then your sign-off | **Scout**<br>Web research with checked sources |
 
-| ![Fan-out: readers each take a share of the files at once, a combiner joins what they quote](docs/images/fan-out.svg) | ![Council: advocates argue for one option each, a decider picks one and writes down why](docs/images/council.svg) | ![Chain of command: main hands areas to team leads, who hand orders to workers and review their work](docs/images/chain-of-command.svg) |
+| ![Fan-out: readers each take a share of the files at once, a combiner joins what they quote](docs/images/fan-out.svg) | ![Council: advocates argue for one option each, a decider picks one and writes down why](docs/images/council.svg) | ![Chain of command: main hands areas to a database, a backend and a frontend lead, who hand orders to their workers and review their work](docs/images/chain-of-command.svg) |
 |:---:|:---:|:---:|
-| **Fan-out**<br>Read many files at once, one answer | **Council**<br>Argue the options, write down why | **Chain of command**<br>Leads plan and review, workers build |
+| **Fan-out**<br>Read many files at once, one answer | **Council**<br>Argue the options, write down why | **Chain of command**<br>Database, backend and frontend teams |
 
 | ![Board: investigators post clues to one shared board, and the answer rests on confirmed clues](docs/images/board.svg) | ![Watcher: a guard blocks agents from secrets, production and destructive commands](docs/images/watcher.svg) | ![Red vs blue: attackers prove holes and a defender closes them, round after round](docs/images/red-vs-blue.svg) |
 |:---:|:---:|:---:|
@@ -295,8 +295,9 @@ still unsure and when to look at it again. The plugin refuses a decision that
 skips an option or comes before everyone was heard.
 
 **Chain of command.** For a large job. Claude splits the project into two or
-three areas, each with a team lead (on Opus) who plans it and writes orders for
-its workers. The plugin refuses orders outside a lead's own area. The workers
+three teams: database, backend and frontend when the job touches all three, or
+the teams you name. Each has a team lead (on Opus) who plans its area and writes
+orders for its workers, usually two. The plugin refuses orders outside a lead's own area. The workers
 build at the same time, Claude merges their work, and each lead reviews its area
 with the same proof rules as a critic. Claude starts every agent and passes the
 orders on, because agents in a formation don't start agents of their own.
