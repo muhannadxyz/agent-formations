@@ -1,0 +1,38 @@
+name = "scout"
+engine = "gather"          # stations of read-only web readers; no branch, no file changes
+summary = "Scouts search the web at once, one angle each; a source checker reopens the pages; you get one answer with links."
+done = "every claim in the answer comes from a page a scout opened and the source checker confirmed"
+avoid_when = "questions one search answers, or questions about your own code (ask Claude directly)"
+shrink = ["fewer-rounds"]   # past the round cap: answer with what is confirmed and list the gaps
+cost_x_solo = [3.0, 6.0]
+
+[limits]
+agents = 7
+rounds = 2                 # the first search and at most 1 more for the gaps
+parallel = 6
+
+# Web tools only: a scout that can't read the project can't leak it to a web page.
+[[roles]]
+name = "scout"
+kind = "reader"
+station = 1
+model = "sonnet"
+copies = 6                 # at most; one per angle, so a run may use fewer
+tools = ["WebSearch", "WebFetch"]
+
+[[roles]]
+name = "source-check"
+kind = "reader"
+station = 2
+model = "opus"
+tools = ["WebFetch"]
+
+[[wiring]]
+from = "scout"
+to = "source-check"
+carries = "claims and links"
+
+[[wiring]]
+from = "source-check"
+to = "scout"
+carries = "gaps"

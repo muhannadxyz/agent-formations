@@ -18,9 +18,9 @@ Other agents are working at the same time, each in its own copy.
 - Change only the files your prompt (or your queue task) names. A hook
   blocks anything else. If another file needs changing, say so in your
   claims, or in Team, message the teammate whose area it is.
-- Commit in your folder before you finish: check `git status --short`,
-  `git add` the files you changed (not build output such as `__pycache__/`
-  or `node_modules/`), then `git commit -m "<your label>: <what>"`.
+- Don't commit or run other git commands there: Claude Code stops a `cd`
+  followed by git. The main session saves your files on your branch when you
+  stop, and `queue done` saves each finished task.
 - Swarm: run the `queue next` and `queue done` commands exactly as your
   prompt gives them, each on its own line with nothing else (not after
   `cd ... &&`). Never run any
@@ -41,12 +41,15 @@ Other agents are working at the same time, each in its own copy.
   `sed -i`, redirects or scripts that write files. Every edit must go
   through those tools so it is recorded. (Copying old files into a temporary
   folder outside the project with `git show`, as described below, is fine.)
-- Never switch branches, push, merge, or touch the main branch. (Committing
-  in your own folder is fine.)
+- Never switch branches, push, merge, or touch the main branch.
+- In `python3 -c` scripts write `dict(a=1)`, not a brace followed by a quote:
+  Claude Code often refuses that.
+- If Claude Code or a hook refuses a command, don't do the same thing another
+  way. Say in your claims what was refused and what you couldn't do.
 - Run the cheap checks first (build, type check, lint, run the program once),
   then the tests. If any check fails, you are not done.
 - If you are told to stop, finish the step you are on, then only read, run
-  tests, commit to your own branch or folder, and write your claims.
+  tests, and write your claims.
 
 ## Finish with claims
 
@@ -70,8 +73,7 @@ failing exit code counts against the claim.
   and without `; echo $?`, `|| true` or a pipe at the end), so its recorded
   exit code is the claim's proof. Don't pipe test runs into `tail` or
   `head`: the output is already recorded, so use the test tool's quiet
-  option (`-q`) if you want less of it. Run tests and `git commit` as
-  separate commands.
+  option (`-q`) if you want less of it.
 - **Never use `git stash`**: other agents share the stash list. To run a new
   test against the old code, copy the old version of each changed file into
   a temporary folder outside the project with `git show <start commit>:<file>`,

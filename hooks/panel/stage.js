@@ -398,7 +398,8 @@ function layoutLine(W, v) {
   const cols = nums.map(n => {
     const list = v.agents.filter(a => a.station === n);
     const kinds = [...new Set(list.map(a => a.kind))];
-    const word = kinds.length === 1 && STATION_WORD[kinds[0]] ? STATION_WORD[kinds[0]] : "Station";
+    const word = list[0].word && list.every(a => a.word === list[0].word) ? list[0].word
+      : kinds.length === 1 && STATION_WORD[kinds[0]] ? STATION_WORD[kinds[0]] : "Station";
     return { n, list, word, across: list.length > 2 ? 2 : 1 };
   });
   const units = cols.reduce((t, c) => t + c.across, 0) || 1, GAP = 18;
@@ -434,13 +435,15 @@ function layoutLine(W, v) {
     svg += arrow(a.x1 + 2, midY, b.x0 - 2, midY, live, "", 0, false, { link: `station ${a.n} ${b.n}` });
   }
   // Fix rounds: from the review station back to the build station, along the bottom.
-  const build = cols.find(c => c.word === "Build"), review = cols.find(c => c.word === "Review");
+  // Red vs blue and Chain of command go back from their second station to their first after every round.
+  const build = v.back ? cols[0] : cols.find(c => c.word === "Build");
+  const review = v.back ? cols[1] : cols.find(c => c.word === "Review");
   if (build && review && review.n > build.n) {
     const fixing = (v.round && v.round.now > 1) && build.list.some(a => a.state === "working");
     const y = H - 8, xa = (review.x0 + review.x1) / 2, xb = (build.x0 + build.x1) / 2;
     svg += rail([[xa, bottom], [xa, y], [xb, y]], fixing, "fixes") +
       arrow(xb, y, xb, bottom, fixing, "", 0, false, { link: "fixes" });
-    if (xa - xb > 60) { svg += label((xa + xb) / 2, y - 3, "fix rounds", xa - xb - 20, { fill: fixing ? LIVE : MUTED }); }
+    if (xa - xb > 60) { svg += label((xa + xb) / 2, y - 3, v.back || "fix rounds", xa - xb - 20, { fill: fixing ? LIVE : MUTED }); }
   }
   return { svg: svg + placed.map(N => N.svg).join(""), boxes: placed.map(N => N.box) };
 }
@@ -450,16 +453,37 @@ const LAYOUTS = { line: layoutLine, pair: layoutPair, solo: layoutSolo, contest:
 
 export function stageSvg(view, width) {
   const W = clamp(Math.round(Number(width) || 380), 240, 900);
+  const watchers = view.agents.filter(a => a.character === "watcher");
+  if (watchers.length && watchers.length < view.agents.length) { return watchedStage(W, view, watchers); }
+  const { svg, boxes, alt } = drawStage(W, view);
+  return { source: frame(W, svg), height: H, alt, boxes };
+}
+
+// A watched run: the formation's own picture, and the watcher in a strip on its right.
+const WATCH_W = 84;
+function watchedStage(W, view, watchers) {
+  const inner = drawStage(W - WATCH_W, { ...view, agents: view.agents.filter(a => a.character !== "watcher") });
+  const N = node(W, watchers[0], W - WATCH_W / 2, 84, 1.8, WATCH_W - 2 * PAD, true);
+  const x = W - WATCH_W;
+  const svg = inner.svg + `<line x1="${x}" y1="14" x2="${x}" y2="${H - 14}" stroke="${IDLE}" stroke-dasharray="2 4"/>` +
+    label(x + WATCH_W / 2, 22, "Guard", WATCH_W - 8, { bold: true }) + N.svg;
+  return { source: frame(W, svg), height: H, alt: inner.alt, boxes: [...inner.boxes, N.box] };
+}
+
+function drawStage(W, view) {
   const layout = view.agents.length === 0 ? "row" :
     view.layout === "pair" && view.agents.length !== 2 ? "row" :
     view.layout === "solo" && view.agents.length !== 1 ? "row" : view.layout;
   const { svg, boxes } = (LAYOUTS[layout] || layoutRow)(W, view);
+  return { svg, boxes, alt: view.formation + ": " + view.now };
+}
+
+function frame(W, svg) {
   const defs = "<defs>" + [["al", LIVE], ["ai", IDLE]].map(([id, c]) =>
     `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">` +
     `<path d="M2 1L8 5L2 9" fill="none" stroke="${c}" stroke-width="1.6"/></marker>`).join("") + "</defs>";
-  const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" ` +
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" ` +
     `>${STYLE}${defs}` +
     `<rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="10" fill="#F1EFE8" stroke="#D3D1C7"/>` +
     `${svg}</svg>`;
-  return { source, height: H, alt: view.formation + ": " + view.now, boxes };
 }

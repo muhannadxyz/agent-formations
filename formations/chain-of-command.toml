@@ -1,0 +1,38 @@
+name = "chain-of-command"
+engine = "tree"            # team leads plan and review an area each; their workers build it
+summary = "Team leads each plan one area and hand out the work; their workers build it at once; each lead reviews its own area."
+done = "every lead passed its workers' final work, all checks pass, and no proven finding is open"
+avoid_when = "work that splits into two or three parts (use hub), or many tiny tasks (use swarm)"
+shrink = ["fewer-rounds"]   # past the round cap: stop and hand the open findings to you
+cost_x_solo = [5.0, 10.0]
+
+[limits]
+agents = 9
+rounds = 3                 # the first build and at most 2 fix rounds
+parallel = 6
+
+[[roles]]
+name = "team-lead"
+kind = "critic"            # plans, then reviews with proof; never edits
+station = 1
+model = "opus"
+copies = 3                 # at most; one per area
+tools = ["Read", "Grep", "Glob", "Bash"]
+
+[[roles]]
+name = "worker"
+kind = "worker"
+station = 2
+model = "sonnet"
+copies = 6                 # at most; each one belongs to a lead
+tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
+
+[[wiring]]
+from = "team-lead"
+to = "worker"
+carries = "orders"
+
+[[wiring]]
+from = "worker"
+to = "team-lead"
+carries = "change"

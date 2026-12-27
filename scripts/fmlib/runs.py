@@ -10,15 +10,22 @@ from datetime import datetime
 from pathlib import Path
 
 from .common import FormationError
-from .formations import is_custom, limits_of, load_formation, validate
+from .formations import (FINDING_ENGINES, NO_BRANCH_ENGINES, QUOTE_ENGINES, add_watcher, is_custom, limits_of,
+                         load_formation, validate)
 from .planning import (_apply_efforts, _apply_models, assign_names, is_risky, parse_max_rounds, pick_efforts,
                        pick_models, round_cap)
 from .store import (_git_out, _is_branch, _is_commit, _locked, _now_iso, _prepare_branch, _update_index,
                     _write_atomic, active_id, clear_active, clear_stale_active, fdir, find_agent, formations_tracked,
                     get_mode, is_git_repo, is_run_id, is_under, load_run, log_event, read_events, run_dir, save_run,
                     tracked_error)
-from .line import open_findings, track_findings
+from .line import app_check_missing, open_findings, piped, track_findings
+from .board import answer_missing
+from .council import decision_missing
+from .crews import review_missing
+from .evidence import claim_file, claim_quote, coverage, coverage_missing, find_read, is_read, quote_in_file
+from .watch import clear_missing
 from .testfiles import locked_tests_changed
+from .sources import claim_source, find_source, is_opened, same_page
 from .tools import redact
 
 # ---------------------------------------------------------------------------
@@ -44,7 +51,7 @@ def _new_run_id(project: Path, name: str) -> str:
 def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, max_rounds, names: str | None,
               models: str | None, *, session_model: str = "", unavailable=(), risky: bool = False,
               from_run: str | None = None, keep_branch: str | None = None, effort: str | None = None,
-              base_branch: str | None = None) -> str:
+              base_branch: str | None = None, watch: bool = False) -> str:
     """Start a run: write its files, mark it active, make its branch. Returns the run id.
 
     `max_rounds` (None, or a whole number) lowers the formation's own round limit.
@@ -64,6 +71,8 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
         fallback = (f"{name} needs Claude Code's agent teams, which are off "
                     f"({TEAMS_ENV} is not 1), so it runs as hub")
         name, f = "hub", load_formation("hub", project)
+    if watch:
+        f = add_watcher(f)
     max_rounds = parse_max_rounds(max_rounds)
     limits = limits_of(f)
     agents = assign_names(f, names, False)
@@ -80,7 +89,10 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
         rid = _new_run_id(project, name)
         if base_branch is None and is_git_repo(project):
             base_branch = _git_out(project, "branch", "--show-current") or None  # where `approve` merges to
-        branch, start_commit, warnings = _prepare_branch(project, rid, keep_branch)
+        if f["engine"] in NO_BRANCH_ENGINES and not keep_branch:  # it only reads, so it needs no branch
+            branch, start_commit, warnings = None, _git_out(project, "rev-parse", "HEAD"), []
+        else:
+            branch, start_commit, warnings = _prepare_branch(project, rid, keep_branch)
         if fallback:
             warnings.insert(0, fallback)
         run_dir(project, rid).mkdir(mode=0o700, parents=True)
@@ -97,8 +109,10 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
             "wiring": [{k: str(w.get(k, "")) for k in ("from", "to", "carries")}
                        for w in f.get("wiring", []) if isinstance(w, dict)],
         }
-        if f["engine"] == "line":
+        if f["engine"] in FINDING_ENGINES:
             run["findings"] = []
+        if f.get("watch"):
+            run["watch"] = True
         if f.get("queue"):
             run["queue"], run["owners"] = [], {}
             if f.get("tasks_per_worker"):
@@ -119,7 +133,7 @@ def touched_paths(project: Path, rid: str | None = None) -> list[str]:
     paths = []
     for ev in read_events(project, rid):
         d = ev.get("data", {})
-        p = d.get("file_path") if ev.get("kind") == "tool" and not d.get("failed") else None
+        p = d.get("file_path") if ev.get("kind") == "tool" and not d.get("failed") and not is_read(ev) else None
         if p and p not in paths:
             paths.append(p)
     return paths
@@ -196,10 +210,13 @@ def _check_claims(claims) -> list[dict]:
         if fact is not None and (not isinstance(fact, int) or isinstance(fact, bool)):
             raise FormationError(f"claim {k} fact must be an event number or null. Fix: use e.g. \"fact\": 3.")
         expect = c.get("expect", "pass")
-        if expect not in ("pass", "fail"):
-            raise FormationError(f"claim {k} expect must be \"pass\" or \"fail\". "
+        if expect not in ("pass", "fail", "blocked"):
+            raise FormationError(f"claim {k} expect must be \"pass\", \"fail\" or \"blocked\". "
                                  "Fix: use \"fail\" only for a command that is meant to fail, such as a new test "
-                                 "run on the old code.")
+                                 "run on the old code, and \"blocked\" only to say the plugin held a call back.")
+        if expect == "blocked" and c["status"] != "done":
+            raise FormationError(f"claim {k} says a call was blocked, so its status must be \"done\". "
+                                 "Fix: use \"done\" for \"X was blocked\", and a separate claim for the work left undone.")
         closes = c.get("closes")
         if closes is not None and (not isinstance(closes, str) or not re.fullmatch(r"f[0-9]{1,4}", closes)):
             raise FormationError(f"claim {k} closes must be a finding id such as \"f1\". "
@@ -207,23 +224,16 @@ def _check_claims(claims) -> list[dict]:
         item = {"status": c["status"], "text": c["text"], "fact": fact}
         if closes is not None and c["status"] == "done":
             item["closes"] = closes
-        if expect == "fail" or (c["status"] == "failed" and c.get("expect") == "pass"):
+        if c.get("source") is not None:
+            item["source"] = claim_source(k, c["source"])
+        elif c.get("file") is not None:
+            item["file"] = claim_file(k, c["file"])
+            if c.get("quote") is not None:
+                item["quote"] = claim_quote(k, c["quote"])
+        if expect in ("fail", "blocked") or (c["status"] == "failed" and c.get("expect") == "pass"):
             item["expect"] = expect
         out.append(item)
     return out
-
-
-_QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
-_PIPE = re.compile(r"(?<![|>])\|(?![|&])")
-
-
-def piped(command) -> bool:
-    """Does this shell command pipe one command into another without `pipefail`? Then its exit code
-    is only the last command's: `npm test | tail` exits 0 even when the tests fail."""
-    if not isinstance(command, str) or "|" not in command:
-        return False
-    bare = _QUOTED.sub("", command)
-    return bool(_PIPE.search(bare)) and "pipefail" not in bare
 
 
 def verify_claim(claim: dict, events: list[dict], agent: str | None = None) -> str:
@@ -236,11 +246,22 @@ def verify_claim(claim: dict, events: list[dict], agent: str | None = None) -> s
     `"expect": "pass"` (its output is the proof, for a person to read).
     A piped command without `pipefail` that exited 0 proves nothing about the commands before the last
     one, so it supports no claim unless the claim says `"expect": "pass"`.
+    A claim with a `source` (a web address) is supported only when the agent
+    itself opened that page. That proves the page was read, not that it is right.
+    A claim with a `file` is supported only when the agent itself opened that file.
+    A claim with `"expect": "blocked"` says the plugin held one of the agent's own calls back;
+    only that `denied` event supports it, and it proves nothing else.
     """
     fact = claim["fact"]
     ev = events[fact] if fact is not None and 0 <= fact < len(events) else None
+    if claim.get("expect") == "blocked":
+        return "supported" if ev and ev.get("kind") == "denied" and ev.get("agent") == agent else "unsupported"
     if ev is None or ev.get("kind") != "tool" or ev.get("agent") != agent:
         return "unsupported"
+    if claim.get("source"):
+        return "supported" if is_opened(ev) and same_page(ev["data"].get("url"), claim["source"]) else "unsupported"
+    if claim.get("file"):
+        return "supported" if is_read(ev) and ev["data"]["file_path"] == claim["file"] else "unsupported"
     code = ev.get("data", {}).get("exit_code")
     if code == 0 and piped(ev.get("data", {}).get("command")) and claim.get("expect") != "pass":
         return "unsupported"  # exit 0 from a pipe only says the last command passed
@@ -267,7 +288,7 @@ def _files_changed(project: Path, run: dict, agent_events: list[dict]) -> list[s
         files.update((_git_out(project, "ls-files", "--others", "--exclude-standard") or "").splitlines())
         return sorted(f for f in files if f and "__pycache__/" not in f and not f.endswith(".pyc"))
     return sorted({e["data"]["file_path"] for e in agent_events
-                   if e.get("kind") == "tool" and e.get("data", {}).get("file_path")
+                   if e.get("kind") == "tool" and e.get("data", {}).get("file_path") and not is_read(e)
                    and not e["data"].get("failed")})
 
 
@@ -278,6 +299,15 @@ def _code(d: dict) -> str:
 
 def _indent(text: str) -> list[str]:
     return ["    " + line for line in text.splitlines()]
+
+
+def _keep_earlier(path: Path) -> None:
+    """Keep the agent's last note as handoff-<agent>.1.md, .2.md ...: an earlier round is part of the story."""
+    if path.is_file():
+        n = 1
+        while path.with_name(f"{path.stem}.{n}.md").exists():
+            n += 1
+        _write_atomic(path.with_name(f"{path.stem}.{n}.md"), path.read_text(encoding="utf-8", errors="replace"))
 
 
 def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
@@ -292,6 +322,13 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
             aid, label = a["id"], a["label"]
         events = read_events(project, run["id"])
         mine = [e for e in events if e.get("agent") == aid]
+        gather = run.get("engine") == "gather"
+        quotes = run.get("engine") in QUOTE_ENGINES
+        for c in claims:
+            if c.get("source"):  # the plugin finds the opened page itself; nobody has to look up its number
+                c["fact"] = find_source(events, aid, c["source"])
+            elif c.get("file"):
+                c["fact"] = find_read(events, aid, c["file"])
         cmds = [e for e in mine if e.get("kind") == "tool" and e.get("data", {}).get("command")]
         errors = [e for e in mine if e.get("kind") == "error" or
                   (isinstance(e.get("data", {}).get("exit_code"), int) and e["data"]["exit_code"] != 0)]
@@ -303,13 +340,19 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
         L = [f"# Hand-off note: {label}", "",
              f"Run {run['id']} ({run['formation']}), task: {run['task']}", "",
              "## FACTS", "", "Written from recorded events; the agent did not write this part.", "",
-             f"- Branch: {branch or 'none (not a git repo)'}" + (" (its own copy)" if wt else ""),
+             f"- Branch: {branch or ('none (this run makes no branch)' if is_git_repo(project) else 'none (not a git repo)')}"
+             + (" (its own copy)" if wt else ""),
              f"- Start commit: {start or 'none'}",
              f"- End commit: {end_commit or 'none'}"]
-        files = _files_changed(repo, dict(run, start_commit=start), mine)
+        # a run without a branch changes nothing itself of its own, so a git diff would only show the person's own edits
+        files = [] if run.get("engine") in NO_BRANCH_ENGINES else _files_changed(repo, dict(run, start_commit=start), mine)
         L.append(f"- Files changed: {', '.join(files) if files else 'none recorded'}")
         locked = locked_tests_changed(project, run, None if aid == "main" else aid)
         L.append(f"- Locked test files changed: {', '.join(locked) if locked else 'none'}")
+        if aid in (run.get("parts") or {}) and run.get("engine") == "fan":
+            left = coverage(project, run, events)[aid]["unopened"]
+            L.append(f"- Its files nobody has opened yet: {', '.join(left[:20]) if left else 'none'}"
+                     + (f" and {len(left) - 20} more" if len(left) > 20 else ""))
         L += ["", "### Commands", ""]
         if not cmds:
             L.append("No commands recorded for this agent.")
@@ -319,6 +362,10 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
             tail = redact("\n".join(str(d.get("output") or "").splitlines()[-20:]))
             if tail:
                 L += _indent(tail)
+        pages = [e for e in mine if is_opened(e)]
+        if gather or pages:
+            L += ["", "### Web pages opened", ""]
+            L += [f"- [#{e['i']}] {redact(str(e['data']['url']))}" for e in pages] or ["None recorded for this agent."]
         L += ["", "### Last errors", ""]
         if not errors:
             L.append("None.")
@@ -331,18 +378,53 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
             L.append("No claims.")
         for c in claims:
             fact = f"fact #{c['fact']}" if c["fact"] is not None else "no fact"
-            L.append(f"- [{c['status']}] {c['text']} ({fact})")
+            src = f" Source: {redact(c['source'])}" if c.get("source") else f" File: {c['file']}" if c.get("file") else ""
+            if c.get("quote"):
+                src += f" Quote: \"{redact(' '.join(c['quote'].split()))}\""
+            L.append(f"- [{c['status']}] {c['text']} ({fact}){src}")
         L += ["", "## VERIFICATION", ""]
         results = []
         for c in claims:
             v = verify_claim(c, events, aid)
+            if gather and aid != "main" and not c.get("source") and c["status"] in ("done", "failed"):
+                v = "unsupported"  # research without a page is only an opinion
+            soft = run.get("engine") == "duel" and c["status"] == "failed" and v == "supported" and c.get("expect") == "pass"
+            if soft:
+                v = "unsupported"  # an attack that passes with the hole open could never show that it was closed
+            misquoted = bool(c.get("file") and c.get("quote")) and v == "supported" \
+                and not quote_in_file(project, c["file"], c["quote"])
+            if misquoted:
+                v = "contradicted"
+            elif quotes and aid != "main" and v == "supported" and c["status"] == "done" and not c.get("quote"):
+                v = "unsupported"
+            elif quotes and aid != "main" and not c.get("file") and c["status"] in ("done", "failed"):
+                v = "unsupported"
             results.append(v)
             extra = ""
             fe = events[c["fact"]] if c["fact"] is not None and 0 <= c["fact"] < len(events) else {}
             fd = fe.get("data") if isinstance(fe.get("data"), dict) else {}
-            if v == "unsupported" and fe.get("agent") == aid and fd.get("exit_code") == 0 and piped(fd.get("command")):
+            if soft:
+                extra = (" (this command passes while the hole is open, so it can't show when it is closed: "
+                         "have the attacker run one that fails, with an `assert`)")
+            elif v == "unsupported" and c.get("source"):
+                extra = " (this agent has no record of opening that page, so leave the claim out)"
+            elif v == "unsupported" and gather and c["status"] in ("done", "failed"):
+                extra = " (no source page given, so leave the claim out)"
+            elif misquoted:
+                extra = f" (those words are not in {c['file']}; facts win, so leave the claim out)"
+            elif v == "unsupported" and c.get("file") and c["fact"] is None:
+                extra = " (this agent has no record of opening that file, so leave the claim out)"
+            elif v == "unsupported" and quotes and c["status"] in ("done", "failed"):
+                extra = " (no quote from a file, so treat it as an opinion)"
+            elif v == "unsupported" and fe.get("agent") == aid and fd.get("exit_code") == 0 and piped(fd.get("command")):
                 extra = (" (its command was piped, so exit 0 covers only the last command: run it again "
                          "without the pipe, or start it with `set -o pipefail;`)")
+            elif v == "unsupported" and c.get("expect") == "blocked":
+                extra = " (the plugin has no record of blocking that call; give the number of the `denied` event)"
+            elif v == "supported" and c.get("expect") == "blocked":
+                extra = " (the plugin blocked that call; this proves nothing else)"
+            elif v == "supported" and c.get("quote"):
+                extra = " (the quote is real; check that it backs the whole claim)"
             elif v == "unsupported" and c["status"] == "done":
                 extra = " (shown as half-done)"
             elif v == "unsupported" and c["status"] == "failed":
@@ -368,6 +450,7 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
         if not is_under(path, fdir(project) / "runs"):
             raise FormationError(f"the hand-off note for {aid} would be written outside .formations/runs. "
                                  "Fix: agent ids must be lower case letters, digits and dashes.")
+        _keep_earlier(path)
         _write_atomic(path, "\n".join(L) + "\n")
         # Runs a claim says fail on purpose (new tests run on the old code), where the facts agree.
         expected_fail = sorted({c["fact"] for c, v in zip(claims, results)
@@ -384,11 +467,16 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
 RESULTS = ("done", "failed", "stopped")
 
 
+_OWN_TOOL = re.compile(r"\bfm\.py\b")
+
+
 def _checks(events: list[dict]) -> dict:
+    """Commands that passed and failed, without the plugin's own bookkeeping."""
     passed = failed = 0
     for e in events:
         d = e.get("data", {})
-        if e.get("kind") == "tool" and d.get("tool_name") == "Bash" and isinstance(d.get("exit_code"), int):
+        if e.get("kind") == "tool" and d.get("tool_name") == "Bash" and isinstance(d.get("exit_code"), int) \
+                and not _OWN_TOOL.search(str(d.get("command") or "")):
             if d["exit_code"] == 0:
                 passed += 1
             else:
@@ -430,7 +518,10 @@ def build_record(project: Path, run: dict) -> dict:
                        if _is_branch(run.get("branch")) else None)
                       or (_git_out(project, "rev-parse", "HEAD") if is_git_repo(project) else None),
         "base_branch": run.get("base_branch"), "findings": run.get("findings"), "decision": run.get("decision"),
-        "files_touched": touched_paths(project, run["id"]),
+        "watch": bool(run.get("watch")), "verdict": run.get("verdict"), "answer": run.get("answer"),
+        "skipped": run.get("skipped"),
+        # paths inside the project only: a temp file for the plugin's own notes is not part of the work
+        "files_touched": [p for p in touched_paths(project, run["id"]) if not Path(p).is_absolute()],
         "locked_tests_changed": _locked_tests_of_run(project, run),
     }
 
@@ -472,6 +563,13 @@ def stop_run(project: Path, result: str) -> Path:
                 f"{len(still)} proven finding(s) are still open ({', '.join(f['id'] for f in still)}), so the run "
                 "can't finish as done. Fix: re-run each finding's command after the fix and close it "
                 "(`fm.py findings`), or finish with --result failed and hand the findings to the person.")
+        if result == "done":
+            events = read_events(project, run["id"])
+            missing = (app_check_missing(run, events) or coverage_missing(project, run, events)
+                       or decision_missing(run) or answer_missing(run) or review_missing(run, events)
+                       or clear_missing(run, events))
+            if missing:
+                raise FormationError(missing)
         # Team teammates that worked and are now idle, waiting for a message, finished their part.
         idle_done = set(run.get("agent_map", {}).get(k) for k in run.get("finished") or []) \
             if result == "done" and run.get("engine") == "shared" else set()
@@ -507,12 +605,17 @@ def switch_run(project: Path, new_name: str, reason: str, picked_by: str) -> str
         problems = validate(f)
         if problems:
             raise FormationError(f"formation '{new_name}' has problems: " + " ".join(problems))
+        watch = bool(old.get("watch")) and (f["engine"] == "board" or f["engine"] not in NO_BRANCH_ENGINES)
         log_event(project, "switch", {"to": new_name, "reason": reason or "", "picked_by": picked_by})
         stop_run(project, "stopped")
         new_id = start_run(project, new_name, old["task"], picked_by, reason, old.get("max_rounds"), None, None,
                            session_model=old.get("session_model", ""), risky=run_is_risky(project, old),
                            from_run=old["id"], keep_branch=old.get("branch") if _is_branch(old.get("branch")) else None,
-                           base_branch=old.get("base_branch"))
+                           base_branch=old.get("base_branch"), watch=watch)
+        if old.get("watch_allow") and watch:
+            new = load_run(project)
+            new["watch_allow"] = old["watch_allow"]
+            save_run(project, new)
         old = load_run(project, old["id"])
         old.setdefault("switches", []).append({"to": new_name, "to_run": new_id, "reason": reason or "",
                                                "picked_by": picked_by, "at": _now_iso()})

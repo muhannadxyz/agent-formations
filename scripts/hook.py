@@ -24,6 +24,8 @@ TaskCreated, TaskCompleted and TeammateIdle with the hook JSON on stdin.
   worktrees, a sub-agent edits only inside its own copy and only the files of
   its part or queue task; and a sub-agent may run fm.py only for
   `queue next` / `queue done`.
+- In a watched run (`--watch`) PreToolUse also denies a sub-agent's call that reaches for secrets,
+  production or something destructive, and asks the person when the main session makes one.
 - TaskCreated / TaskCompleted / TeammateIdle (agent teams): recorded, never
   blocked. Usage is not measured here; Claude Code's /usage and
   /cost show it.
@@ -699,9 +701,29 @@ def _mask_known_paths(cmd: str, project: Path | None) -> str:
     return cmd
 
 
+def _outside_single_quotes(cmd: str) -> str:
+    """The command without its single-quoted texts, which the shell takes as they are."""
+    out, quote = [], ""
+    for c in cmd:
+        if quote == "'":
+            if c == "'":
+                quote = ""
+            elif c in "\r\n":
+                out.append(c)
+            continue
+        if c == "'" and not quote:
+            quote = c
+            continue
+        if c == '"':
+            quote = "" if quote else c
+        out.append(c)
+    return "".join(out) + (quote if quote == "'" else "")
+
+
 def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> str | None:
-    """Sub-agents may use fm.py only as `fm.py [--project P] queue next <me>` or
-    `... queue done <me> <qN> [--failed] [--note TEXT]`, alone on the line. Run state is the main session's."""
+    """Sub-agents may use fm.py only as `fm.py [--project P] queue next <me>`,
+    `... queue done <me> <qN> [--failed] [--note TEXT]`, `... board read <me>` or
+    `... board post <me> <kind> TEXT [--confirms bN] [--fact N]`, alone on the line. Run state is the main session's."""
     if not (isinstance(payload.get("agent_id"), str) and payload.get("agent_id")):
         return None
     cmd = ti.get("command")
@@ -709,9 +731,15 @@ def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> s
         return None
     deny = ("Agent Formations: only the main session runs fm.py. A worker may run exactly "
             f"`python3 <...>/fm.py --project <folder> queue next {me}` or "
-            f"`... queue done {me} <task id>` (optionally --failed --note \"why\"), alone on the line.")
-    if CHAIN_CHARS & set(_mask_known_paths(cmd, project)):
-        return deny
+            f"`... queue done {me} <task id>` (optionally --failed --note \"why\"), alone on the line. "
+            f"An investigator may run `... board read {me}` or `... board post {me} clue 'text'` "
+            "(optionally --confirms b3 --fact 12).")
+    known = _mask_known_paths(cmd, project)
+    if "'" not in str(project or "") + str(Path(__file__).resolve()):  # a path with a ' in it would hide where quotes end
+        known = _outside_single_quotes(known)
+    if CHAIN_CHARS & set(known):
+        return deny + (" This one was refused because something else is on the line. Run it alone, with no pipe, `&&`, "
+                       "`;` or redirect, and put the text in single quotes with no apostrophe in it.")
     try:
         toks = shlex.split(cmd)
     except ValueError:
@@ -724,6 +752,13 @@ def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> s
         rest = rest[2:]
     if rest[:2] == ["queue", "next"] and rest[2:] == [me]:
         return None
+    if rest == ["board", "read", me]:
+        return None
+    if rest[:3] == ["board", "post", me] and len(rest) in (5, 7, 9) and rest[3] in ("clue", "idea", "dead-end") \
+            and not rest[4].startswith("-"):
+        opts = {"--confirms": r"b\d+", "--fact": r"\d+"}
+        if all(k in opts and re.fullmatch(opts[k], v) for k, v in zip(rest[5::2], rest[6::2])):
+            return None
     if rest[:2] == ["queue", "done"] and len(rest) >= 4 and rest[2] == me and QID_RE.match(rest[3]):
         tail = rest[4:]
         if tail[:1] == ["--failed"]:
@@ -911,9 +946,45 @@ def _role_tool_check(fm, project: Path, payload: dict, tool: str, edits: bool) -
     return bool(reason)
 
 
+def _watch_check(fm, project: Path, payload: dict, tool, ti: dict) -> bool:
+    """A watched run (`--watch`): hold back a call that reaches for secrets, production or something
+    destructive. A sub-agent's is denied; the main session's is put to the person. True if held back."""
+    with fm.locked(project):
+        run = fm.load_run(project)
+        if not run.get("watch"):
+            return False
+        is_sub = _is_sub(payload)
+        own = tool == "Bash" and _names_fm(ti.get("command"))
+        if own and is_sub and fm_guard(payload, ti, attribute(run, payload, project)[0], project) is None:
+            return False  # the run's own queue or board
+        guard = fm.guard_reason(run, tool, ti, edit_paths(tool, ti), project, bookkeeping=own and not is_sub)
+        if guard is None:
+            return False
+        aid, how = attribute(run, payload, project)
+        _commit(fm, project, run, quiet=True)
+        data = {"tool_name": tool, "guard": guard, "attributed": how}
+        if tool == "Bash":
+            data["command"] = str(ti.get("command", ""))[:TEXT_MAX]
+        else:
+            data["file_path"] = rel_path(project, payload.get("cwd"), ti.get("file_path") or ti.get("path"))
+        if is_sub:
+            data["reason"] = (f"Agent Formations: the watcher holds this back, because {guard}. Don't look for a way "
+                              "around it. If the task needs it, say so in your claims and the person decides.")
+        fm.log_event(project, "denied" if is_sub else "asked", data, aid if is_sub else "main")
+    if is_sub:
+        _deny(data["reason"])
+    else:
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse", "permissionDecision": "ask",
+            "permissionDecisionReason": f"Agent Formations watcher: {guard}. Allow it only if you want this."}}))
+    return True
+
+
 def pre_tool(fm, project: Path, payload: dict) -> None:
     tool = payload.get("tool_name")
     ti = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
+    if tool not in SPAWN_TOOLS and _watch_check(fm, project, payload, tool, ti):
+        return
     if _is_sub(payload) and tool not in SPAWN_TOOLS:
         edits = tool not in ROLE_TOOLS and edit_paths(tool, ti) is not None
         if _role_checked(tool, edits) and _role_tool_check(fm, project, payload, tool, edits):
@@ -985,6 +1056,23 @@ def _bash_duration(fm, project: Path, run: dict, payload: dict, data: dict) -> N
         fm.save_run(project, run)
 
 
+def _web_data(tool, ti: dict, resp) -> dict:
+    """The address a WebFetch opened or the words a WebSearch looked for; never the page's text.
+
+    A fetch can "work" without opening the page: Claude Code hands a redirect to another site back
+    instead of following it, and a server can answer with an error page. Those get `opened: false`.
+    """
+    if tool == "WebSearch" and isinstance(ti.get("query"), str):
+        return {"query": ti["query"][:TEXT_MAX]}
+    if tool != "WebFetch" or not isinstance(ti.get("url"), str):
+        return {}
+    code = resp.get("code") if isinstance(resp, dict) else None
+    body = resp.get("result") if isinstance(resp, dict) else resp
+    bad = isinstance(code, int) and not isinstance(code, bool) and not 200 <= code < 300
+    moved = isinstance(body, str) and body.lstrip().startswith("REDIRECT DETECTED")
+    return {"url": ti["url"][:TEXT_MAX], "opened": resp is not None and not bad and not moved}
+
+
 def post_tool(fm, project: Path, payload: dict) -> None:
     tool = payload.get("tool_name")
     ti = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
@@ -1005,6 +1093,7 @@ def post_tool(fm, project: Path, payload: dict) -> None:
                     break
     if text is not None:
         data["text"] = text[:TEXT_MAX]
+    data.update(_web_data(tool, ti, resp))
     with fm.locked(project):
         run = fm.load_run(project)
         # a call that ran (it was allowed) may settle an unconfirmed match, as at PreToolUse
@@ -1043,6 +1132,7 @@ def post_tool_failure(fm, project: Path, payload: dict) -> None:
         data["file_path"] = rel
     if interrupted:
         data["interrupted"] = True
+    data.update(_web_data(tool, ti, None))
     with fm.locked(project):
         run = fm.load_run(project)
         aid, how = attribute(run, payload, project)

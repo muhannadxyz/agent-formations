@@ -349,13 +349,13 @@ class TestFactoryLineScene(ProjectCase):
         plan = run_js("return scenePlan(live);", live=self.live())
         self.assertEqual(plan["layout"], "line")
         self.assertEqual([(s["n"], s["kind"]) for s in plan["stations"]],
-                         [(1, "reader"), (2, "builder"), (3, "critic"), (4, "judge")])
+                         [(1, "reader"), (2, "builder"), (3, "critic"), (4, "critic"), (5, "judge")])
         self.assertEqual(plan["stations"][2]["ids"], ["security-review", "code-review", "ux-review", "ui-review"])
 
     def test_each_reviewer_has_its_own_character(self):
         chars = run_js("return live.agents.map(function (a) { return characterOf(live, a); });", live=self.live())
         self.assertEqual(chars, ["spec-writer", "builder", "security-review", "code-review", "ux-review", "ui-review",
-                                 "judge"])
+                                 "app-check", "judge"])
 
     def test_story_steps_know_their_round_and_result(self):
         fm.start_run(self.project, "critic-pair", "t", "person", "", None, None, None)
@@ -375,10 +375,10 @@ class TestFactoryLineScene(ProjectCase):
     def test_page_and_panel_draw_the_same_characters(self):
         page = VIEW.read_text()
         panel = (REPO / "hooks" / "panel" / "sprites.js").read_text()
-        for name in ("spec-writer", "security-review", "code-review", "ux-review", "ui-review"):
+        for name in ("spec-writer", "security-review", "code-review", "ux-review", "ui-review", "app-check"):
             self.assertIn(f'"{name}": {{', page)
             self.assertIn(f'"{name}": {{', panel)
-        for prop in ("specs", "pencil", "clipboard", "helmet", "shield", "codetag", "cap", "pointer", "beret", "brush"):
+        for prop in ("specs", "pencil", "clipboard", "helmet", "shield", "codetag", "cap", "pointer", "beret", "brush", "headset", "screen"):
             row = re.search(prop + r': \{ x: (\d+), y: (\d+), rows: (\[[^\]]*\])', page)
             prow = re.search(prop + r': \[(\d+), (\d+), (\[[^\]]*\])\]', panel)
             self.assertIsNotNone(row, prop)

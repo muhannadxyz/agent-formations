@@ -1,0 +1,37 @@
+name = "fan-out"
+engine = "fan"             # stations of readers over the project's own files; no branch, no file changes
+summary = "Readers each take a share of the files at once; a combiner checks what they quote and joins it into one answer."
+done = "every assigned file was opened or left out for a stated reason, and the answer rests on checked quotes"
+avoid_when = "a question about one or two files (ask Claude directly), or changing files (use hub or swarm)"
+shrink = ["fewer-rounds"]   # past the round cap: answer with what is checked and list the gaps
+cost_x_solo = [2.0, 4.0]
+
+[limits]
+agents = 7
+rounds = 2                 # the first read and at most 1 more for the gaps
+parallel = 6
+
+[[roles]]
+name = "file-reader"
+kind = "reader"
+station = 1
+model = "sonnet"
+copies = 6                 # at most; one per share of the files, so a run may use fewer
+tools = ["Read", "Grep", "Glob"]
+
+[[roles]]
+name = "combiner"
+kind = "reader"
+station = 2
+model = "opus"
+tools = ["Read", "Grep", "Glob"]
+
+[[wiring]]
+from = "file-reader"
+to = "combiner"
+carries = "quotes from the files"
+
+[[wiring]]
+from = "combiner"
+to = "file-reader"
+carries = "gaps"

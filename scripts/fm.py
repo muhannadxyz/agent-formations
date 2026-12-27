@@ -57,6 +57,12 @@ from fmlib.worktrees import *  # noqa: E402,F401,F403
 from fmlib.parallel import *  # noqa: E402,F401,F403
 from fmlib.line import *  # noqa: E402,F401,F403
 from fmlib.lessons import *  # noqa: E402,F401,F403
+from fmlib.sources import *  # noqa: E402,F401,F403
+from fmlib.evidence import *  # noqa: E402,F401,F403
+from fmlib.council import *  # noqa: E402,F401,F403
+from fmlib.board import *  # noqa: E402,F401,F403
+from fmlib.crews import *  # noqa: E402,F401,F403
+from fmlib.watch import *  # noqa: E402,F401,F403
 from fmlib.common import FormationError  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -125,6 +131,8 @@ def _cmd_plan(args) -> int:
               "it would run as hub. This is hub's plan.", file=sys.stderr)
         f = load_formation("hub", args.project)
     _print_notices(f)
+    if args.watch:
+        f = add_watcher(f)
     plan = make_plan(f, args.max_rounds, args.names, args.models, args.session_model, args.risky,
                      _unavailable(args), args.effort)
     if args.json:
@@ -150,7 +158,7 @@ def _cmd_start(args) -> int:
     _print_warnings(args.name, args.project)
     rid = start_run(args.project, args.name, task, args.picked_by, reason, args.max_rounds,
                     args.names, args.models, session_model=args.session_model,
-                    unavailable=_unavailable(args), risky=args.risky, effort=args.effort)
+                    unavailable=_unavailable(args), risky=args.risky, effort=args.effort, watch=args.watch)
     _print_run(load_run(args.project, rid))
     return 0
 
@@ -300,13 +308,27 @@ def _cmd_worktrees(args) -> int:
     return 0
 
 
+def _cmd_copy(args) -> int:
+    if args.action == "update":
+        for who in args.agents:
+            print(f"{who}: now at {update_copy(args.project, who)}")
+        return 0
+    for who in args.agents:
+        r = save_copy(args.project, who, args.note)
+        print(f"{r['id']}: " + (f"saved {len(r['files'])} file(s) as {r['commit']}" if r["commit"] else "nothing new to save"))
+        if r["left_out"]:
+            print(f"warning: not saved, because {r['id']} was not given these files: {', '.join(r['left_out'][:20])}",
+                  file=sys.stderr)
+    return 0
+
+
 def _cmd_events(args) -> int:
     run = load_run(args.project, args.run)
     who = find_agent(run, args.agent)["id"] if args.agent else None
     events = [e for e in read_events(args.project, run["id"]) if who is None or e.get("agent") == who]
     for e in events[-args.last:] if args.last else events:
         d = e.get("data") or {}
-        what = d.get("command") or d.get("file_path") or d.get("tool_name") or ""
+        what = d.get("command") or d.get("file_path") or d.get("url") or d.get("query") or d.get("tool_name") or ""
         code = f" -> exit {d['exit_code']}" if isinstance(d.get("exit_code"), int) else ""
         print(f"#{e.get('i')} {e.get('kind')} {e.get('agent') or 'main'} {what}{code}".rstrip())
     return 0
@@ -316,6 +338,80 @@ def _cmd_assign(args) -> int:
     parts = assign_parts(args.project, load_json_file(args.parts, "parts"))
     for aid, p in parts.items():
         print(f"{aid}: {', '.join(p['files'])} - {p['task']}")
+    return 0
+
+
+def _cmd_coverage(args) -> int:
+    if args.action == "skip":
+        if not args.path:
+            raise FormationError("say which file or folder. Fix: `fm.py coverage skip <path> --note 'why'`.")
+        print(f"left out: {skip_files(args.project, args.path, args.note)}")
+        return 0
+    run = load_run(args.project)
+    if run.get("engine") != "fan":
+        raise FormationError("only Fan-out tracks which files were opened. Fix: start one with `fm.py start fan-out`.")
+    cov = coverage(args.project, run)
+    if not cov:
+        print("no reader has files yet; use `fm.py assign <file>`")
+    for aid, c in cov.items():
+        print(f"{aid}: opened {c['files'] - len(c['unopened'])} of {c['files']}")
+        for f in c["unopened"]:
+            print(f"  not opened: {f}")
+    for path, why in (run.get("skipped") or {}).items():
+        print(f"left out: {path} ({why})")
+    return 0
+
+
+def _cmd_options(args) -> int:
+    for aid, option in set_options(args.project, load_json_file(args.file, "options")).items():
+        print(f"{aid}: {option}")
+    return 0
+
+
+def _cmd_decide(args) -> int:
+    print(decide(args.project, load_json_file(args.file, "decision")))
+    return 0
+
+
+def _cmd_board(args) -> int:
+    if args.action == "read":
+        run = load_run(args.project)
+        print(format_board(run))
+        steps = recent_steps(args.project, run, args.agent) if args.agent else ""
+        if steps:
+            print(f"\nYour last steps, for --fact:\n{steps}")
+        return 0
+    if args.action == "answer":
+        clues = [c.strip() for c in (args.clues or "").split(",") if c.strip()]
+        if not args.text_file:
+            raise FormationError("say which file holds the answer. Fix: `--text-file <file>`.")
+        print(board_answer(args.project, clues, _text_arg(args, "text")))
+        return 0
+    if not (args.agent and args.kind and args.text):
+        raise FormationError("a post needs an agent, a kind and a text. "
+                             "Fix: `fm.py board post investigator-1 clue 'what you saw'`.")
+    p = board_post(args.project, args.agent, args.kind, args.text, args.confirms, args.fact)
+    print(f"{p['id']} posted" + (f", proof: #{p['fact']} {p['proof']}" if p["proof"] else ""))
+    return 0
+
+
+def _cmd_watch(args) -> int:
+    if args.action == "allow":
+        if not args.path:
+            raise FormationError("say which file or folder. Fix: `fm.py watch allow <path> --note 'why'`.")
+        print(f"agents may use {watch_allow(args.project, args.path, args.note)}")
+        return 0
+    rep = watch_report(args.project)
+    for h in rep["held"]:
+        print(f"{'asked the person' if h['asked'] else 'blocked'} #{h['i']} {h['agent']}: {h['what']} ({h['why']})")
+    for f in rep["files"]:
+        print(f"changed an off-limits file: {f}")
+    for f in rep["leaks"]:
+        print(f"a new line looks like it holds a secret: {f}")
+    for f in rep["allowed"]:
+        print(f"allowed by the person: {f}")
+    if not (rep["held"] or rep["files"] or rep["leaks"]):
+        print("nothing to report")
     return 0
 
 
@@ -356,6 +452,10 @@ def _cmd_queue(args) -> int:
             raise FormationError(f"say which task. Fix: `fm.py queue done {args.arg} q1`.")
         item = queue_done(args.project, args.arg, args.qid, args.failed, args.note)
         print(f"{item['id']}: {item['state']}")
+        run = load_run(args.project)
+        who = find_agent(run, args.arg)["id"]
+        if item["state"] == "done" and who in (run.get("worktrees") or {}):
+            save_copy(args.project, who, f"{item['id']} {item['task']}")
         return 0
     back = queue_release(args.project, args.arg)
     print(f"back in the queue: {', '.join(back) if back else 'nothing'}")
@@ -373,7 +473,7 @@ def _cmd_findings(args) -> int:
     run = load_run(args.project, args.run)
     rows = run.get("findings")
     if rows is None:
-        print("this run does not track findings (only Factory line does)")
+        print("this run does not track findings (Factory line, Chain of command and Red vs blue do)")
         return 0
     if not rows:
         print("no proven findings")
@@ -402,8 +502,11 @@ def _cmd_lessons(args) -> int:
 
 
 def _cmd_risk(args) -> int:
-    rep = risk_report(args.project, load_run(args.project, args.run))
+    run = load_run(args.project, args.run)
+    rep = risk_report(args.project, run)
     print(f"screen files changed: {'yes' if rep['screens'] else 'no'}")
+    if app_check_line(run):
+        print(app_check_line(run))
     if not rep["reasons"]:
         print("low risk")
     for r in rep["reasons"]:
@@ -459,6 +562,8 @@ def _add_run_flags(p, task: bool) -> None:
                    help="the main session's model, so checkers can differ from it")
     p.add_argument("--unavailable", help="models that cannot be used, comma separated")
     p.add_argument("--risky", action="store_true", help="treat the work as risky")
+    p.add_argument("--watch", action="store_true",
+                   help="add the watcher: agents are kept from secrets, production and destructive commands")
 
 
 def _add_reason_flags(p) -> None:
@@ -552,6 +657,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--remove", action="store_true", help="remove the worktrees, keeping their branches")
     p.set_defaults(func=_cmd_worktrees)
 
+    p = sub.add_parser("copy", help="commit agents' work in their own copies (save), or bring the merged work in (update)")
+    p.add_argument("action", choices=("save", "update"))
+    p.add_argument("agents", nargs="+", metavar="agent")
+    p.add_argument("--note", metavar="TEXT", help="save: what the work is, for the commit message")
+    p.set_defaults(func=_cmd_copy)
+
     p = sub.add_parser("events", help="list a run's events, to find fact numbers for hand-off claims")
     p.add_argument("--agent", help="only this agent's events (id, name or label)")
     p.add_argument("--run", help="run id (default: the active run)")
@@ -561,6 +672,37 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("assign", help="give hub or team agents their part and the files they own")
     p.add_argument("parts", help='JSON file: [{"agent": "helper-1", "task": "...", "files": ["src/a.py"]}]')
     p.set_defaults(func=_cmd_assign)
+
+    p = sub.add_parser("coverage", help="Fan-out: which assigned files nobody opened, or leave one out with a reason")
+    p.add_argument("action", nargs="?", choices=("list", "skip"), default="list")
+    p.add_argument("path", nargs="?", help="skip: file, or folder ending in /")
+    p.add_argument("--note", help="skip: why")
+    p.set_defaults(func=_cmd_coverage)
+
+    p = sub.add_parser("options", help="Council: give each advocate the option it argues for")
+    p.add_argument("file", help='JSON file: [{"agent": "advocate-a", "option": "..."}]')
+    p.set_defaults(func=_cmd_options)
+
+    p = sub.add_parser("decide", help="Council: record the decision, why, and why each other option lost")
+    p.add_argument("file", help='JSON file: {"choice", "why", "rejected", "unsure", "revisit_when"}')
+    p.set_defaults(func=_cmd_decide)
+
+    p = sub.add_parser("board", help="Board: read it, post to it, or record the answer")
+    p.add_argument("action", choices=("read", "post", "answer"))
+    p.add_argument("agent", nargs="?", help="the investigator (read, post)")
+    p.add_argument("kind", nargs="?", help="post: clue, idea or dead-end")
+    p.add_argument("text", nargs="?", help="post: one short text")
+    p.add_argument("--confirms", help="post: the clue this one confirms, such as b3")
+    p.add_argument("--fact", type=int, metavar="N", help="post: the step that proves it (default: your latest)")
+    p.add_argument("--clues", help="answer: the clues it rests on, comma separated")
+    p.add_argument("--text-file", metavar="PATH", help="answer: read it from this UTF-8 text file")
+    p.set_defaults(func=_cmd_board)
+
+    p = sub.add_parser("watch", help="Watcher: what the guard held back, or allow a path the person approved")
+    p.add_argument("action", nargs="?", choices=("report", "allow"), default="report")
+    p.add_argument("path", nargs="?", help="allow: file, or folder ending in /")
+    p.add_argument("--note", help="allow: why")
+    p.set_defaults(func=_cmd_watch)
 
     p = sub.add_parser("queue", help="swarm task queue: add, next, done, release, merged, status")
     p.add_argument("action", choices=("add", "next", "done", "release", "merged", "status"))

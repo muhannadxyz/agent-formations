@@ -1,7 +1,7 @@
 ---
 name: run
-description: Run sub-agents in a named formation (solo, critic-pair, relay, contest, hub, team, swarm, factory-line, or a custom one), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a plan-build-test relay, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, a software-factory line of spec, build, reviews and approval, or approves, reworks or rejects a finished run.
-argument-hint: <name|off|plan|mode|auto|new|view|panel|blame|export|records|statusline|approve|rework|reject|lessons> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...]
+description: Run sub-agents in a named formation (solo, critic-pair, relay, contest, hub, team, swarm, factory-line, scout, fan-out, council, chain-of-command, board, watcher, red-vs-blue, or a custom one), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a plan-build-test relay, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, a software-factory line of spec, build, reviews and approval, a team of scouts researching a question on the web with checked sources, readers going through many files, a council on a design choice, team leads with workers, investigators on a shared board, attackers against a defender, a guard near secrets or production, or approves, reworks or rejects a finished run.
+argument-hint: <name|off|plan|mode|auto|new|view|panel|blame|export|records|statusline|approve|rework|reject|lessons> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...] [--watch]
 ---
 
 # Formations
@@ -16,17 +16,23 @@ Arguments: `$ARGUMENTS`
 ## The tool
 
 Every command is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fm.py" <command>`,
-run from the project folder. Below, `fm` means that whole prefix. If
+run from the project folder. Below, `fm` means that whole prefix: write it out
+in full in every command. Never put it in a shell variable or alias; Claude
+Code can refuse a command it can't read before it runs. If
 `${CLAUDE_PLUGIN_ROOT}` is empty or the file is not there, the plugin root is
 the folder two levels above the folder holding this SKILL.md; use
 `python3 <root>/scripts/fm.py`.
+
+Run git from the project folder, as a command of its own: Claude Code refuses
+`cd ... && git ...` and may refuse `git -C`. If you went into another folder,
+go back with a `cd` alone first.
 
 `fm` prints `error: ... Fix: ...` and exits 1 on any problem. Show the person
 the error and the fix; never work around it.
 
 ## Parse the arguments
 
-Split off the flags `--max-rounds`, `--names`, `--models`, `--effort` (pass them through), then
+Split off the flags `--max-rounds`, `--names`, `--models`, `--effort`, `--watch` (pass them through), then
 read the first word:
 
 | First word | Do |
@@ -75,7 +81,16 @@ files → `hub`. Parts that need to talk to each other while they work →
 instead). Many small, similar
 tasks, such as one fix per file → `swarm`. A feature that should go through
 a spec, several kinds of review and a sign-off before it reaches the main
-branch → `factory-line`. Parallel formations need git and
+branch → `factory-line`. A question about the outside world that needs
+several searches and checked sources, with no change to the project →
+`scout`. A question about many of the project's own files → `fan-out`. A
+design choice that is hard to undo → `council`. Finding out why something
+happens when the cause isn't clear → `board`. A large job across several parts
+of the project → `chain-of-command` (many agents: always ask). Code that
+strangers can reach, such as a login, an upload or a public API → offer
+`red-vs-blue`. Work near secrets, customer data, migrations or production →
+add `--watch` to the formation that fits (`watcher` when that is Solo).
+Parallel formations that change files need git and
 parts that don't share files. Custom formations in `fm list` can be picked too. A poor
 fit named by the person gets a one-line hint, never a refusal.
 
@@ -142,7 +157,9 @@ Limits in every mode:
 - `subagent_type`: `formations:<kind>`, where kind is `worker`,
   `builder`, `critic` or `judge` (contest entrants use `builder`; hub
   helpers, teammates and swarm workers use `worker`; the relay tester uses
-  `critic`); the relay planner and any custom `reader` role use `reader`.
+  `critic`); the relay planner, Scout's scouts and source checker, the readers of Fan-out and Council, the
+  watcher and any custom `reader` role use `reader`; Chain of command's team
+  leads, Board's investigators and Red vs blue's attackers use `critic`.
 - If a `builder` or `worker` type is not available, use `general-purpose`
   and paste the body of `agents/<kind>.md` from the plugin root at the top
   of the prompt. Never do that for `critic`, `judge` or `reader`: stop and
@@ -174,11 +191,17 @@ Limits in every mode:
 1. **Hand-off note.** Take the claims block from its reply. For each claim
    with a `command`, find that command's event number in
    `fm events --agent <id>` and set `"fact": <number>`; claims without one
-   get `"fact": null`. Keep `"expect": "fail"` on claims that have it. A
+   get `"fact": null`. A claim with a `source` (a web page) keeps it and needs
+   no number: the plugin looks up the opened page. So does one with a `file` and
+   a `quote`. Never swap in another quote yourself: if one is refused, leave it
+   out and the claim stays unproven. Keep `"expect": "fail"` on claims that
+   have it. For "the plugin blocked my call", use the number of that agent's
+   `denied` event with `"status": "done", "expect": "blocked"`. A
    critic's finding is a `failed` claim; its command must have failed
    because of the problem. If the command passed and its output is the
    proof, add `"expect": "pass"` and read that output yourself. Use the
-   agent id (`builder`, `helper-2`), never the run id. Write the list to a temp file outside the project and
+   agent id (`builder`, `helper-2`), never the run id. Write the list to a temp file outside the project with
+   the Write tool (Claude Code can refuse JSON inside a shell command) and
    run `fm handoff <id> --claims <file>`. Read the VERIFICATION part: facts
    win over claims. "contradicted" or "unsupported" means not done.
 2. **Cheap checks first.** Run the build, type checker, linter or the program
@@ -227,11 +250,12 @@ Use it for `off`, for a switch, and when a limit is hit.
 1. `fm deadlines` gives `soft <s> hard <h>` in seconds.
 2. A step already running finishes. Do not start new steps.
 3. Tell any running agent (SendMessage, if it is still running) to stop: by
-   the soft deadline it may only read, run tests, commit to its own branch or
-   worktree, and give its claims.
+   the soft deadline it may only read, run tests and
+   give its claims.
 4. Write each agent's hand-off note (as above). Swarm: put each stopped
    worker's unfinished tasks back with `fm queue release <agent>`. At the hard deadline, stop the
-   agent (TaskStop), commit its work yourself on the run branch, and add a
+   agent (TaskStop), commit its work yourself on the run branch
+   (`fm copy save <agent>` if it has its own copy), and add a
    claim `{"status": "half-done", "text": "forced stop", "fact": null}`.
 5. The next formation starts only when every agent has stopped.
 

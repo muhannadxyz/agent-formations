@@ -164,11 +164,11 @@ class TestFactoryLinePicture(ProjectCase):
         for width in (240, 380, 560, 900):
             out = stage_of(v, width)
             src = out["source"]
-            for head in ("1 Spec", "2 Build", "3 Review", "4 Approve"):
+            for head in ("1 Spec", "2 Build", "3 Review", "4 Try app", "5 Approve"):
                 if width >= 380:  # a narrow pane may shorten the station names
                     self.assertIn(head, src, (width, head))
             boxes = {b["id"]: b for b in out["boxes"]}
-            self.assertEqual(len(boxes), 7)
+            self.assertEqual(len(boxes), 8)
             for b in boxes.values():
                 self.assertGreaterEqual(b["x"], 0)
                 self.assertLessEqual(b["x"] + b["w"], width + 0.1)
@@ -178,7 +178,8 @@ class TestFactoryLinePicture(ProjectCase):
             self.assertLess(x["spec-writer"], x["builder"])
             self.assertLess(x["builder"], min(x[r] for r in ("security-review", "code-review", "ux-review", "ui-review")))
             self.assertLess(max(x[r] for r in ("security-review", "code-review", "ux-review", "ui-review")),
-                            x["approver"])
+                            x["app-check"])
+            self.assertLess(x["app-check"], x["approver"])
             ids = list(boxes)
             for i, p in enumerate(ids):  # no two agents drawn on top of each other
                 for q in ids[i + 1:]:
