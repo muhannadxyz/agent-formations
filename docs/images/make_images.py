@@ -397,16 +397,16 @@ def scene_council():
 
 def scene_chain():
     s = 3
-    body = [character("main", 214, 0, s), label(250, 84, "main Claude", 13)]
-    for i, x in enumerate([84, 344]):
-        body += [character("team-lead", x, 104, s), label(x + 36, 190, f"team lead {i + 1}", 13),
-                 arrow(222 if i == 0 else 278, 90, x + (62 if i == 0 else 10), 112)]
-        for k, dx in enumerate([-56, 56]):
-            body += [character("worker", x + dx, 214, s), label(x + dx + 36, 300, f"worker {i * 2 + k + 1}", 13),
-                     two_way(x + 36 + dx // 5, 196, x + 36 + dx, 222)]
-    body.append(label(250, 324, "leads plan and review, workers build", 13, 400))
-    return svg(500, 334, body, "Chain of command: main hands areas to team leads, who hand orders to workers and review "
-               "their work")
+    body = [character("main", 264, 0, s), label(300, 84, "main Claude", 15)]
+    for i, team in enumerate(["database", "backend", "frontend"]):
+        m = 100 + i * 200
+        body += [arrow([250, 300, 350][i], 94, m, 116), character("team-lead", m - 36, 108, s),
+                 label(m, 196, f"{team} lead", 15)]
+        for dx in (-46, 46):
+            body += [two_way(m + dx // 4, 204, m + dx, 232), character("worker", m + dx - 36, 216, s)]
+    body.append(label(300, 312, "leads plan and review, workers build", 15, 400))
+    return svg(600, 322, body, "Chain of command: main hands areas to a database, a backend and a frontend lead, who "
+               "hand orders to their workers and review their work")
 
 
 def scene_board():

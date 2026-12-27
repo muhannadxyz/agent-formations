@@ -36,7 +36,8 @@ def _entrants(run: dict, n: int | None) -> list[dict]:
         raise FormationError(f"run {run['id']} has {len(builders)} agent(s) that change files, so {n} worktree(s) "
                              "cannot be made. "
                              f"Fix: ask for 1 to {len(builders)}.")
-    return builders[:n]
+    parts = run.get("parts") or {}  # agents with a part come first, so nobody who has work is left without a copy
+    return sorted(builders, key=lambda a: a["id"] not in parts)[:n]
 
 
 def make_worktrees(project: Path, rid: str, n: int, warnings: list[str] | None = None) -> list[dict]:

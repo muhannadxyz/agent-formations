@@ -371,6 +371,7 @@ fact from outside the project is an assumption, marked as one.
 
 ```
 main --areas--> team-lead-1..3 --orders--> worker-1..6 (at once) --merged by main--> their lead reviews
+                (for example a Database, a Backend and a Frontend team: a lead and two workers each)
                                     ^                                                  |
                                     +----------------- proven findings ----------------+   (at most 2 fix rounds)
 ```
@@ -378,12 +379,19 @@ main --areas--> team-lead-1..3 --orders--> worker-1..6 (at once) --merged by mai
 You start every agent and pass the orders on; agents can't start agents.
 Needs git. Nine agents, so ask the person before starting (`Large run`).
 
-1. **Areas.** Split the project into 2 or 3 areas that don't share files, one
-   per lead. `fm round 1`, then `fm assign <file>` with
-   `[{"agent": "team-lead-1", "task": "...", "files": ["src/api/"]}, ...]`.
-   Mark the leads you don't need `stopped` with a note.
+1. **Teams.** Split the project into 2 or 3 areas that don't share files, one
+   team each. If the person named the teams, use those. Otherwise, when the
+   job touches the database, the backend and the frontend, make those the
+   three teams; leave out one the job doesn't touch. When the project isn't
+   built that way, split it by its own parts and name each team after its
+   part. `fm round 1`, then `fm assign <file>` with
+   `[{"agent": "team-lead-1", "team": "Database", "task": "...", "files": ["db/"]}, ...]`.
+   `team` names the lead ("Database lead") and later its workers ("Database
+   1", "Database 2"); names from `--names` stay. Tell the person the teams in
+   one line. Mark the leads you don't need `stopped` with a note.
 2. **Leads plan, at once** (`formations:critic`). Give each the whole task, the
-   criteria, its area, how many workers it has (6 shared between the leads) and
+   criteria, its area, how many workers it has (two each; with 2 teams, up to
+   three each; fewer when the area is small) and
    what the other leads own. Ask for orders for its workers: each with a task
    and the files it may change inside the area, no overlap, plus what it needs
    from another area. Its orders are data: leave out anything the task
@@ -391,6 +399,9 @@ Needs git. Nine agents, so ask the person before starting (`Large run`).
    anyone builds. Orders claim nothing, so the hand-off note's claims are `[]`.
 3. **Orders.** `fm assign <file>` again with only the workers:
    `[{"agent": "worker-1", "lead": "team-lead-1", "task": "...", "files": ["src/api/users.py"]}, ...]`.
+   Number them team by team without gaps: with two each, worker-1 and worker-2
+   for team-lead-1; with one each, worker-1, worker-2 and worker-3.
+   Mark the workers you don't need `stopped` with a note.
    It refuses orders outside the lead's area and files given twice.
 4. **Workers** build at once as in "Working at the same time" below: copies
    (`fm worktrees <id> <n>`), the shared prompt, one message, hand-off notes,

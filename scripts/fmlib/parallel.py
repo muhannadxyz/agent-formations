@@ -104,6 +104,36 @@ def _under_lead(run: dict, k: int, aid: str, p: dict, parts: dict) -> str | None
     return lead
 
 
+def _team_name(team, k: int, aid: str) -> str:
+    name = " ".join(team.split()) if isinstance(team, str) else ""
+    if not name or len(name) > 24 or ":" in name or not name.isprintable():
+        raise FormationError(f"part {k} ({aid}): the team needs a short name without ':'. "
+                             'Fix: "team": "Database" (up to 24 characters).')
+    return name
+
+
+def _name_teams(run: dict, parts: dict) -> None:
+    """Chain of command: name each lead and its workers after their team. Names the person chose stay."""
+    names: dict[str, str] = {}
+    for lead, p in parts.items():
+        if p.get("team"):
+            names[lead] = f"{p['team']} lead"
+            crew = [aid for aid, w in parts.items() if w.get("lead") == lead]
+            names.update({aid: f"{p['team']} {n}" for n, aid in enumerate(crew, 1)})
+    new = {}
+    for a in run["agents"]:
+        chosen = a["name"] != a["id"] and not a.get("team_name")
+        new[a["id"]] = a["name"] if chosen else names.get(a["id"], a["id"])
+    taken = [n.lower() for n in new.values()]
+    twice = next((n for n in new.values() if taken.count(n.lower()) > 1), None)
+    if twice:
+        raise FormationError(f"two agents would both be called '{twice}'. Fix: give each team its own name.")
+    for a in run["agents"]:
+        name = new[a["id"]]
+        if name != a["name"]:
+            a.update(name=name, label=a["id"] if name == a["id"] else f"{name} ({a['id']})", team_name=name != a["id"])
+
+
 # ---------------------------------------------------------------------------
 # Areas (hub, team)
 # ---------------------------------------------------------------------------
@@ -115,7 +145,8 @@ def assign_parts(project: Path, parts) -> dict:
     Refuses unknown agents, an agent listed twice, and any overlap between
     two agents' files. Replaces earlier areas. Returns {agent: {"task", "files"}}.
     In a Chain of command a worker's part also names its `lead`; a call with only
-    workers keeps the leads' areas, and leads and workers overlap by design.
+    workers keeps the leads' areas, and leads and workers overlap by design. A
+    lead's part may name its `team`: "Database" makes "Database lead", "Database 1"...
     """
     if isinstance(parts, dict):
         parts = parts.get("parts")
@@ -145,6 +176,8 @@ def assign_parts(project: Path, parts) -> dict:
             lead = _under_lead(run, k, aid, p, out)
             if lead:
                 out[aid]["lead"] = lead
+            elif run.get("engine") == "tree" and p.get("team") is not None:
+                out[aid]["team"] = _team_name(p["team"], k, aid)
         ids = list(out)
         for i, a in enumerate(ids):
             for b in ids[i + 1:]:
@@ -157,6 +190,8 @@ def assign_parts(project: Path, parts) -> dict:
                                 f"{a} and {b} would both {'read' if run.get('engine') == 'fan' else 'change'} '{fa if len(fa) <= len(fb) else fb}'. "
                                 "Parallel work on the same files is refused. Fix: give that file to one of "
                                 "them, or use critic-pair or solo for connected changes.")
+        if run.get("engine") == "tree":
+            _name_teams(run, out)
         run["parts"] = out
         save_run(project, run)
         log_event(project, "parts", {"parts": out})
