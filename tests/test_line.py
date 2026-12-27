@@ -289,7 +289,7 @@ class TestPanel(LineRun):
         js = (f"import {{ buildView, parseEvents }} from {json.dumps(VIEW_JS.as_uri())};\n"
               f"const v = buildView({(d / 'run.json').read_text(encoding='utf-8')}, parseEvents({json.dumps((d / 'events.jsonl').read_text(encoding='utf-8'))}));\n"
               "process.stdout.write(JSON.stringify(v));")
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
+        r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         view = json.loads(r.stdout)
         self.assertEqual(len(view["agents"]), 8)

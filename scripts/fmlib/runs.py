@@ -521,7 +521,7 @@ def build_record(project: Path, run: dict) -> dict:
         "watch": bool(run.get("watch")), "verdict": run.get("verdict"), "answer": run.get("answer"),
         "skipped": run.get("skipped"),
         # paths inside the project only: a temp file for the plugin's own notes is not part of the work
-        "files_touched": [p for p in touched_paths(project, run["id"]) if not Path(p).is_absolute()],
+        "files_touched": [p for p in touched_paths(project, run["id"]) if not (p.startswith("/") or Path(p).is_absolute())],
         "locked_tests_changed": _locked_tests_of_run(project, run),
     }
 

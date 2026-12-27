@@ -16,6 +16,16 @@ def file_name(word: str) -> str:
     return re.split(r"[\\/]", word)[-1]
 
 
+def path_pattern(path: str) -> str:
+    """A regular expression for a folder, however it is written: a Windows path may use \\, \\\\ or /, or
+    Git Bash's /c/ form, in any letter case."""
+    drive = re.match(r"([A-Za-z]):[\\/]+(?=[^\\/])", path)
+    if not drive:
+        return re.escape(path.rstrip("/"))
+    parts = [re.escape(x) for x in re.split(r"[\\/]+", path[drive.end():]) if x]
+    return rf"(?i:(?:{drive[1]}:|/{drive[1]})[\\/]+" + r"[\\/]+".join(parts) + ")"
+
+
 def python_words(words: list[str]) -> int:
     """How many words at the start of a command name Python: 1 for `python3`, 2 for `py -3`, 0 if none do."""
     if not words:

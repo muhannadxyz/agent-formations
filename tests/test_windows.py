@@ -129,6 +129,30 @@ class TestWindowsCommands(unittest.TestCase):
             self.assertIsNotNone(self.guard(cmd), cmd)
 
 
+class TestWindowsFolders(unittest.TestCase):
+    home = r"C:\Users\Ann"
+
+    def test_home_folder_is_removed_however_it_is_written(self):
+        for text in (r"at C:\Users\Ann\x", r"at c:\users\ann\x", "at C:/Users/Ann/x", "at /c/Users/Ann/x", r"at C:\\Users\\Ann\\x"):
+            self.assertIn(fm.redact(text, self.home).replace("\\", "/").replace("//", "/"), "at ~/x", text)
+        for text in (r"at C:\Users\Annie\x", r"at D:\Users\Ann\x"):
+            self.assertEqual(fm.redact(text, self.home), text)
+
+    def test_watched_project_in_a_folder_called_production(self):
+        run, root = {"watch": True}, r"C:\production\app"
+        for p in (r"C:\production\app\a.json", "C:/production/app/a.json", "/c/production/app/a.json"):
+            self.assertIsNone(fm.guard_reason(run, "Read", {"file_path": p}, [], root), p)
+            self.assertIsNone(fm.guard_reason(run, "Bash", {"command": f"cat '{p}'"}, [], root), p)
+        self.assertIsNotNone(fm.guard_reason(run, "Read", {"file_path": root + r"\.env"}, [], root))
+        self.assertIsNotNone(fm.guard_reason(run, "Read", {"file_path": r"C:\production\other\a.json"}, [], root))
+
+    def test_areas_must_be_inside_the_project(self):
+        for bad in (r"C:\x\a.py", "C:/x/a.py", "C:a.py"):
+            with self.assertRaises(fm.FormationError):
+                fm.norm_area(bad)
+        self.assertEqual(fm.norm_area("src\\a.py"), "src/a.py")
+
+
 class FakePath(PureWindowsPath):
     def resolve(self):
         return self

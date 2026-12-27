@@ -19,7 +19,7 @@ EXPORTS = sorted(["buildStory", "commandKind", "stateAt", "trustItems", "nowSent
 def node_module(body):
     """Run `body` as an ES module next to the panel's model; return what it prints, parsed as JSON."""
     js = f"import * as m from {json.dumps(MODEL.as_uri())};\n{body}"
-    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
+    r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
     if r.returncode != 0:
         raise AssertionError(r.stderr)
     return json.loads(r.stdout)
@@ -68,7 +68,7 @@ def view_of(name, events_text=None, upto=None, live_patch=None):
     js = (f"import {{ buildView, parseEvents }} from {json.dumps(VIEW_JS.as_uri())};\n"
           f"const v = buildView({json.dumps(live)}, parseEvents({json.dumps(text)}));\n"
           "process.stdout.write(JSON.stringify(v));")
-    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
+    r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
     if r.returncode != 0:
         raise AssertionError(r.stderr)
     return json.loads(r.stdout)
@@ -139,7 +139,7 @@ class TestView(unittest.TestCase):
               f"const g = {json.dumps(good)};\n"
               "process.stdout.write(JSON.stringify([parseEvents(g).length, "
               "parseEvents(g + '{\"i\": 99, \"ki').length, parseEvents('').length]));")
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
+        r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), [30, 30, 0])
 
@@ -219,7 +219,7 @@ def stage_of(view, width):
     """stageSvg for a view, computed in node."""
     js = (f"import {{ stageSvg }} from {json.dumps(STAGE_JS.as_uri())};\n"
           f"process.stdout.write(JSON.stringify(stageSvg({json.dumps(view)}, {width})));")
-    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
+    r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
     if r.returncode != 0:
         raise AssertionError(r.stderr)
     return json.loads(r.stdout)
@@ -470,7 +470,7 @@ def cards_of(view, width, time="1m 32s", open_ids=(), now=0):
     js = (f"import {{ cardsSvg }} from {json.dumps(CARDS_JS.as_uri())};\n"
           f"process.stdout.write(JSON.stringify(cardsSvg({json.dumps(view)}, {width}, {json.dumps(time)}, "
           f"{json.dumps(list(open_ids))}, {json.dumps(now)})));")
-    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
+    r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
     if r.returncode != 0:
         raise AssertionError(r.stderr)
     out = json.loads(r.stdout)
@@ -618,7 +618,7 @@ class TestCards(unittest.TestCase):
     def test_each_picture_gets_whole_rows_never_fewer_than_it_needs(self):
         js = (f"import {{ rowsFor }} from {json.dumps(CARDS_JS.as_uri())};\n"
               "process.stdout.write(JSON.stringify([92, 200, 187, 86, 56, 1].map(rowsFor)));")
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30, encoding="utf-8")
+        r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=30, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         rows = json.loads(r.stdout)
         for h, n in zip([92, 200, 187, 86, 56, 1], rows):

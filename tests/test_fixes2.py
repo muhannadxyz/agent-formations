@@ -116,7 +116,7 @@ class TestView(unittest.TestCase):
         js = ("var EDIT_TOOLS = {Edit: 1, Write: 1};\nfunction str(x) { return x == null ? '' : String(x); }\n" +
               _func(self.page, "shortCmd") + "\n" + _func(self.page, "describe") +
               "\nprocess.stdout.write(JSON.stringify(" + json.dumps(events) + ".map(describe)));")
-        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
+        r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), [
             "ran fm round 2 -> exit 0", "ran fm handoff builder --claims c.json -> exit 0",
@@ -128,7 +128,7 @@ class TestView(unittest.TestCase):
     def test_parse_hash_survives_bad_escapes(self):
         js = ("var location = {hash: '#x=%&run=r1&%E0%A4%A=1&step=3'};\n" + _func(self.page, "parseHash") +
               "\nprocess.stdout.write(JSON.stringify(parseHash()));")
-        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
+        r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         out = json.loads(r.stdout)
         self.assertEqual((out.get("run"), out.get("step")), ("r1", "3"))
@@ -165,7 +165,7 @@ var out = [];
 });
 process.stdout.write(JSON.stringify({scheduled: out, status: statusEl.textContent}));
 """
-        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
+        r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         out = json.loads(r.stdout)
         self.assertTrue(all(n >= 1 for n in out["scheduled"]), out)  # the next reload is always scheduled

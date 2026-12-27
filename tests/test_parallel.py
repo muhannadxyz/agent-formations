@@ -538,7 +538,7 @@ class TestSecondReviewBugs(HookCase):
         self.project = self.project / "svc"
         rid = self.start("hub")
         w = fm.make_worktrees(self.project, rid, 1)[0]
-        self.assertTrue(w["path"].endswith("/svc"))
+        self.assertTrue(os.path.basename(w["path"]) == "svc")
         fm.assign_parts(self.project, [{"agent": "helper-1", "task": "a", "files": ["a.py"]}])
         self.start_hook("h1")
         copy = os.path.join(w["path"])

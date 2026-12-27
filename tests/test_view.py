@@ -84,7 +84,7 @@ def run_js(body, **data):
     """Run the page's pure functions in node with `data` bound as variables; return what `body` returns."""
     js = _pure_js() + "\n" + "".join(f"var {k} = {json.dumps(v)};\n" for k, v in data.items()) + \
         "process.stdout.write(JSON.stringify((function () {" + body + "})()));"
-    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
+    r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
     if r.returncode != 0:
         raise AssertionError(r.stderr)
     return json.loads(r.stdout)
