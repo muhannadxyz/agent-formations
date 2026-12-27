@@ -396,6 +396,23 @@ class TestRedVsBlue(RunCase):
         self.done("red-2", self.bash("red-2", "python3 try3.py"))
         self.assertEqual(self.finish()["findings"][0]["state"], "closed")
 
+    def test_an_attack_that_only_prints_opens_nothing(self):
+        self.start("red-vs-blue")
+        i = self.bash("red-1", "python3 print_holes.py")
+        got, text = self.note("red-1", {"status": "failed", "text": "hole", "fact": i, "expect": "pass"})
+        self.assertEqual((got, fm.load_run(self.project)["findings"]), (["unsupported"], []))
+        self.assertIn("one that fails", text)
+
+    def test_one_command_for_two_holes_names_both(self):
+        self.start("red-vs-blue")
+        i = self.bash("red-1", "python3 both.py", 1)
+        both = [{"status": "failed", "text": t, "fact": i} for t in ("no limit", "hangs")]
+        self.note("red-1", *both)
+        self.note("red-2", {"status": "failed", "text": "x", "fact": self.bash("red-2", "python3 both.py", 1)})
+        self.note("red-1", *both)
+        found = fm.load_run(self.project)["findings"]
+        self.assertEqual([f["text"] for f in found], ["no limit Also: hangs"])
+
     def test_a_red_that_stood_down_is_not_waited_for(self):
         self.start("red-vs-blue")
         fm.set_agent(self.project, "red-2", "stopped", "one attacker is enough")

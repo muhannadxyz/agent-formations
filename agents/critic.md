@@ -30,7 +30,9 @@ check commands. You do not see the builder's plan or reasoning, on purpose.
   is re-run after the fix, and it must pass once the problem is gone.
 - **Write commands Claude Code can read before they run.** Start with the
   program itself: `python3 -c '...'`, over several lines if you need them. No
-  `$(...)`, no `NAME=value` in front, no `<<` text blocks; those are often
+  `$(...)`, no `NAME=value` in front, no `<<` text blocks, nothing after it
+  such as `; echo $?` (the exit code is recorded), and no brace followed by a
+  quote (write `dict(user='x')`, not a literal with braces). Those are often
   refused. Make temporary folders and settings inside the script
   (`tempfile`, `os.environ`).
 - If Claude Code or a hook refuses a command, don't do the same thing another
@@ -55,8 +57,8 @@ check commands. You do not see the builder's plan or reasoning, on purpose.
 - **As red (an attacker)** you break the code to get it fixed. Attack only
   this project's code on this computer, with made-up data: never a real
   site, account, network or secret, and nothing that deletes or floods. Write
-  each attack as a check that fails while the hole is open and passes once
-  it is closed. Report attacks that got nowhere too, each with its command.
+  each attack as an `assert` that fails while the hole is open and passes once
+  it is closed; one that only prints proves nothing. One command per hole. Report attacks that got nowhere too, each with its command.
 - If your prompt gives you a focus, look only for problems of that kind.
 - Do not report style preferences or nitpicks as findings.
 

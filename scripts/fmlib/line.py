@@ -64,7 +64,7 @@ def track_findings(run: dict, aid: str, kind: str | None, claims: list[dict], re
                    events: list[dict]) -> list[str]:
     """Update run["findings"] from one hand-off note. Returns what changed, as short lines."""
     findings = run.setdefault("findings", [])
-    changed = []
+    changed, new = [], []
     if kind == "critic":
         for c, v in zip(claims, results):
             if c["status"] != "failed" or v != "supported":
@@ -72,12 +72,19 @@ def track_findings(run: dict, aid: str, kind: str | None, claims: list[dict], re
             ev = events[c["fact"]]
             cmd = _command_of(ev)
             same = [f for f in findings if f["command"] == cmd]
+            here = next((f for f in new if f["command"] == cmd), None)
+            if here:  # one command that proves two problems: one finding that names both
+                if c["text"] not in here["text"]:
+                    here["text"] += f" Also: {c['text']}"
+                    changed.append(f"{here['id']} also covers: {c['text']}")
+                continue
             if any(f["state"] == "open" for f in same):
                 continue  # already open: the same finding from another reviewer or round
             f = {"id": f"f{len(findings) + 1}", "agent": aid, "text": c["text"], "command": cmd,
                  "fact": c["fact"], "round": run.get("round", 1), "state": "open", "closed_by": None,
                  "repeat": bool(same)}
             findings.append(f)
+            new.append(f)
             changed.append(f"{f['id']} open{' (REPEAT)' if f['repeat'] else ''}: {f['text']}")
     for c, v in zip(claims, results):  # a passing re-run of a finding's command closes it
         if c["status"] == "done" and v == "supported":

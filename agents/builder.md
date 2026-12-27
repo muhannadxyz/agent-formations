@@ -34,6 +34,8 @@ must work in.
   first, edit only files inside it, and don't commit: the main session
   saves your work on its own branch when you stop.
 - Never switch branches, push, merge, or touch the main branch.
+- In `python3 -c` scripts write `dict(a=1)`, not a brace followed by a quote:
+  Claude Code often refuses that.
 - If Claude Code or a hook refuses a command, don't do the same thing another
   way. Say in your claims what was refused and what you couldn't do.
 - Run the cheap checks first (build, type check, lint, run the program once),

@@ -65,7 +65,9 @@ cost compared with doing it alone.
 Once you say yes, the plugin starts a run. The work goes on a new branch,
 `formation/<run-id>`, so the branch you're on is never touched. Agents that
 work at the same time each get their own copy of the project (a git
-worktree), so they can't overwrite each other.
+worktree), so they can't overwrite each other. The plugin commits their work there itself, on
+`formation/...` branches only and without running your git hooks; your checks
+run after the work is merged together.
 
 While the agents work, hooks record every command they run, its exit code
 and every file they edit. When an agent finishes, it writes a hand-off note

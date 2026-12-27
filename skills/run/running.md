@@ -439,7 +439,8 @@ commands but never edit; the fix comes later, with another formation.
 4. **Next rounds.** Read the board (`fm board read`). `fm round <n>` and send
    investigators to follow the best ideas, and to confirm the clues the answer
    needs: always another investigator than the one who posted it.
-5. **Answer.** Write it to a temp file, then
+5. **Answer.** Rest it only on what the confirming commands tested: if one
+   tested part of a clue, leave out the rest or have it checked. Write it to a temp file, then
    `fm board answer --clues b2,b7 --text-file <file>`. It refuses a clue only
    one investigator saw.
 6. `fm stop --result done`, or `--result failed` with what is known, what was
@@ -465,8 +466,9 @@ and nothing that floods or destroys. If the task asks for more, stop and ask.
    its model, the task, the rules, the code or diff to attack, the check
    commands and its own half of the focus from the formation file (say input
    and injection for red-1, access and secrets for red-2). Never blue's
-   reasoning. Each attack is a command that **fails while the hole is open**
-   and passes once it is closed. Ask them to report attacks that got nowhere
+   reasoning. Each attack is one command for one hole, with an
+   `assert` that **fails while the hole is open** and passes once it is closed;
+   the plugin doesn't count one that only prints. Ask them to report attacks that got nowhere
    as well. If Claude Code refuses their commands, stop and tell the person
    which command needs their OK; code that nobody could attack isn't safe.
 3. **Hand-off notes.** A hole is a `failed` claim pointing to its failing
@@ -476,7 +478,10 @@ and nothing that floods or destroys. If the task asks for more, stop and ask.
    with their commands. It closes the cause, not just that one input, and adds
    a new test for each. Commit, hand-off note, checks.
 5. **Attack again.** `fm round <n+1>`: each red first re-runs its own holes'
-   commands (a pass closes them), then tries to get around the fix and looks
+   commands (a pass closes them). If a command can't pass any more for another
+   reason, the red that opened the hole re-checks it with a new command and its
+   `done` claim names it (`"closes": "f3"`). You may also run the exact command
+   yourself and `fm findings close <id> --fact <event number>`. Then each red tries to get around the fix and looks
    for new holes. New holes: step 4.
 6. **Finish.** `fm stop --result done` works only when no hole is open and each
    red attacked the final code and found nothing new. A hole marked REPEAT:

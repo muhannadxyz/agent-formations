@@ -388,6 +388,9 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
             v = verify_claim(c, events, aid)
             if gather and aid != "main" and not c.get("source") and c["status"] in ("done", "failed"):
                 v = "unsupported"  # research without a page is only an opinion
+            soft = run.get("engine") == "duel" and c["status"] == "failed" and v == "supported" and c.get("expect") == "pass"
+            if soft:
+                v = "unsupported"  # an attack that passes with the hole open could never show that it was closed
             misquoted = bool(c.get("file") and c.get("quote")) and v == "supported" \
                 and not quote_in_file(project, c["file"], c["quote"])
             if misquoted:
@@ -400,7 +403,10 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
             extra = ""
             fe = events[c["fact"]] if c["fact"] is not None and 0 <= c["fact"] < len(events) else {}
             fd = fe.get("data") if isinstance(fe.get("data"), dict) else {}
-            if v == "unsupported" and c.get("source"):
+            if soft:
+                extra = (" (this command passes while the hole is open, so it can't show when it is closed: "
+                         "have the attacker run one that fails, with an `assert`)")
+            elif v == "unsupported" and c.get("source"):
                 extra = " (this agent has no record of opening that page, so leave the claim out)"
             elif v == "unsupported" and gather and c["status"] in ("done", "failed"):
                 extra = " (no source page given, so leave the claim out)"
