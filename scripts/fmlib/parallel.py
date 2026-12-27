@@ -78,6 +78,32 @@ def _writers(run: dict) -> list[str]:
     return [a["id"] for a in run["agents"] if a.get("kind") in ("builder", "worker")]
 
 
+def _part_takers(run: dict) -> list[str]:
+    """Who gets a part: the agents that change files; in a Fan-out its readers; in a Chain of command the leads too."""
+    if run.get("engine") == "fan":
+        return [a["id"] for a in run["agents"] if a.get("station") == 1]
+    if run.get("engine") == "tree":
+        return [a["id"] for a in run["agents"] if a.get("kind") in ("critic", "worker")]
+    return _writers(run)
+
+
+def _under_lead(run: dict, k: int, aid: str, p: dict, parts: dict) -> str | None:
+    """Chain of command: a worker's orders name its lead and stay inside that lead's area."""
+    kinds = {a["id"]: a.get("kind") for a in run["agents"]}
+    if run.get("engine") != "tree" or kinds[aid] != "worker":
+        return None
+    lead = str(p.get("lead") or "")
+    if kinds.get(lead) != "critic" or lead not in parts:
+        have = ", ".join(x for x in parts if kinds.get(x) == "critic") or "none yet"
+        raise FormationError(f"part {k} ({aid}) needs the lead it works for, and that lead needs an area first. "
+                             f"Fix: add \"lead\" with one of the leads that have an area: {have}.")
+    for f in parts[aid]["files"]:
+        if not any(covers(area, f) for area in parts[lead]["files"]):
+            raise FormationError(f"part {k}: {f} is outside {lead}'s area ({', '.join(parts[lead]['files'])}). "
+                                 "Fix: give it to the lead that owns it, or change that lead's area.")
+    return lead
+
+
 # ---------------------------------------------------------------------------
 # Areas (hub, team)
 # ---------------------------------------------------------------------------
@@ -88,6 +114,8 @@ def assign_parts(project: Path, parts) -> dict:
     `parts` is [{"agent": "helper-1", "task": "...", "files": ["src/a.py", "src/b/"]}].
     Refuses unknown agents, an agent listed twice, and any overlap between
     two agents' files. Replaces earlier areas. Returns {agent: {"task", "files"}}.
+    In a Chain of command a worker's part also names its `lead`; a call with only
+    workers keeps the leads' areas, and leads and workers overlap by design.
     """
     if isinstance(parts, dict):
         parts = parts.get("parts")
@@ -96,7 +124,8 @@ def assign_parts(project: Path, parts) -> dict:
                              '[{"agent": "helper-1", "task": "...", "files": ["src/a.py"]}].')
     with _locked(project):
         run = load_run(project)
-        writers = _writers(run)
+        writers = _part_takers(run)
+        kinds = {a["id"]: a.get("kind") for a in run["agents"]}
         out: dict[str, dict] = {}
         for k, p in enumerate(parts, 1):
             if not isinstance(p, dict) or not isinstance(p.get("task"), str) or not p["task"].strip():
@@ -104,19 +133,28 @@ def assign_parts(project: Path, parts) -> dict:
                                      'Fix: {"agent": "helper-1", "task": "...", "files": ["src/a.py"]}.')
             aid = find_agent(run, str(p.get("agent", "")))["id"]
             if aid not in writers:
-                raise FormationError(f"part {k}: {aid} does not change files, so it gets no part. "
+                raise FormationError(f"part {k}: {aid} takes no part of the task here. "
                                      f"Fix: use one of {', '.join(writers)}.")
             if aid in out:
                 raise FormationError(f"{aid} has two parts. Fix: give each agent one part (merge the two).")
             out[aid] = {"task": p["task"].strip(), "files": _norm_files(p.get("files"), f"part {k} ({aid})")}
+        if run.get("engine") == "tree" and not any(kinds[a] == "critic" for a in out):
+            out = {**{a: p for a, p in (run.get("parts") or {}).items() if kinds.get(a) == "critic"}, **out}
+        named = {find_agent(run, str(p["agent"]))["id"]: (k, p) for k, p in enumerate(parts, 1)}
+        for aid, (k, p) in named.items():
+            lead = _under_lead(run, k, aid, p, out)
+            if lead:
+                out[aid]["lead"] = lead
         ids = list(out)
         for i, a in enumerate(ids):
             for b in ids[i + 1:]:
+                if run.get("engine") == "tree" and kinds[a] != kinds[b]:
+                    continue
                 for fa in out[a]["files"]:
                     for fb in out[b]["files"]:
                         if overlaps(fa, fb):
                             raise FormationError(
-                                f"{a} and {b} would both change '{fa if len(fa) <= len(fb) else fb}'. "
+                                f"{a} and {b} would both {'read' if run.get('engine') == 'fan' else 'change'} '{fa if len(fa) <= len(fb) else fb}'. "
                                 "Parallel work on the same files is refused. Fix: give that file to one of "
                                 "them, or use critic-pair or solo for connected changes.")
         run["parts"] = out
@@ -285,7 +323,7 @@ def edit_allowed(run: dict, aid: str, rel: str) -> str | None:
             return None
         return (f"{rel} is outside your part ({', '.join(parts[aid]['files'])}). Parallel agents change only "
                 "their own files. Report what else needs changing in your claims instead.")
-    if run.get("engine") in ("split", "shared") and not isinstance(run.get("queue"), list) \
+    if run.get("engine") in ("split", "shared", "tree") and not isinstance(run.get("queue"), list) \
             and aid in _writers(run):
         return ("you have no part yet. The main session gives each agent its part and files with "
                 "`fm.py assign` before it starts; wait for it, or say so in your claims.")

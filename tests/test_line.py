@@ -23,24 +23,25 @@ class TestLineFile(ProjectCase):
         self.assertEqual(f["engine"], "line")
         self.assertEqual([[r["name"] for r in st] for st in fm.stations_of(f)],
                          [["spec-writer"], ["builder"], ["security-review", "code-review", "ux-review", "ui-review"],
-                          ["approver"]])
-        self.assertEqual(f["limits"], {"agents": 7, "rounds": 3, "parallel": 4})
+                          ["app-check"], ["approver"]])
+        self.assertEqual(f["limits"], {"agents": 8, "rounds": 3, "parallel": 4})
 
     def test_plan_shows_stations(self):
         text = fm.format_plan(fm.make_plan(self.line()))
         self.assertIn("Stations: 1 spec-writer -> 2 builder -> 3 security-review, code-review, "
-                      "ux-review (if screen files changed), ui-review (if screen files changed) -> 4 approver", text)
+                      "ux-review (if screen files changed), ui-review (if screen files changed) -> 4 app-check (if the app can be started) "
+                      "-> 5 approver", text)
 
     def test_station_rules(self):
         cases = []
         f = self.line(); del f["roles"][0]["station"]; cases.append((f, "needs a station"))
-        f = self.line(); f["roles"][6]["station"] = 6; cases.append((f, "no gap"))
+        f = self.line(); f["roles"][7]["station"] = 7; cases.append((f, "no gap"))
         f = self.line(); f["roles"][2]["only_if"] = "always"; cases.append((f, "only_if"))
         f = self.line(); f["always_ask"] = ["payments"]; cases.append((f, "always_ask"))
         f = self.line(); f["limits"]["parallel"] = 3; cases.append((f, "station 3 has 4 agents"))
         f = self.line(); f["roles"][2]["focus"] = 5; cases.append((f, "focus must be text"))
         f = self.line(); f["roles"] = [r for r in f["roles"] if r["kind"] != "builder"]
-        f["wiring"] = []; f["limits"]["agents"] = 6
+        f["wiring"] = []; f["limits"]["agents"] = 7
         for r in f["roles"]:
             r["station"] = {"spec-writer": 1, "approver": 3}.get(r["name"], 2)
         cases.append((f, "role that builds"))
@@ -123,6 +124,7 @@ class TestFindings(LineRun):
         note = self.handoff("code-review", [{"status": "done", "text": "fixed", "fact": good}])
         self.assertIn(f"f1 closed by #{good}", note.read_text())
         self.assertEqual(fm.open_findings(fm.load_run(self.project)), [])
+        fm.set_agent(self.project, "app-check", "stopped", "no app to start")
         record = json.loads(fm.stop_run(self.project, "done").read_text())
         self.assertEqual(record["findings"][0]["state"], "closed")
 
@@ -221,6 +223,7 @@ class TestRisk(LineRun):
 class TestDecision(LineRun):
     def finish(self):
         self.commit("feature.py", "def f():\n    return 1\n", "builder: round 1")
+        fm.set_agent(self.project, "app-check", "stopped", "no app to start")
         fm.stop_run(self.project, "done")
 
     def test_approve_merges_into_the_start_branch_and_never_pushes(self):
@@ -289,7 +292,7 @@ class TestPanel(LineRun):
         r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20)
         self.assertEqual(r.returncode, 0, r.stderr)
         view = json.loads(r.stdout)
-        self.assertEqual(len(view["agents"]), 7)
+        self.assertEqual(len(view["agents"]), 8)
         for width in (240, 560):
             TestStage.assert_fits(self, stage_of(view, width), width)
 

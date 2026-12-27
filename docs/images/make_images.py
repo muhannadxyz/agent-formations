@@ -50,8 +50,25 @@ PROPS = {
     "codetag": (8, 3, [".p...p.p.", "p...p...p", ".p.p...p."]),
     "cap": (5, 6, ["...ssssssss......", "..ssssssssss.....", ".sssssssssssssSSS"]),
     "pointer": (19, 12, ["k....", "kk...", "kWk..", "kWWk.", "kWWWk", "kWkkk", "kk.k.", "....k"]),
+    "headset": (5, 6, ["....kkkkkk....", "..kk......kk..", ".kk........kk.", "GGG........GGG", "GgG........GgG", "GGG........GGG"]),
+    "screen": (17, 12, ["kkkkkkk", "kBBBBBk", "kBWBBBk", "kBWWBBk", "kBWBBBk", "kBBBBBk", "kkkkkkk", "..GGG.."]),
     "beret": (5, 5, ["......k.......", "...BBBBBBBB...", ".BBBBBBBBBBBB.", "BBBBBBBBBBBBBB"]),
     "brush": (20, 6, [".q.", "qqq", "qqq", ".g.", ".g.", ".n.", ".n.", ".n.", ".n.", ".n.", ".N."]),
+    # Scout's scouts and source checker
+    "explorer": (5, 5, ["....nnnnnn....", "...nnnnnnnn...", "...NNNNNNNN...", "nnnnnnnnnnnnnn"]),
+    "spyglass": (17, 13, [".....gG", "...yyGG", ".nnyy..", "nnn....", "nn....."]),
+    "visor": (5, 7, ["..ssssssssss..", ".ssssssssssss.", "SSSSSSSSSSSSSS"]),
+    "checked": (17, 11, ["WWWWWW.", "WVVVVW.", "WWWWWWs", "WVVWss.", "sWWss..", "WssssW.", "WWssWW."]),
+    # combiner, council, team lead, investigator, watcher, red and blue
+    "papers": (17, 12, ["..WWWWW", ".VWkkkW", "VWWWWWW", "WkkkWkW", "WWWWWWW", "WkkWWWV", "WWWWWV."]),
+    "bubble": (17, 2, [".WWWWW.", "WWWWWWW", "WkWkWkW", "WWWWWWW", ".WWWWW.", ".WW....", ".W....."]),
+    "scales": (16, 11, ["...yy...", ".yyyyyy.", ".y.yy.y.", "ggg..ggg", ".g.yy.g.", "...yy...", "..dddd.."]),
+    "headband": (6, 10, ["rrrrrrrrrrrr"]),
+    "flag": (19, 5, ["Nrrrr", "Nrrrr", "Nrrr.", "Nr...", "N....", "N....", "N....", "N....", "N....", "N...."]),
+    "deerstalker": (4, 5, ["......nNNn......", "....nNnNnNnN....", "...NnNnNnNnNn...", "NNnNnNnNnNnNnNNN"]),
+    "eye": (7, 1, ["...kkkk...", ".kkWWWWkk.", "kWWBkkBWWk", ".kkWWWWkk.", "...kkkk..."]),
+    "horns": (4, 4, ["r..............r", "rr............rr", "rrr..........rrr", ".rrr........rrr.", "..rr........rr.."]),
+    "trident": (19, 6, ["r.r.r", "r.r.r", "rrrrr", "..r..", "..N..", "..N..", "..N..", "..N..", "..N.."]),
     "crown": (8, 5, ["y..yy..y", "yyyyyyyy", "yryyyyry", "dddddddd"]),
 }
 LOOKS = {
@@ -63,10 +80,21 @@ LOOKS = {
     "main": ("#9aa3ad", "#525a63", "#cfd5db", ["star"]),
     "reader": ("#d77aa6", "#8a3a62", "#f2b9d3", ["book"]),
     "lead": ("#e9774f", "#8a3a1c", "#f6b39a", ["crown"]),
+    "scout": ("#5fa8b8", "#22525e", "#a8dbe6", ["explorer", "spyglass"]),
+    "source-check": ("#b9a88f", "#5e4f38", "#e2d6c2", ["visor", "checked"]),
+    "combiner": ("#c98bd1", "#6b3a73", "#e6c3eb", ["papers"]),
+    "advocate": ("#f0935b", "#8a4417", "#f9c6a5", ["bubble"]),
+    "decider": ("#56657f", "#28324a", "#93a1b8", ["wig", "scales"]),
+    "team-lead": ("#3f9fbf", "#1b5469", "#8fd0e4", ["headband", "flag"]),
+    "investigator": ("#c2a36b", "#66502a", "#e2cea6", ["deerstalker", "glass"]),
+    "watcher": ("#6f7a8c", "#333b48", "#a9b3c2", ["eye", "shield"]),
+    "red": ("#e05252", "#7a1f1f", "#f29c9c", ["horns", "trident"]),
+    "blue": ("#4a6fdc", "#213a82", "#9db3f2", ["helmet", "shield"]),
     "spec-writer": ("#e3a14a", "#8a5a1a", "#f6cf8f", ["specs", "pencil", "clipboard"]),
     "security-review": ("#d95b5b", "#7a2222", "#f0a0a0", ["helmet", "shield"]),
     "code-review": ("#8e6ccf", "#4a3480", "#c4b0ee", ["codetag", "glass"]),
     "ux-review": ("#e07fae", "#8a3a62", "#f5bfd8", ["cap", "pointer"]),
+    "app-check": ("#5fb37a", "#235c38", "#a6e0b8", ["headset", "screen"]),
     "ui-review": ("#e8c33e", "#8a6a10", "#f8e8a0", ["beret", "brush"]),
 }
 # A clipboard with a task list, for Team; and a small task card, for Swarm's queue.
@@ -192,12 +220,14 @@ def cast():
     rows = [[("lead", "lead"), ("builder", "builder"), ("critic", "critic"), ("reader", "planner"),
              ("judge", "judge"), ("entrant", "entrant"), ("worker", "worker")],
             [("spec-writer", "spec writer"), ("security-review", "security"), ("code-review", "code review"),
-             ("ux-review", "UX review"), ("ui-review", "UI review"), ("judge", "approver"), None]]
+             ("ux-review", "UX review"), ("ui-review", "UI review"), ("app-check", "app check"), ("judge", "approver"), None],
+            [("combiner", "combiner"), ("advocate", "advocate"), ("decider", "decider"), ("team-lead", "team lead"),
+             ("investigator", "investigator"), ("watcher", "watcher"), ("red", "red"), ("blue", "blue")]]
     body = []
     for r, people in enumerate(rows):
         y = 10 + r * 140
         for i, person in enumerate(people):
-            x = 20 + i * 130
+            x = 20 + i * 130 + (65 if len(people) < 8 else 0)
             if person is None:
                 body.append(bee(x + 8, y + 10, 3))
                 body.append(bee(x + 44, y + 44, 3))
@@ -206,9 +236,10 @@ def cast():
             kind, name = person
             body.append(character(kind, x, y, s, "B" if kind == "entrant" else ""))
             body.append(label(x + 48, y + 108, name, 18))
-    return svg(20 + 7 * 130, 290, body,
+    return svg(20 + 8 * 130, 430, body,
                "The cast: the lead, builder, critic, planner, judge, entrant and worker; Factory line's spec writer, "
-               "security, code, UX and UI reviewers and approver; and the swarm bees")
+               "security, code, UX and UI reviewers, app check and approver; the newer formations' combiner, advocate, decider, team lead, "
+               "investigator, watcher, red and blue; and the swarm bees")
 
 
 def scene_solo():
@@ -308,15 +339,114 @@ def scene_factory_line():
         x, y = 240 + (i % 2) * 84, 4 + (i // 2) * 96
         body.append(character(kind, x, y, s))
         body.append(label(x + 36, y + 86, kind.split("-")[0].replace("ux", "UX").replace("ui", "UI"), 13))
-    body += [arrow(408, 96, 440, 96), character("judge", 446, 60, s), label(482, 150, "approve", 13),
-             label(270, 214, "reviews run at once; proven findings go back to the builder", 13, 400)]
-    return svg(540, 226, body, "Factory line: spec, build, four reviews at once, then approval")
+    body += [arrow(408, 96, 440, 96), character("app-check", 446, 60, s), label(482, 150, "try the app", 13),
+             arrow(524, 96, 556, 96), character("judge", 562, 60, s), label(598, 150, "approve", 13),
+             label(330, 214, "reviews run at once, then the app is started and tried; proven findings go back to the builder", 13, 400)]
+    return svg(656, 226, body, "Factory line: spec, build, four reviews at once, a try of the running app, then approval")
+
+
+def factory_line_cast():
+    people = [("spec-writer", "spec writer"), ("builder", "builder"), ("security-review", "security"),
+              ("code-review", "code"), ("ux-review", "UX"), ("ui-review", "UI"), ("app-check", "app check"),
+              ("judge", "approver")]
+    body = []
+    for i, (kind, name) in enumerate(people):
+        body += [character(kind, 12 + i * 118, 8, 4), label(60 + i * 118, 128, name, 16)]
+    return svg(24 + 8 * 118, 146, body, "Factory line's cast: spec writer, builder, security, code, UX and UI "
+               "reviewers, app check and approver")
+
+
+def scene_scout():
+    s = 3
+    body = []
+    for i, angle in enumerate(["official docs", "prices", "reviews"]):
+        y = 4 + i * 92
+        body.append(character("scout", 20, y, s))
+        body.append(label(56, y + 84, angle, 13))
+        body.append(arrow(100, y + 40, 226, 126 + i * 8))
+    body += [character("source-check", 234, 96, s), label(270, 186, "source checker", 13),
+             label(270, 208, "reopens every page", 13, 400),
+             arrow(314, 134, 372, 134), character("main", 380, 96, s), label(416, 186, "answer", 13),
+             label(416, 208, "with links", 13, 400)]
+    return svg(480, 276, body, "Scout: scouts search the web at once, a source checker reopens every page, "
+               "and you get one answer with links")
+
+
+def scene_fan_out():
+    s = 3
+    body = []
+    for i, share in enumerate(["src/api/", "src/web/", "jobs/"]):
+        y = 4 + i * 92
+        body += [character("reader", 20, y, s), label(56, y + 84, share, 13), arrow(100, y + 40, 216, 126 + i * 8)]
+    body += [character("combiner", 224, 96, s), label(260, 186, "combiner", 13), label(260, 208, "checks the quotes", 13, 400),
+             arrow(304, 134, 362, 134), character("main", 370, 96, s), label(406, 186, "answer", 13)]
+    return svg(470, 276, body, "Fan-out: readers each take a share of the files at once, a combiner checks their quotes "
+               "and joins them into one answer")
+
+
+def scene_council():
+    s = 3
+    body = []
+    for i, x in enumerate([20, 126, 232]):
+        body += [character("advocate", x, 40, s), label(x + 36, 128, f"option {'ABC'[i]}", 13)]
+    body += [two_way(94, 92, 128, 92), two_way(200, 92, 234, 92), label(162, 20, "each argues, then answers the others", 13, 400),
+             arrow(312, 80, 364, 80), character("decider", 370, 40, s), label(406, 128, "decider", 13),
+             label(330, 152, "picks one and writes down why", 13, 400)]
+    return svg(470, 166, body, "Council: advocates argue for one option each, a decider picks one and writes down why")
+
+
+def scene_chain():
+    s = 3
+    body = [character("main", 214, 0, s), label(250, 84, "main Claude", 13)]
+    for i, x in enumerate([84, 344]):
+        body += [character("team-lead", x, 104, s), label(x + 36, 190, f"team lead {i + 1}", 13),
+                 arrow(222 if i == 0 else 278, 90, x + (62 if i == 0 else 10), 112)]
+        for k, dx in enumerate([-56, 56]):
+            body += [character("worker", x + dx, 214, s), label(x + dx + 36, 300, f"worker {i * 2 + k + 1}", 13),
+                     two_way(x + 36 + dx // 5, 196, x + 36 + dx, 222)]
+    body.append(label(250, 324, "leads plan and review, workers build", 13, 400))
+    return svg(500, 334, body, "Chain of command: main hands areas to team leads, who hand orders to workers and review "
+               "their work")
+
+
+def scene_board():
+    s = 3
+    body = [sprite(BOARD, BOARD_COLORS, 178, 66, 6), label(226, 168, "shared clues", 13)]
+    for x, y, tx, ty in [(20, 0, 172, 84), (20, 100, 172, 126), (358, 0, 280, 84), (358, 100, 280, 126)]:
+        body += [character("investigator", x, y, s), two_way(x + 78 if x < 200 else x - 6, y + 48, tx, ty)]
+    body += [label(56, 190, "investigators", 13), label(226, 216, "the answer rests on clues someone else confirmed", 13, 400)]
+    return svg(450, 228, body, "Board: investigators post clues to one shared board, and the answer rests on confirmed clues")
+
+
+def scene_watcher():
+    s = 3
+    body = [character("worker", 20, 20, s), label(56, 110, "any formation", 13), arrow(100, 64, 172, 64),
+            character("watcher", 180, 20, s), label(216, 110, "watcher", 13), arrow(260, 64, 332, 64),
+            f'<rect x="342" y="24" width="112" height="70" rx="8" fill="none" stroke="{TEXT}" stroke-width="2.5"/>',
+            label(398, 48, "secrets", 13), label(398, 66, "production", 13), label(398, 84, "deletes", 13),
+            f'<path d="M286 52L306 76M306 52L286 76" stroke="#d23c3c" stroke-width="5"/>',
+            label(236, 138, "blocks agents, and asks you before main Claude goes there", 13, 400)]
+    return svg(470, 150, body, "Watcher: a guard blocks agents from secrets, production and destructive commands")
+
+
+def scene_red_blue():
+    s = 3
+    body = [character("red", 20, 0, s), character("red", 20, 86, s), label(56, 176, "red attacks", 13),
+            character("blue", 330, 44, s), label(366, 134, "blue defends", 13),
+            arrow(104, 70, 322, 70), label(212, 60, "proven holes", 13, 400),
+            arrow(322, 104, 104, 104), label(212, 124, "fixed code, attacked again", 13, 400),
+            label(220, 200, "ends when a full round of attacks finds nothing", 13, 400)]
+    return svg(440, 212, body, "Red vs blue: attackers prove holes and a defender closes them, round after round")
 
 
 def main():
     files = {"cast.svg": cast(), "solo.svg": scene_solo(), "critic-pair.svg": scene_critic_pair(), "relay.svg": scene_relay(),
              "contest.svg": scene_contest(), "hub.svg": scene_hub(), "team.svg": scene_team(),
-             "swarm.svg": scene_swarm(), "factory-line.svg": scene_factory_line()}
+             "swarm.svg": scene_swarm(), "factory-line.svg": scene_factory_line(),
+             "factory-line-cast.svg": factory_line_cast(),
+             "scout.svg": scene_scout(), "fan-out.svg": scene_fan_out(), "council.svg": scene_council(),
+             "chain-of-command.svg": scene_chain(), "board.svg": scene_board(), "watcher.svg": scene_watcher(),
+             "red-vs-blue.svg": scene_red_blue()}
     for name, text in files.items():
         (OUT / name).write_text(text)
         print("wrote", name)

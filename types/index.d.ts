@@ -3,6 +3,7 @@ export type AgentState = 'waiting' | 'working' | 'done' | 'failed' | 'stopped'
 export type AgentRow = {
   id: string; name: string; role: string; character: string; letter?: string
   state: AgentState; doing: string; model: string; effort?: string
+  station?: number; kind?: string; word?: string
 }
 export type Chip = { text: string; sub?: string; more?: string; tone: 'ok' | 'bad' | 'warn' | 'plain' }
 export type Layout = 'solo' | 'pair' | 'contest' | 'hub' | 'team' | 'swarm' | 'row' | 'line'
@@ -10,7 +11,7 @@ export type Wire = { from: string; to: string; label: string; isLive: boolean; b
 export type Step = { text: string; ts: number; failed?: true }
 export type Details = { task: string; steps: Step[]; files: string[] }
 export type PanelView = {
-  runId: string; formation: string; layout: Layout; pill: string; isLive: boolean; startedTs: number
+  runId: string; formation: string; layout: Layout; back: string; pill: string; isLive: boolean; startedTs: number
   now: string; agents: AgentRow[]; wires: Wire[]; chips: Chip[]
   band: { text: string; progress: number }
   folders: Record<string, string>

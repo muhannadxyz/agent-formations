@@ -31,15 +31,17 @@ must work in.
   under "Finish with claims". Cite that failing command as the claim's
   command; never claim a test failed without running it.
 - If you were given a folder (a contest worktree), stay in it: `cd` there
-  first, edit only files inside it, and commit your work there before you
-  finish: check `git status --short`, `git add` the files you changed (not
-  build output such as `__pycache__/` or `node_modules/`), then
-  `git commit -m "<short message>"`.
+  first, edit only files inside it, and don't commit: the main session
+  saves your work on its own branch when you stop.
 - Never switch branches, push, merge, or touch the main branch.
+- In `python3 -c` scripts write `dict(a=1)`, not a brace followed by a quote:
+  Claude Code often refuses that.
+- If Claude Code or a hook refuses a command, don't do the same thing another
+  way. Say in your claims what was refused and what you couldn't do.
 - Run the cheap checks first (build, type check, lint, run the program once),
   then the tests. If any check fails, you are not done.
 - If you are told to stop, finish the step you are on, then only read, run
-  tests, commit and write your claims.
+  tests, and write your claims.
 
 ## Finish with claims
 
@@ -64,8 +66,7 @@ failing exit code counts against the claim.
   and without `; echo $?`, `|| true` or a pipe at the end), so its recorded
   exit code is the claim's proof. Don't pipe test runs into `tail` or
   `head`: the output is already recorded, so use the test tool's quiet
-  option (`-q`) if you want less of it. Run tests and `git commit` as
-  separate commands.
+  option (`-q`) if you want less of it.
 - **Never use `git stash`**: other agents share the stash list. To run a new
   test against the old code, copy the old version of each changed file into
   a temporary folder outside the project with `git show <start commit>:<file>`,

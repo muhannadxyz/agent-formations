@@ -37,7 +37,24 @@ const PROPS = {
   codetag: [8, 3, [".p...p.p.", "p...p...p", ".p.p...p."]],
   cap: [5, 6, ["...ssssssss......", "..ssssssssss.....", ".sssssssssssssSSS"]],
   pointer: [19, 12, ["k....", "kk...", "kWk..", "kWWk.", "kWWWk", "kWkkk", "kk.k.", "....k"]],
+  headset: [5, 6, ["....kkkkkk....", "..kk......kk..", ".kk........kk.", "GGG........GGG", "GgG........GgG", "GGG........GGG"]],
+  screen: [17, 12, ["kkkkkkk", "kBBBBBk", "kBWBBBk", "kBWWBBk", "kBWBBBk", "kBBBBBk", "kkkkkkk", "..GGG.."]],
   beret: [5, 5, ["......k.......", "...BBBBBBBB...", ".BBBBBBBBBBBB.", "BBBBBBBBBBBBBB"]],
+  // Scout's scouts and source checker
+  explorer: [5, 5, ["....nnnnnn....", "...nnnnnnnn...", "...NNNNNNNN...", "nnnnnnnnnnnnnn"]],
+  spyglass: [17, 13, [".....gG", "...yyGG", ".nnyy..", "nnn....", "nn....."]],
+  visor: [5, 7, ["..ssssssssss..", ".ssssssssssss.", "SSSSSSSSSSSSSS"]],
+  checked: [17, 11, ["WWWWWW.", "WVVVVW.", "WWWWWWs", "WVVWss.", "sWWss..", "WssssW.", "WWssWW."]],
+  // combiner, council, team lead, investigator, watcher, red and blue
+  papers: [17, 12, ["..WWWWW", ".VWkkkW", "VWWWWWW", "WkkkWkW", "WWWWWWW", "WkkWWWV", "WWWWWV."]],
+  bubble: [17, 2, [".WWWWW.", "WWWWWWW", "WkWkWkW", "WWWWWWW", ".WWWWW.", ".WW....", ".W....."]],
+  scales: [16, 11, ["...yy...", ".yyyyyy.", ".y.yy.y.", "ggg..ggg", ".g.yy.g.", "...yy...", "..dddd.."]],
+  headband: [6, 10, ["rrrrrrrrrrrr"]],
+  flag: [19, 5, ["Nrrrr", "Nrrrr", "Nrrr.", "Nr...", "N....", "N....", "N....", "N....", "N....", "N...."]],
+  deerstalker: [4, 5, ["......nNNn......", "....nNnNnNnN....", "...NnNnNnNnNn...", "NNnNnNnNnNnNnNNN"]],
+  eye: [7, 1, ["...kkkk...", ".kkWWWWkk.", "kWWBkkBWWk", ".kkWWWWkk.", "...kkkk..."]],
+  horns: [4, 4, ["r..............r", "rr............rr", "rrr..........rrr", ".rrr........rrr.", "..rr........rr.."]],
+  trident: [19, 6, ["r.r.r", "r.r.r", "rrrrr", "..r..", "..N..", "..N..", "..N..", "..N..", "..N.."]],
   brush: [20, 6, [".q.", "qqq", "qqq", ".g.", ".g.", ".n.", ".n.", ".n.", ".n.", ".n.", ".N."]],
 };
 const LOOKS = {
@@ -52,6 +69,17 @@ const LOOKS = {
   "code-review": { body: "#8e6ccf", line: "#4a3480", light: "#c4b0ee", props: ["codetag", "glass"] },
   "ux-review": { body: "#e07fae", line: "#8a3a62", light: "#f5bfd8", props: ["cap", "pointer"] },
   "ui-review": { body: "#e8c33e", line: "#8a6a10", light: "#f8e8a0", props: ["beret", "brush"] },
+  "app-check": { body: "#5fb37a", line: "#235c38", light: "#a6e0b8", props: ["headset", "screen"] },
+  scout: { body: "#5fa8b8", line: "#22525e", light: "#a8dbe6", props: ["explorer", "spyglass"] },
+  "source-check": { body: "#b9a88f", line: "#5e4f38", light: "#e2d6c2", props: ["visor", "checked"] },
+  combiner: { body: "#c98bd1", line: "#6b3a73", light: "#e6c3eb", props: ["papers"] },
+  advocate: { body: "#f0935b", line: "#8a4417", light: "#f9c6a5", props: ["bubble"] },
+  decider: { body: "#56657f", line: "#28324a", light: "#93a1b8", props: ["wig", "scales"] },
+  "team-lead": { body: "#3f9fbf", line: "#1b5469", light: "#8fd0e4", props: ["headband", "flag"] },
+  investigator: { body: "#c2a36b", line: "#66502a", light: "#e2cea6", props: ["deerstalker", "glass"] },
+  watcher: { body: "#6f7a8c", line: "#333b48", light: "#a9b3c2", props: ["eye", "shield"] },
+  red: { body: "#e05252", line: "#7a1f1f", light: "#f29c9c", props: ["horns", "trident"] },
+  blue: { body: "#4a6fdc", line: "#213a82", light: "#9db3f2", props: ["helmet", "shield"] },
   base: { body: "#9aa3ad", line: "#525a63", light: "#cfd5db", props: [] },
 };
 const BEE = [

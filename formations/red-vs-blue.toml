@@ -1,0 +1,38 @@
+name = "red-vs-blue"
+engine = "duel"            # attackers prove holes, the defender closes them, in rounds
+summary = "Attackers try to break the code and prove each hole; a defender closes them; it ends when a full round of attacks fails."
+done = "every proven hole is closed and every attacker tried again on the final code and got nowhere"
+avoid_when = "code that takes no outside input and guards nothing (use critic-pair)"
+shrink = ["fewer-rounds"]   # past the round cap: stop and hand the open holes to you
+cost_x_solo = [4.0, 6.0]
+
+[limits]
+agents = 3
+rounds = 4                 # attack, then up to 3 rounds of fixing and attacking again
+parallel = 2
+
+[[roles]]
+name = "red"
+kind = "critic"
+station = 1
+model = "opus"
+copies = 2
+focus = "attacks: hostile input, skipped access checks, leaked secrets, injection, unsafe defaults, races"
+tools = ["Read", "Grep", "Glob", "Bash"]
+
+[[roles]]
+name = "blue"
+kind = "builder"
+station = 2
+model = "inherit"
+tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
+
+[[wiring]]
+from = "red"
+to = "blue"
+carries = "proven findings"
+
+[[wiring]]
+from = "blue"
+to = "red"
+carries = "change"

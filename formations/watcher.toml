@@ -1,0 +1,25 @@
+name = "watcher"
+engine = "one"
+watch = true               # blocks agents from secrets, production and destructive commands
+summary = "One worker with a guard: agents can't touch secrets, production or destructive commands, and a watcher checks the work."
+done = "all checks pass and the watcher cleared the final work"
+avoid_when = "work far from secrets, data and production (use solo)"
+shrink = []
+cost_x_solo = [1.5, 2.0]
+
+[limits]
+agents = 2
+rounds = 2
+
+[[roles]]
+name = "worker"
+kind = "worker"
+model = "inherit"
+tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
+
+# `--watch` adds this same role to any other formation that changes files or runs commands.
+[[roles]]
+name = "watcher"
+kind = "reader"
+model = "opus"
+tools = ["Read", "Grep", "Glob"]

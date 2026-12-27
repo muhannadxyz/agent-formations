@@ -1,14 +1,14 @@
 name = "factory-line"
 engine = "line"            # stations in order; roles at the same station run at once
-summary = "A spec writer, a builder, four reviewers at once and an approver; you approve the merge."
+summary = "A spec writer, a builder, four reviewers at once, an app check that starts your app and tries it, and an approver; you approve the merge."
 done = "the approver passes every criterion, all checks pass, and no proven finding is open"
 avoid_when = "small, clear changes (use solo or critic-pair)"
 shrink = ["fewer-rounds"]   # past the round cap: stop and hand the open findings to you
-cost_x_solo = [4.0, 7.0]
+cost_x_solo = [4.0, 8.0]
 always_ask = ["migrations", "ci", "deploy", "new-dependency"]  # besides login, payments and the like
 
 [limits]
-agents = 7
+agents = 8
 rounds = 3                 # the first build and at most 2 fix rounds
 parallel = 4
 
@@ -60,10 +60,20 @@ focus = "visual design: layout, spacing, colour contrast, consistency with the e
 only_if = "screen-files"
 tools = ["Read", "Grep", "Glob", "Bash"]
 
+# After the reviews, so it tries the code as it will be handed over.
+[[roles]]
+name = "app-check"
+kind = "critic"
+station = 4
+model = "sonnet"
+focus = "the running app: start it, use it as a person would, and see each criterion work"
+only_if = "runnable-app"
+tools = ["Read", "Grep", "Glob", "Bash"]
+
 [[roles]]
 name = "approver"
 kind = "judge"
-station = 4
+station = 5
 model = "opus"
 tools = ["Read", "Grep", "Glob", "Bash"]
 
@@ -91,6 +101,16 @@ carries = "change"
 from = "builder"
 to = "ui-review"
 carries = "change"
+
+[[wiring]]
+from = "builder"
+to = "app-check"
+carries = "change"
+
+[[wiring]]
+from = "app-check"
+to = "builder"
+carries = "proven findings"
 
 [[wiring]]
 from = "code-review"

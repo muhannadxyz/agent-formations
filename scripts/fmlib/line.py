@@ -13,9 +13,10 @@ the line stops and hands it to the person.
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path
 
-from .common import FormationError
+from .common import PLUGIN_ROOT, FormationError
 from .formations import ALWAYS_ASK, load_formation
 from .planning import RISKY_RE
 from .store import (_git, _git_out, _is_branch, _locked, _now_iso, is_git_repo, load_run, log_event,
@@ -39,6 +40,11 @@ ASK_WORDS = {"migrations": "a database migration", "ci": "CI configuration", "de
 SCREEN_RE = re.compile(r"\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less|html?|erb|hbs|ejs|njk|liquid"
                        r"|swift|xib|storyboard|kt|dart)$|(^|/)(components?|views?|pages|screens|ui|templates)/",
                        re.IGNORECASE)
+# Page markup or styles written inside a code file, such as a login form in a .py file.
+MARKUP_RE = re.compile(r"</?(html|body|div|form|input|button|label|h[1-6]|p|span|table|ul|nav|main|section|style|img)\b[^<]*>",
+                       re.IGNORECASE)
+CODE_RE = re.compile(r"\.(py|rb|php|go|rs|java|cs|js|mjs|cjs|ts|ex|exs|pl|lua)$", re.IGNORECASE)
+TEST_RE = re.compile(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_|[._-](test|spec)\.")
 
 
 # ---------------------------------------------------------------------------
@@ -58,7 +64,7 @@ def track_findings(run: dict, aid: str, kind: str | None, claims: list[dict], re
                    events: list[dict]) -> list[str]:
     """Update run["findings"] from one hand-off note. Returns what changed, as short lines."""
     findings = run.setdefault("findings", [])
-    changed = []
+    changed, new = [], []
     if kind == "critic":
         for c, v in zip(claims, results):
             if c["status"] != "failed" or v != "supported":
@@ -66,12 +72,19 @@ def track_findings(run: dict, aid: str, kind: str | None, claims: list[dict], re
             ev = events[c["fact"]]
             cmd = _command_of(ev)
             same = [f for f in findings if f["command"] == cmd]
+            here = next((f for f in new if f["command"] == cmd), None)
+            if here:  # one command that proves two problems: one finding that names both
+                if c["text"] not in here["text"]:
+                    here["text"] += f" Also: {c['text']}"
+                    changed.append(f"{here['id']} also covers: {c['text']}")
+                continue
             if any(f["state"] == "open" for f in same):
                 continue  # already open: the same finding from another reviewer or round
             f = {"id": f"f{len(findings) + 1}", "agent": aid, "text": c["text"], "command": cmd,
                  "fact": c["fact"], "round": run.get("round", 1), "state": "open", "closed_by": None,
                  "repeat": bool(same)}
             findings.append(f)
+            new.append(f)
             changed.append(f"{f['id']} open{' (REPEAT)' if f['repeat'] else ''}: {f['text']}")
     for c, v in zip(claims, results):  # a passing re-run of a finding's command closes it
         if c["status"] == "done" and v == "supported":
@@ -132,6 +145,76 @@ def close_finding(project: Path, fid: str, fact: int) -> dict:
         return f
 
 
+_QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
+_PIPE = re.compile(r"(?<![|>])\|(?![|&])")
+
+
+def piped(command) -> bool:
+    """Does this shell command pipe one command into another without `pipefail`? Then its exit code
+    is only the last command's: `npm test | tail` exits 0 even when the tests fail."""
+    if not isinstance(command, str) or "|" not in command:
+        return False
+    bare = _QUOTED.sub("", command)
+    return bool(_PIPE.search(bare)) and "pipefail" not in bare
+
+
+# ---------------------------------------------------------------------------
+# The app check
+# ---------------------------------------------------------------------------
+
+_CD = re.compile(r"^\s*cd\s+(?:'[^']*'|\"[^\"]*\"|[^\s;&|]+)\s*&&\s*")
+_REDIRECT = re.compile(r"\d?>&\d")
+
+
+def is_app_run(ev: dict | None) -> bool:
+    """A recorded run of the plugin's own apprun.py whose exit code is the check's: a leading `cd` is fine,
+    but anything chained or piped after it could hide a failure."""
+    cmd = _command_of(ev)
+    if not cmd:
+        return False
+    cmd = _CD.sub("", cmd.replace("\\\n", " "), count=1)
+    if re.search(r"[;&|\n]", _REDIRECT.sub("", _QUOTED.sub("", cmd))):
+        return False
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        return False
+    while words and re.match(r"[A-Za-z_]\w*=", words[0]):  # settings such as PORT=3001 before the command
+        words.pop(0)
+    return (len(words) > 1 and Path(words[0]).name.startswith("python")
+            and Path(words[1]).resolve() == (PLUGIN_ROOT / "scripts" / "apprun.py").resolve())
+
+
+def app_check_missing(run: dict, events: list[dict]) -> str | None:
+    """Why a run with an app check can't finish as done yet, or None.
+
+    The app must have been started and tried, with a pass, after the last build; or the main session
+    must have said why it can't be (the agent marked `stopped` with a note).
+    """
+    built = max((i for i, e in enumerate(events) if e.get("kind") == "handoff"
+                 and any(a["id"] == e.get("agent") and a.get("kind") in ("builder", "worker") for a in run["agents"])),
+                default=-1)
+    for a in run["agents"]:
+        if a.get("only_if") != "runnable-app" or (a.get("state") == "stopped" and str(a.get("note") or "").strip()):
+            continue
+        tries = [e for i, e in enumerate(events) if i > built and e.get("agent") == a["id"] and is_app_run(e)]
+        if tries and _passed(tries[-1]):
+            continue
+        why = "its last try failed" if tries else "it has not started the app since the last build"
+        return (f"{a['id']} has not passed on the final code ({why}), so the run can't finish as done. Fix: run "
+                f"{a['id']} (running.md, Factory line), or if this project has no app to start, "
+                f"`fm.py agent {a['id']} stopped --note 'why'`.")
+    return None
+
+
+def app_check_line(run: dict) -> str | None:
+    """One line for the approver and the person when the app was not tried."""
+    for a in run["agents"]:
+        if a.get("only_if") == "runnable-app" and a.get("state") == "stopped" and a.get("note"):
+            return f"app not tried: {a['note']}"
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Risk
 # ---------------------------------------------------------------------------
@@ -144,6 +227,23 @@ def changed_files(project: Path, run: dict) -> list[str]:
                 .splitlines())
     files |= set((_git_out(project, "ls-files", "--others", "--exclude-standard") or "").splitlines())
     return sorted(f for f in files if f and not f.startswith(".formations/"))
+
+
+def _changes_markup(project: Path, run: dict, files: list[str]) -> bool:
+    """Whether a changed line of a code file (not a test) holds page markup."""
+    code = [p for p in files if CODE_RE.search(p) and not TEST_RE.search(p)]
+    if not code:
+        return False
+    diff = _git_out(project, "diff", "-U0", "--relative", "--end-of-options", run["start_commit"], "--",
+                    *[f":(literal){p}" for p in code]) or ""
+    lines = [x[1:] for x in diff.splitlines() if x[:1] in "+-" and x[:3] not in ("+++", "---")]
+    for p in (_git_out(project, "ls-files", "--others", "--exclude-standard") or "").splitlines():
+        if p in code:
+            try:
+                lines += (Path(project) / p).read_text(encoding="utf-8", errors="replace")[:200_000].splitlines()
+            except OSError:
+                pass
+    return any(MARKUP_RE.search(x) for x in lines)
 
 
 def risk_report(project: Path, run: dict | None = None) -> dict:
@@ -169,7 +269,8 @@ def risk_report(project: Path, run: dict | None = None) -> dict:
         reasons.append(f"{len(still)} proven finding(s) still open: " + ", ".join(f["id"] for f in still))
     if any(f.get("repeat") for f in run.get("findings") or []):
         reasons.append("a finding came back after it was fixed")
-    return {"files": files, "reasons": reasons, "screens": any(SCREEN_RE.search(p) for p in files)}
+    return {"files": files, "reasons": reasons, 
+            "screens": any(SCREEN_RE.search(p) for p in files) or _changes_markup(project, run, files)}
 
 
 # ---------------------------------------------------------------------------
@@ -260,8 +361,8 @@ def rework_run(project: Path, rid: str, note: str) -> str:
     return start_run(project, run["formation"], task, "person", "rework of " + rid, run.get("max_rounds"), None,
                      None, session_model=run.get("session_model", ""), risky=bool(run.get("risky")),
                      from_run=rid, keep_branch=branch if branch and _is_branch(branch) else None,
-                     base_branch=run.get("base_branch"))
+                     base_branch=run.get("base_branch"), watch=bool(run.get("watch")))
 
 
-__all__ = ["approve_run", "changed_files", "close_finding", "open_findings", "reject_run", "rework_run",
+__all__ = ["app_check_line", "app_check_missing", "approve_run", "changed_files", "close_finding", "is_app_run", "open_findings", "piped", "reject_run", "rework_run",
            "risk_report", "track_findings"]
