@@ -15,17 +15,17 @@ HOOK = REPO / "scripts" / "hook.py"
 class HookCase(ProjectCase):
     def hook(self, payload, raw=None, allow_error=False):
         env = dict(os.environ)
-        env["HOME"] = str(self.project)
+        env["HOME"] = env["USERPROFILE"] = str(self.project)
         env["CLAUDE_PROJECT_DIR"] = str(self.project)
         if isinstance(payload, dict):
             payload.setdefault("cwd", str(self.project))
             payload.setdefault("session_id", "s1")
         stdin = raw if raw is not None else json.dumps(payload)
         r = subprocess.run([sys.executable, str(HOOK)], input=stdin, capture_output=True, text=True,
-                           env=env, cwd=self.project, timeout=20)
+                           env=env, cwd=self.project, timeout=20, encoding="utf-8")
         log = self.project / ".formations" / "hook-errors.log"
         if not allow_error:
-            self.assertFalse(log.exists(), log.read_text() if log.exists() else "")
+            self.assertFalse(log.exists(), log.read_text(encoding="utf-8") if log.exists() else "")
         return r
 
     def pre(self, tool, path, **extra):
@@ -76,11 +76,11 @@ class TestHookNoRun(HookCase):
 
     def test_hook_broken_run_exits_zero(self):
         rid = self.start()
-        (fm.run_dir(self.project, rid) / "run.json").write_text("{bad")
+        (fm.run_dir(self.project, rid) / "run.json").write_text("{bad", encoding="utf-8")
         r = self.hook({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"},
                        "tool_response": {"stdout": "", "stderr": ""}}, allow_error=True)
         self.assertEqual((r.returncode, r.stdout), (0, ""))
-        self.assertIn("cannot be loaded", (self.project / ".formations" / "hook-errors.log").read_text())
+        self.assertIn("cannot be loaded", (self.project / ".formations" / "hook-errors.log").read_text(encoding="utf-8"))
         self.assertNotIn("Traceback", r.stderr)
 
     def test_hook_stale_active_noop(self):
@@ -97,7 +97,7 @@ class TestHookProtects(HookCase):
         for rel in ("tests/test_a.py", "spec/a.rb", "pkg/calc_test.go", "src/a.test.ts", "lib/test_b.py"):
             p = self.project / rel
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text("old\n")
+            p.write_text("old\n", encoding="utf-8")
         self.start()
         for rel in ("tests/test_a.py", "spec/a.rb", "pkg/calc_test.go", "src/a.test.ts", "lib/test_b.py"):
             self.assertTrue(self.denied(self.pre("Edit", self.project / rel)), rel)
@@ -110,7 +110,7 @@ class TestHookProtects(HookCase):
         for rel in ("contest.py", "latest.py", "src/attest.js", "Latest.java", "protester.rb", "specs.md"):
             p = self.project / rel
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text("old\n")
+            p.write_text("old\n", encoding="utf-8")
         self.start()
         for rel in ("contest.py", "latest.py", "src/attest.js", "Latest.java", "protester.rb", "specs.md"):
             self.assertFalse(self.denied(self.pre("Edit", self.project / rel)), rel)
@@ -126,7 +126,7 @@ class TestHookProtects(HookCase):
     def test_project_folder_named_tests_is_not_protected(self):
         self.project = self.project / "tests" / "proj"
         self.project.mkdir(parents=True)
-        (self.project / "app.py").write_text("x\n")
+        (self.project / "app.py").write_text("x\n", encoding="utf-8")
         self.start()
         self.assertFalse(self.denied(self.pre("Edit", self.project / "app.py")))
 
@@ -135,7 +135,7 @@ class TestHookProtects(HookCase):
         new = self.project / "tests" / "test_new.py"
         self.assertFalse(self.denied(self.pre("Write", new)))
         new.parent.mkdir()
-        new.write_text("def test(): pass\n")
+        new.write_text("def test(): pass\n", encoding="utf-8")
         self.assertFalse(self.denied(self.pre("Edit", new)))  # created during this run
 
     def test_hook_denies_critic_edit(self):
@@ -234,13 +234,13 @@ class TestHookRecords(HookCase):
         bad = next(e["i"] for e in evs if e["data"].get("exit_code") == 1)
         note = fm.write_handoff(self.project, "builder", [{"text": "tests pass", "status": "done", "fact": bad},
                                                           {"text": "ran it", "status": "done", "fact": ok}])
-        text = note.read_text()
+        text = note.read_text(encoding="utf-8")
         self.assertIn("-> exit 0", text)
         self.assertIn("-> exit 1", text)
         self.assertIn("tests pass: contradicted", text)
         self.assertIn("ran it: supported", text)
         self.assertIn("FAILED (failures=1)", text)
-        rec = json.loads(fm.stop_run(self.project, "done").read_text())
+        rec = json.loads(fm.stop_run(self.project, "done").read_text(encoding="utf-8"))
         self.assertEqual(rec["checks"], {"passed": 1, "failed": 1})
 
     def test_hook_logs_edit_text_and_relative_path(self):
@@ -298,7 +298,7 @@ class TestSubagents(HookCase):
         self.hook({"hook_event_name": "SubagentStart", "agent_id": "b1", "agent_type": "formations:builder"})
         tr = self.project / "t.jsonl"
         tr.write_text(json.dumps({"type": "assistant", "message": {"id": "m1",
-                                  "usage": {"input_tokens": 100, "output_tokens": 50}}}) + "\n")
+                                  "usage": {"input_tokens": 100, "output_tokens": 50}}}) + "\n", encoding="utf-8")
         before = len(fm.read_events(self.project))
         r = self.hook({"hook_event_name": "SubagentStop", "agent_id": "b1", "agent_type": "formations:builder",
                        "agent_transcript_path": str(tr)})
@@ -312,7 +312,7 @@ class TestSubagents(HookCase):
         r = self.hook({"hook_event_name": "PostToolUse", "tool_name": "Agent", "tool_input": {},
                        "tool_response": {}})
         self.assertEqual(r.stdout, "")  # no usage context is injected
-        src = HOOK.read_text()
+        src = HOOK.read_text(encoding="utf-8")
         self.assertNotIn("agent_transcript_path", src)
         self.assertNotIn("token", src.lower())
 
@@ -326,7 +326,7 @@ class TestSubagents(HookCase):
 
 class TestHooksJson(HookCase):
     def test_hooks_json(self):
-        h = json.loads((REPO / "hooks" / "hooks.json").read_text())["hooks"]
+        h = json.loads((REPO / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
         self.assertEqual(set(h), {"PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop",
                                   "TaskCreated", "TaskCompleted", "TeammateIdle"})
         cmd = 'sh "${CLAUDE_PLUGIN_ROOT}/scripts/python.sh" "${CLAUDE_PLUGIN_ROOT}/scripts/hook.py"'
@@ -338,7 +338,7 @@ class TestHooksJson(HookCase):
         self.assertIn("Edit|Write|NotebookEdit", h["PreToolUse"][0]["matcher"])
         self.assertIn("mcp__.*", h["PreToolUse"][0]["matcher"])  # MCP tools that write files are checked too
         self.assertIn("|Agent|Task|", h["PreToolUse"][0]["matcher"])  # Agent calls name the agent they start
-        modules = json.loads((REPO / "hooks" / "hooks.json").read_text())["modules"]
+        modules = json.loads((REPO / "hooks" / "hooks.json").read_text(encoding="utf-8"))["modules"]
         self.assertEqual(modules, ["./panel/register.tsx"])  # the desktop agents panel
 
 
@@ -358,11 +358,11 @@ class TestRoleToolLists(HookCase):
 
     def setUp(self):
         super().setUp()
-        text = (REPO / "formations" / "critic-pair.toml").read_text().replace('name = "critic-pair"', 'name = "audit"')
+        text = (REPO / "formations" / "critic-pair.toml").read_text(encoding="utf-8").replace('name = "critic-pair"', 'name = "audit"')
         text = text.replace('tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]', 'tools = ["Read", "Grep"]', 1)
         d = self.project / ".formations" / "formations"
         d.mkdir(parents=True, exist_ok=True)
-        (d / "audit.toml").write_text(text)
+        (d / "audit.toml").write_text(text, encoding="utf-8")
         self.assertEqual(fm.validate(fm.load_formation("audit", self.project)), [])
 
     def use(self, tool, ti, agent_type="formations:builder", agent_id="b1"):
@@ -429,7 +429,7 @@ class TestTeamIdle(HookCase):
         self.hook({"hook_event_name": "SubagentStop", "agent_id": "t1"})
         self.hook({"hook_event_name": "TeammateIdle", "teammate_name": "teammate-1"})
         fm.stop_run(self.project, "done")
-        rec = json.loads(next((self.project / ".formations" / "runs").glob("*/run.json")).read_text())
+        rec = json.loads(next((self.project / ".formations" / "runs").glob("*/run.json")).read_text(encoding="utf-8"))
         states = {a["id"]: a["state"] for a in rec["agents"]}
         self.assertEqual(states, {"teammate-1": "done", "teammate-2": "stopped", "teammate-3": "stopped"})
 

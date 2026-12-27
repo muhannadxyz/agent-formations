@@ -1307,7 +1307,7 @@ def main() -> int:
     if project is None:
         return 0
     try:
-        rid = (project / ".formations" / "active").read_text().strip()
+        rid = (project / ".formations" / "active").read_text(encoding="utf-8").strip()
         if not rid or not (project / ".formations" / "runs" / rid / "run.json").is_file():
             return 0  # stale or empty pointer: `fm.py start` / `off` clear it
         sys.path.insert(0, str(Path(__file__).resolve().parent))

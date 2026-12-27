@@ -275,7 +275,7 @@ def active_id(project: Path) -> str | None:
         return None
     p = fdir(project) / "active"
     try:
-        rid = p.read_text().strip()
+        rid = p.read_text(encoding="utf-8").strip()
     except OSError:
         return None
     return rid if is_run_id(rid) else None
@@ -456,7 +456,7 @@ def get_mode(project: Path) -> str:
     if formations_tracked(project):
         return "suggest"
     try:
-        mode = json.loads(_settings_path(project).read_text()).get("mode")
+        mode = json.loads(_settings_path(project).read_text(encoding="utf-8")).get("mode")
     except (OSError, ValueError, AttributeError):
         mode = None
     return mode if mode in MODES else "suggest"

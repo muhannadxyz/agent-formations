@@ -116,7 +116,7 @@ def start_server(project: Path, fm_script: Path) -> str | None:
     can't start (the caller falls back to the file:// address)."""
     state = fdir(project) / STATE_FILE
     try:
-        port = int(json.loads(state.read_text()).get("port"))
+        port = int(json.loads(state.read_text(encoding="utf-8")).get("port"))
         if _answers(port):
             return f"http://127.0.0.1:{port}/view.html"
     except (OSError, ValueError, TypeError, AttributeError):

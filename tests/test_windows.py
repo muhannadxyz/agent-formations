@@ -28,7 +28,7 @@ class TestLock(ProjectCase):
         code = ("import subprocess, sys, types; sys.modules['fcntl'] = None; "
                 "sys.modules.setdefault('msvcrt', types.ModuleType('msvcrt')); "
                 f"sys.path.insert(0, {str(SCRIPTS)!r}); import fm")
-        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_msvcrt_lock_waits_until_free(self):
@@ -51,7 +51,7 @@ class TestLock(ProjectCase):
         before = len(fm.read_events(self.project, fm.active_id(self.project)))
         code = (f"import sys; sys.path.insert(0, {str(SCRIPTS)!r}); import fm\n"
                 f"for i in range(10): fm.log_event({str(self.project)!r}, 'note', {{'n': i}})")
-        ps = [subprocess.Popen([sys.executable, "-c", code], stderr=subprocess.PIPE, text=True) for _ in range(4)]
+        ps = [subprocess.Popen([sys.executable, "-c", code], stderr=subprocess.PIPE, text=True, encoding="utf-8") for _ in range(4)]
         for p in ps:
             err = p.communicate()[1]
             self.assertEqual(p.returncode, 0, err)
@@ -61,13 +61,13 @@ class TestLock(ProjectCase):
 
     def test_replace_while_a_reader_has_the_file_open(self):
         f = self.project / "x.js"
-        f.write_text("old")
+        f.write_text("old", encoding="utf-8")
         fh = open(f)
         t = threading.Timer(0.2, fh.close)
         t.start()
         store._write_atomic(f, "new")
         t.join()
-        self.assertEqual(f.read_text(), "new")
+        self.assertEqual(f.read_text(encoding="utf-8"), "new")
 
 
 class TestFindPython(unittest.TestCase):
@@ -82,7 +82,7 @@ class TestFindPython(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             def put(name, body):
                 p = Path(d) / name
-                p.write_text("#!/bin/sh\n" + body)
+                p.write_text("#!/bin/sh\n" + body, encoding="utf-8")
                 p.chmod(0o755)
             put("python3", "echo 'Python was not found; run without arguments to install' >&2\nexit 49\n")
             put("python", f'exec "{sys.executable}" "$@"\n')
@@ -91,7 +91,7 @@ class TestFindPython(unittest.TestCase):
             def run():
                 return subprocess.run([shutil.which("sh"), str(PYTHON_SH), "-c",
                                        "import sys; print(sys.stdin.read() + sys.argv[1])", "a b"],
-                                      input="in ", capture_output=True, text=True, env=env)
+                                      input="in ", capture_output=True, text=True, env=env, encoding="utf-8")
             self.assertEqual(run().stdout, "in a b\n")
             put("py", f'[ "$1" = -3 ] || exit 2\nshift\necho launcher\nexec "{sys.executable}" "$@"\n')
             self.assertEqual(run().stdout, "launcher\nin a b\n")
@@ -102,7 +102,7 @@ class TestFindPython(unittest.TestCase):
             self.assertIn("python.org", r.stderr)
 
     def test_the_hook_command_runs(self):
-        r = subprocess.run(["sh", str(PYTHON_SH), str(SCRIPTS / "hook.py")], input="{}", capture_output=True, text=True)
+        r = subprocess.run(["sh", str(PYTHON_SH), str(SCRIPTS / "hook.py")], input="{}", capture_output=True, text=True, encoding="utf-8")
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
 
 

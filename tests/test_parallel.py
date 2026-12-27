@@ -12,7 +12,7 @@ from test_hook import HookCase
 
 def write_json(project, name, obj):
     p = project / name
-    p.write_text(json.dumps(obj))
+    p.write_text(json.dumps(obj), encoding="utf-8")
     return str(p)
 
 
@@ -305,7 +305,7 @@ class TestSpawnMatching(HookCase):
             d = self.tr.parent / "s1" / "subagents"
             d.mkdir(parents=True, exist_ok=True)
             (d / f"agent-{cc}.meta.json").write_text(json.dumps(
-                {"agentType": self.WORKER, "description": "x", "toolUseId": meta_tid, "spawnDepth": 1}))
+                {"agentType": self.WORKER, "description": "x", "toolUseId": meta_tid, "spawnDepth": 1}), encoding="utf-8")
         self.hook({"hook_event_name": "SubagentStart", "agent_id": cc, "agent_type": self.WORKER,
                    "transcript_path": str(self.tr)})
 
@@ -395,7 +395,7 @@ class TestSpawnMatching(HookCase):
         for cc, tid in (("A", "t2"), ("B", "t1")):
             d = self.tr.parent / "s1" / "subagents"
             d.mkdir(parents=True, exist_ok=True)
-            (d / f"agent-{cc}.meta.json").write_text(json.dumps({"agentType": self.WORKER, "toolUseId": tid}))
+            (d / f"agent-{cc}.meta.json").write_text(json.dumps({"agentType": self.WORKER, "toolUseId": tid}), encoding="utf-8")
         self.hook({"hook_event_name": "PostToolUse", "tool_name": "Read", "agent_id": "A",
                    "agent_type": self.WORKER, "tool_input": {"file_path": "a.py"}, "tool_response": {}})
         self.assertEqual(self.run_state(), ({"A": "worker-2", "B": "worker-1"}, {"B": unsure["B"]}))
@@ -463,7 +463,7 @@ class TestRunFixes(ProjectCase):
                   {"status": "done", "text": "new test fails on old code (but it passed)", "fact": good,
                    "expect": "fail"},
                   {"status": "done", "text": "tests pass", "fact": bad}]
-        text = fm.write_handoff(self.project, "builder", claims).read_text()
+        text = fm.write_handoff(self.project, "builder", claims).read_text(encoding="utf-8")
         verif = text.split("## VERIFICATION")[1]
         self.assertIn("new test fails on old code: supported", verif)
         self.assertIn("(but it passed): contradicted", verif)
@@ -484,7 +484,7 @@ class TestRunFixes(ProjectCase):
         open(os.path.join(wt, "__pycache__", "a.cpython-311.pyc"), "w").close()
         git(wt, "add", "a.py")
         git(wt, "commit", "-qm", "helper-1 work")
-        text = fm.write_handoff(self.project, "helper-1", []).read_text()
+        text = fm.write_handoff(self.project, "helper-1", []).read_text(encoding="utf-8")
         self.assertIn(f"- Branch: {w['branch']} (its own copy)", text)
         self.assertIn("- Files changed: a.py", text)
         self.assertNotIn("pyc", text)
@@ -505,7 +505,7 @@ class TestRunFixes(ProjectCase):
     def test_record_keeps_what_was_asked_for(self):
         with mock.patch.dict(os.environ, {fm.TEAMS_ENV: "0"}):
             rid = fm.start_run(self.project, "team", "t", "person", "", None, None, None)
-        rec = json.loads(fm.stop_run(self.project, "done").read_text())
+        rec = json.loads(fm.stop_run(self.project, "done").read_text(encoding="utf-8"))
         self.assertEqual((rec["formation"], rec["requested"]), ("hub", "team"))
         self.assertTrue(any("agent teams" in w for w in rec["warnings"]))
         self.assertEqual(rec["id"], rid)

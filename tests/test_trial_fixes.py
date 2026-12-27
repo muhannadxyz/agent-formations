@@ -121,7 +121,7 @@ class TestSwarmListsStartedWorkers(unittest.TestCase):
     def cards(self, v):
         js = (f"import * as m from {json.dumps(CARDS.as_uri())};\nconst v = {json.dumps(v)};\n"
               "process.stdout.write(JSON.stringify({ listed: m.listedOf(v).map(a => a.id), line: m.waitingLine(v) }));")
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20)
+        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
@@ -153,7 +153,7 @@ class TestFactoryLinePicture(ProjectCase):
             a["state"] = (states or {}).get(a["id"], "waiting")
         js = (f"import {{ buildView }} from {json.dumps(VIEW_JS.as_uri())};\n"
               f"process.stdout.write(JSON.stringify(buildView({json.dumps(live)}, [])));")
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20)
+        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 

@@ -8,7 +8,7 @@ import fm
 
 
 def read_js(path, var):
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     prefix = f"window.{var} = "
     assert text.startswith(prefix), text[:60]
     return json.loads(text[len(prefix):].rstrip().rstrip(";"))
@@ -124,9 +124,9 @@ class TestStart(ProjectCase):
         self.assertEqual(branch, f"formation/{rid}")
         self.assertIn("main", git(self.project, "branch").stdout)
         d = self.project / ".formations"
-        self.assertEqual((d / ".gitignore").read_text().strip(), "*")
-        self.assertEqual((d / "active").read_text().strip(), rid)
-        run = json.loads((d / "runs" / rid / "run.json").read_text())
+        self.assertEqual((d / ".gitignore").read_text(encoding="utf-8").strip(), "*")
+        self.assertEqual((d / "active").read_text(encoding="utf-8").strip(), rid)
+        run = json.loads((d / "runs" / rid / "run.json").read_text(encoding="utf-8"))
         self.assertEqual((run["task"], run["picked_by"], run["max_rounds"]), ("fix bug", "person", 2))
         self.assertEqual(run["branch"], f"formation/{rid}")
         self.assertTrue(run["start_commit"])
@@ -151,11 +151,11 @@ class TestStart(ProjectCase):
 
     def test_start_dirty_tree_keeps_changes(self):
         init_repo(self.project, {"app.py": "v1\n"})
-        (self.project / "app.py").write_text("v2 uncommitted\n")
-        (self.project / "new.txt").write_text("untracked\n")
+        (self.project / "app.py").write_text("v2 uncommitted\n", encoding="utf-8")
+        (self.project / "new.txt").write_text("untracked\n", encoding="utf-8")
         rid = fm.start_run(self.project, "critic-pair", "t", "person", "", None, None, None)
-        self.assertEqual((self.project / "app.py").read_text(), "v2 uncommitted\n")
-        self.assertEqual((self.project / "new.txt").read_text(), "untracked\n")
+        self.assertEqual((self.project / "app.py").read_text(encoding="utf-8"), "v2 uncommitted\n")
+        self.assertEqual((self.project / "new.txt").read_text(encoding="utf-8"), "untracked\n")
         self.assertEqual(git(self.project, "branch", "--show-current").stdout.strip(), f"formation/{rid}")
         self.assertEqual(git(self.project, "show", "main:app.py").stdout, "v1\n")
         self.assertTrue(any("uncommitted" in w for w in fm.load_run(self.project, rid)["warnings"]))
@@ -179,7 +179,7 @@ class TestStart(ProjectCase):
         events = fm.read_events(self.project, rid)
         self.assertEqual([e["i"] for e in events], list(range(len(events))))
         self.assertIn("note", [e["kind"] for e in events])
-        js = (self.project / ".formations" / "runs" / rid / "events.js").read_text()
+        js = (self.project / ".formations" / "runs" / rid / "events.js").read_text(encoding="utf-8")
         self.assertNotIn("</", js)
         with self.assertRaises(fm.FormationError):
             fm.set_agent(self.project, "builder", "sleeping")
@@ -199,7 +199,7 @@ class TestStart(ProjectCase):
         r = run_cli(self.project, "mode", "decide")
         self.assertEqual(r.returncode, 0)
         self.assertEqual(fm.get_mode(self.project), "decide")
-        settings = json.loads((self.project / ".formations" / "settings.json").read_text())
+        settings = json.loads((self.project / ".formations" / "settings.json").read_text(encoding="utf-8"))
         self.assertEqual(settings["mode"], "decide")
         r = run_cli(self.project, "mode", "always")
         self.assertNotEqual(r.returncode, 0)
@@ -216,7 +216,7 @@ class TestStart(ProjectCase):
         # corrupt run.json
         fm.clear_active(self.project)
         rid2 = fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
-        (self.project / ".formations" / "runs" / rid2 / "run.json").write_text("{not json")
+        (self.project / ".formations" / "runs" / rid2 / "run.json").write_text("{not json", encoding="utf-8")
         r = run_cli(self.project, "agent", "worker", "working")
         self.assertEqual(r.returncode, 1)
         self.assertIn("error:", r.stderr)
@@ -242,7 +242,7 @@ class TestWorktrees(ProjectCase):
             path = self.project / ".formations" / "worktrees" / rid / aid
             branch = f"formation/{rid}-{aid}"
             self.assertEqual(line.split(), [aid, str(path), branch])
-            self.assertEqual((path / "app.py").read_text(), "v1\n")
+            self.assertEqual((path / "app.py").read_text(encoding="utf-8"), "v1\n")
             self.assertEqual(git(path, "branch", "--show-current").stdout.strip(), branch)
         # the main checkout stays on the run branch, untouched and clean
         self.assertEqual(git(self.project, "branch", "--show-current").stdout.strip(), f"formation/{rid}")
@@ -279,11 +279,11 @@ class TestWorktrees(ProjectCase):
 
     def test_worktrees_dirty_tree_warns(self):
         rid = self._contest()
-        (self.project / "app.py").write_text("v2 uncommitted\n")
+        (self.project / "app.py").write_text("v2 uncommitted\n", encoding="utf-8")
         r = run_cli(self.project, "worktrees", rid, "1")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("uncommitted", r.stderr)
-        self.assertEqual((self.project / "app.py").read_text(), "v2 uncommitted\n")
+        self.assertEqual((self.project / "app.py").read_text(encoding="utf-8"), "v2 uncommitted\n")
 
     def test_worktrees_remove_keeps_branches(self):
         rid = self._contest()
@@ -352,27 +352,27 @@ class TestLockedTestsInHandoff(ProjectCase):
     def test_changed_existing_test_is_reported(self):
         init_repo(self.project, {"app.py": "v1\n", "tests/test_app.py": "old\n"})
         fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
-        (self.project / "tests" / "test_app.py").write_text("changed\n")
-        (self.project / "tests" / "test_new.py").write_text("new\n")
-        (self.project / "app.py").write_text("v2\n")
-        text = fm.write_handoff(self.project, "worker", []).read_text()
+        (self.project / "tests" / "test_app.py").write_text("changed\n", encoding="utf-8")
+        (self.project / "tests" / "test_new.py").write_text("new\n", encoding="utf-8")
+        (self.project / "app.py").write_text("v2\n", encoding="utf-8")
+        text = fm.write_handoff(self.project, "worker", []).read_text(encoding="utf-8")
         facts = text.split("## CLAIMS", 1)[0]
         self.assertIn("- Locked test files changed: tests/test_app.py\n", facts)
         self.assertIn("Locked test files were changed: ask the person", text.split("## VERIFICATION", 1)[1])
-        rec = json.loads(fm.stop_run(self.project, "done").read_text())
+        rec = json.loads(fm.stop_run(self.project, "done").read_text(encoding="utf-8"))
         self.assertEqual(rec["locked_tests_changed"], ["tests/test_app.py"])
 
     def test_new_tests_and_other_files_are_not_locked(self):
         init_repo(self.project, {"app.py": "v1\n", "tests/test_app.py": "old\n"})
         fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
-        (self.project / "tests" / "test_new.py").write_text("new\n")
-        (self.project / "app.py").write_text("v2\n")
-        text = fm.write_handoff(self.project, "worker", []).read_text()
+        (self.project / "tests" / "test_new.py").write_text("new\n", encoding="utf-8")
+        (self.project / "app.py").write_text("v2\n", encoding="utf-8")
+        text = fm.write_handoff(self.project, "worker", []).read_text(encoding="utf-8")
         self.assertIn("- Locked test files changed: none\n", text)
         self.assertNotIn("ask the person", text)
-        rec = json.loads(fm.stop_run(self.project, "done").read_text())
+        rec = json.loads(fm.stop_run(self.project, "done").read_text(encoding="utf-8"))
         self.assertEqual(rec["locked_tests_changed"], [])
 
     def test_outside_git_nothing_is_locked(self):
         fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
-        self.assertIn("- Locked test files changed: none\n", fm.write_handoff(self.project, "worker", []).read_text())
+        self.assertIn("- Locked test files changed: none\n", fm.write_handoff(self.project, "worker", []).read_text(encoding="utf-8"))

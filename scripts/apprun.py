@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -64,9 +65,12 @@ def port_taken(url: str) -> bool:
 
 
 def launch(command: str, **kw) -> subprocess.Popen:
-    """Run a shell command in its own process group, so everything it starts can be stopped with it."""
+    """Run a shell command in its own process group, so everything it starts can be stopped with it.
+
+    Agents write commands for a Unix shell, so on Windows Git Bash's sh runs them when it is there."""
+    sh = None if POSIX else shutil.which("sh")
     group = {"start_new_session": True} if POSIX else {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
-    return subprocess.Popen(command, shell=True, stdin=subprocess.DEVNULL, **group, **kw)
+    return subprocess.Popen([sh, "-c", command] if sh else command, shell=not sh, stdin=subprocess.DEVNULL, **group, **kw)
 
 
 def stop(proc: subprocess.Popen) -> None:

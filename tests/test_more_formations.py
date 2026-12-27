@@ -32,7 +32,7 @@ class RunCase(ProjectCase):
 
     def note(self, agent, *claims):
         path = fm.write_handoff(self.project, agent, list(claims))
-        return fm.read_events(self.project)[-1]["data"]["verification"], path.read_text()
+        return fm.read_events(self.project)[-1]["data"]["verification"], path.read_text(encoding="utf-8")
 
     def done(self, agent, fact=None):
         return self.note(agent, {"status": "done", "text": "x", "fact": fact})
@@ -44,7 +44,7 @@ class RunCase(ProjectCase):
         self.assertIn("Fix:", str(cm.exception))
 
     def finish(self):
-        return json.loads(fm.stop_run(self.project, "done").read_text())
+        return json.loads(fm.stop_run(self.project, "done").read_text(encoding="utf-8"))
 
 
 class TestFiles(RunCase):
@@ -157,7 +157,7 @@ class TestCouncil(RunCase):
         self.note("advocate-a"); self.note("advocate-b")
         self.refused("decider has not reported", fm.decide, self.GOOD)
         self.note("decider")
-        text = fm.decide(self.project, self.GOOD).read_text()
+        text = fm.decide(self.project, self.GOOD).read_text(encoding="utf-8")
         self.assertIn("# Decision: SQLite", text)
         self.assertIn("- **Postgres**: needs a server", text)
         self.assertEqual(self.finish()["verdict"]["choice"], "SQLite")
@@ -257,7 +257,7 @@ class TestAfterTheFirstLiveRuns(RunCase):
         d = fm.run_dir(self.project, fm.active_id(self.project))
         for text in ("first case", "answer", "last"):
             self.note("advocate-a", {"status": "next", "text": text})
-        got = [(d / f"handoff-advocate-a{n}.md").read_text() for n in (".1", ".2", "")]
+        got = [(d / f"handoff-advocate-a{n}.md").read_text(encoding="utf-8") for n in (".1", ".2", "")]
         for text, note in zip(("first case", "answer", "last"), got):
             self.assertIn(f"[next] {text}", note)
 
@@ -302,15 +302,15 @@ class TestAfterTheSecondLiveRuns(RunCase):
         fm.assign_parts(self.project, [{"agent": "helper-1", "task": "t", "files": ["src/"]},
                                        {"agent": "helper-2", "task": "t", "files": ["web/"]}])
         root = Path(w["helper-1"]["path"])
-        (root / "src/a.py").write_text("x = 1\n")
+        (root / "src/a.py").write_text("x = 1\n", encoding="utf-8")
         (root / "src/b.py").unlink()
-        (root / "src/new file.py").write_text("y = 1\n")
+        (root / "src/new file.py").write_text("y = 1\n", encoding="utf-8")
         (root / "src/__pycache__").mkdir()
-        (root / "src/__pycache__/a.pyc").write_text("z")
-        (root / "web/c.js").write_text("changed\n")
+        (root / "src/__pycache__/a.pyc").write_text("z", encoding="utf-8")
+        (root / "web/c.js").write_text("changed\n", encoding="utf-8")
         hook = self.project / ".git/hooks/pre-commit"
         hook.parent.mkdir(exist_ok=True)
-        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
         hook.chmod(0o755)
         got = fm.save_copy(self.project, "helper-1", "the 'part'")
         self.assertEqual((got["files"], got["left_out"]), (["src/a.py", "src/b.py", "src/new file.py"], ["web/c.js"]))
@@ -328,22 +328,22 @@ class TestAfterTheSecondLiveRuns(RunCase):
     def test_update_brings_the_merged_work_in(self):
         w = self.copies("contest", 2)
         a, b = sorted(w)
-        (Path(w[a]["path"]) / "src/a.py").write_text("x = 1\n")
+        (Path(w[a]["path"]) / "src/a.py").write_text("x = 1\n", encoding="utf-8")
         self.assertIsNotNone(fm.save_copy(self.project, a)["commit"])
         self.assertEqual(git(self.project, "merge", "-q", "--no-ff", w[a]["branch"], "-m", "m").returncode, 0)
         self.assertEqual(run_cli(self.project, "copy", "update", b).returncode, 0)
-        self.assertEqual((Path(w[b]["path"]) / "src/a.py").read_text(), "x = 1\n")
+        self.assertEqual((Path(w[b]["path"]) / "src/a.py").read_text(encoding="utf-8"), "x = 1\n")
 
     def test_queue_done_saves_the_task(self):
         w = self.copies("swarm", 1)["worker-1"]
         fm.queue_add(self.project, [{"task": "fix a", "files": ["src/a.py"]}, {"task": "fix b", "files": ["src/b.py"]}])
         root = Path(w["path"])
         fm.queue_next(self.project, "worker-1")
-        (root / "src/a.py").write_text("x = 1\n")
+        (root / "src/a.py").write_text("x = 1\n", encoding="utf-8")
         self.assertEqual(run_cli(self.project, "queue", "done", "worker-1", "q1").returncode, 0)
         self.assertEqual(git(root, "log", "-1", "--format=%s").stdout.strip(), "worker-1: q1 fix a")
         fm.queue_next(self.project, "worker-1")
-        (root / "src/b.py").write_text("half\n")
+        (root / "src/b.py").write_text("half\n", encoding="utf-8")
         self.assertEqual(run_cli(self.project, "queue", "done", "worker-1", "q2", "--failed").returncode, 0)
         self.assertEqual(fm.save_copy(self.project, "worker-1")["left_out"], ["src/b.py"])
 
@@ -367,11 +367,11 @@ class TestAfterTheSecondLiveRuns(RunCase):
                                  ("src/a.py", "if a < b > c: pass\n", False), ("tests/test_x.py", "X = '<form>'\n", False)):
             self.start("factory-line")
             path = self.project / file
-            old = path.read_text() if path.exists() else None
+            old = path.read_text(encoding="utf-8") if path.exists() else None
             path.parent.mkdir(exist_ok=True)
-            path.write_text(text)
+            path.write_text(text, encoding="utf-8")
             self.assertEqual(fm.risk_report(self.project)["screens"], want, file)
-            path.write_text(old) if old is not None else path.unlink()
+            path.write_text(old, encoding="utf-8") if old is not None else path.unlink()
             fm.stop_run(self.project, "stopped")
 
     def test_notes_say_why_there_is_no_branch(self):
@@ -397,9 +397,9 @@ class TestBoard(RunCase):
         self.refused("seen by investigator-1 only", fm.board_answer, ["b2"], "empty input")
         self.refused("not a clue", fm.board_answer, ["b1"], "empty input")
         fm.board_post(self.project, two, "clue", "retry never checks for it", "b2")
-        text = fm.board_answer(self.project, ["b2"], "Empty input breaks it.").read_text()
+        text = fm.board_answer(self.project, ["b2"], "Empty input breaks it.").read_text(encoding="utf-8")
         self.assertIn("seen by investigator-1, investigator-2", text)
-        board = (fm.run_dir(self.project, fm.active_id(self.project)) / "board.md").read_text()
+        board = (fm.run_dir(self.project, fm.active_id(self.project)) / "board.md").read_text(encoding="utf-8")
         self.assertIn("confirmed by investigator-2", board)
         self.assertIn("`python3 bench.py` -> exit 1", board)
         self.assertEqual(self.finish()["answer"]["clues"], ["b2"])
@@ -510,9 +510,9 @@ class TestWatchedRun(RunCase):
 
     def test_report(self):
         self.start("watcher")
-        (self.project / "src" / "a.py").write_text('API_KEY = "sk-live-abcdef0123456789abcdef"\n')
+        (self.project / "src" / "a.py").write_text('API_KEY = "sk-live-abcdef0123456789abcdef"\n', encoding="utf-8")
         (self.project / "secrets").mkdir()
-        (self.project / "secrets" / "db.txt").write_text("x\n")
+        (self.project / "secrets" / "db.txt").write_text("x\n", encoding="utf-8")
         out = run_cli(self.project, "watch").stdout
         self.assertIn("looks like it holds a secret: src/a.py", out)
         self.assertIn("changed an off-limits file: secrets/db.txt", out)
@@ -586,7 +586,7 @@ class TestHooks(HookCase):
 class TestPictures(RunCase):
     def view(self):
         d = fm.run_dir(self.project, fm.active_id(self.project))
-        return json.loads((d / "run.json").read_text()), (d / "events.jsonl").read_text()
+        return json.loads((d / "run.json").read_text(encoding="utf-8")), (d / "events.jsonl").read_text(encoding="utf-8")
 
     def panel(self, width=460):
         live, text = self.view()

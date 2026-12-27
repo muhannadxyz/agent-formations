@@ -40,7 +40,7 @@ class TestAppRun(ProjectCase):
         self.port = free_port()
         self.url = f"http://127.0.0.1:{self.port}/"
         self.py = shlex.quote(sys.executable)
-        (self.project / "app.py").write_text(APP)
+        (self.project / "app.py").write_text(APP, encoding="utf-8")
         self.start = f"{self.py} app.py {self.port}"
 
     def get(self, path, want="200"):
@@ -50,7 +50,7 @@ class TestAppRun(ProjectCase):
 
     def apprun(self, *extra, start=None, ready=None, check="true"):
         r = subprocess.run([sys.executable, str(APPRUN), "--start", start or self.start, "--ready", ready or self.url,
-                            "--check", check, *extra], cwd=self.project, capture_output=True, text=True, timeout=40)
+                            "--check", check, *extra], cwd=self.project, capture_output=True, text=True, timeout=40, encoding="utf-8")
         return r.returncode, r.stdout + r.stderr
 
     def assert_stopped(self):
@@ -162,11 +162,11 @@ class TestAppCheckGate(ProjectCase):
         fm.stop_run(self.project, "failed")
 
     def test_what_counts_as_an_app_run(self):
-        good = f"python3 {APPRUN} --start 'a && b | c' --ready u --check d"
+        good = f"python3 {APPRUN.as_posix()} --start 'a && b | c' --ready u --check d"
         for cmd in (good, f'cd "/my app" && {good}', f"PORT=3001 {good} 2>&1", good.replace(" --ready", " \\\n --ready")):
             self.assertTrue(fm.is_app_run({"data": {"command": cmd}}), cmd)
         for cmd in (good + " || true", good + "; true", good + " | tail -5", good + "\ntrue", f"echo {APPRUN}",
-                    good.replace(str(APPRUN), "/tmp/apprun.py"), "npm test", "python3 'x", None):
+                    good.replace(APPRUN.as_posix(), "/tmp/apprun.py"), "npm test", "python3 'x", None):
             self.assertFalse(fm.is_app_run({"data": {"command": cmd}}), cmd)
 
     @unittest.skipUnless(shutil.which("node"), "node not installed")
@@ -174,8 +174,8 @@ class TestAppCheckGate(ProjectCase):
         fm.set_agent(self.project, "app-check", "working")
         self.tried(1)
         d = fm.run_dir(self.project, fm.load_run(self.project)["id"])
-        v = view_of("solo", events_text=(d / "events.jsonl").read_text(),
-                    live_patch=json.loads((d / "run.json").read_text()))
+        v = view_of("solo", events_text=(d / "events.jsonl").read_text(encoding="utf-8"),
+                    live_patch=json.loads((d / "run.json").read_text(encoding="utf-8")))
         self.assertIn("trying the running app", v["now"])
         step = v["details"]["app-check"]["steps"][-1]
         self.assertEqual((step["text"], step["failed"]), ("Started the app and tried it", True))

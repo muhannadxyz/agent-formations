@@ -17,7 +17,7 @@ VIEW = REPO / "view" / "view.html"
 
 class TestView(ProjectCase):
     def test_view_escapes(self):
-        page = VIEW.read_text()
+        page = VIEW.read_text(encoding="utf-8")
         for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function",
                     "http", "//cdn", "fetch(", "XMLHttpRequest", "WebSocket"):
             self.assertNotIn(bad, page, bad)
@@ -35,7 +35,7 @@ class TestView(ProjectCase):
         self.assertNotRegex(page, r"set(Timeout|Interval)\(\s*['\"]")
 
     def test_view_has_no_token_bar(self):
-        page = VIEW.read_text()
+        page = VIEW.read_text(encoding="utf-8")
         self.assertNotIn("token", page.lower())
         self.assertNotIn("budgetfill", page)
         self.assertIn('"Round " + st.round + " of " + rounds', page)
@@ -46,12 +46,12 @@ class TestView(ProjectCase):
         fm.log_event(self.project, "tool", {"tool_name": "Bash", "command": "echo '</script><img src=x>'",
                                             "output": "</SCRIPT>\n</script>"}, "builder")
         for name in ("events.js", "live.js"):
-            text = (fm.run_dir(self.project, rid) / name).read_text()
+            text = (fm.run_dir(self.project, rid) / name).read_text(encoding="utf-8")
             self.assertNotIn("</script", text.lower())
-        text = (fm.run_dir(self.project, rid) / "events.js").read_text()
+        text = (fm.run_dir(self.project, rid) / "events.js").read_text(encoding="utf-8")
         events = json.loads(text[len("window.FORMATION_EVENTS = "):].rstrip().rstrip(";"))
         self.assertEqual(events[-1]["data"]["command"], "echo '</script><img src=x>'")
-        idx = (self.project / ".formations" / "runs" / "index.js").read_text()
+        idx = (self.project / ".formations" / "runs" / "index.js").read_text(encoding="utf-8")
         self.assertTrue(idx.startswith("window.FORMATION_RUNS = "))
 
     def test_view_command_copies_page(self):
@@ -61,7 +61,7 @@ class TestView(ProjectCase):
         self.assertEqual(page.read_bytes(), VIEW.read_bytes())
         self.assertEqual(r.stdout.strip(), page.resolve().as_uri())
         self.assertTrue((self.project / ".formations" / "runs" / "index.js").exists())
-        self.assertEqual((self.project / ".formations" / ".gitignore").read_text(), "*\n")
+        self.assertEqual((self.project / ".formations" / ".gitignore").read_text(encoding="utf-8"), "*\n")
 
     def test_run_carries_wiring_for_the_view(self):
         fm.start_run(self.project, "critic-pair", "t", "person", "", None, None, None)
@@ -75,7 +75,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 def _pure_js():
-    page = VIEW.read_text()
+    page = VIEW.read_text(encoding="utf-8")
     start, end = page.index("/* pure:start"), page.index("/* pure:end */")
     return page[start:end]
 
@@ -84,7 +84,7 @@ def run_js(body, **data):
     """Run the page's pure functions in node with `data` bound as variables; return what `body` returns."""
     js = _pure_js() + "\n" + "".join(f"var {k} = {json.dumps(v)};\n" for k, v in data.items()) + \
         "process.stdout.write(JSON.stringify((function () {" + body + "})()));"
-    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=20)
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=20, encoding="utf-8")
     if r.returncode != 0:
         raise AssertionError(r.stderr)
     return json.loads(r.stdout)
@@ -115,11 +115,11 @@ def critic_pair_run(project, unsupported=True, contradicted=False):
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class TestStory(ProjectCase):
     def load(self):
-        rid = json.loads((self.project / ".formations" / "runs" / "index.js").read_text()
+        rid = json.loads((self.project / ".formations" / "runs" / "index.js").read_text(encoding="utf-8")
                          [len("window.FORMATION_RUNS = "):].rstrip().rstrip(";"))[-1]["id"]
         d = fm.run_dir(self.project, rid)
-        live = json.loads((d / "live.js").read_text()[len("window.FORMATION_LIVE = "):].rstrip().rstrip(";"))
-        events = json.loads((d / "events.js").read_text()[len("window.FORMATION_EVENTS = "):].rstrip().rstrip(";"))
+        live = json.loads((d / "live.js").read_text(encoding="utf-8")[len("window.FORMATION_LIVE = "):].rstrip().rstrip(";"))
+        events = json.loads((d / "events.js").read_text(encoding="utf-8")[len("window.FORMATION_EVENTS = "):].rstrip().rstrip(";"))
         return live, events
 
     def test_story_reads_as_plain_sentences(self):
@@ -262,7 +262,7 @@ class TestStory(ProjectCase):
                                 live=odd), [{"layout": "row", "ids": ["a", "b", "c"]}, ["reader", "base", "base"]])
 
     def test_swarm_fixture_renders_bees_round_a_hive(self):
-        fx = json.loads((FIXTURES / "swarm_run.json").read_text())
+        fx = json.loads((FIXTURES / "swarm_run.json").read_text(encoding="utf-8"))
         live, events = fx["live"], fx["events"]
         out = run_js("var st = stateAt(events, live, events.length - 1, true), story = buildStory(events, live);"
                      "return {plan: scenePlan(live), chars: live.agents.map(function (a) { return characterOf(live, a); }),"
@@ -278,7 +278,7 @@ class TestStory(ProjectCase):
 
 
 class TestPageParts(unittest.TestCase):
-    page = VIEW.read_text()
+    page = VIEW.read_text(encoding="utf-8")
 
     def test_sections_in_order(self):
         ids = ['id="title"', 'id="scene"', 'id="now"', 'id="story"', 'id="controls"', 'id="trust"', '<details id="details"']
@@ -342,8 +342,8 @@ class TestViewOpens(ProjectCase):
 class TestFactoryLineScene(ProjectCase):
     def live(self):
         fm.start_run(self.project, "factory-line", "add a toggle", "person", "", None, None, None)
-        rid = (self.project / ".formations" / "active").read_text().strip()
-        return json.loads((fm.run_dir(self.project, rid) / "run.json").read_text())
+        rid = (self.project / ".formations" / "active").read_text(encoding="utf-8").strip()
+        return json.loads((fm.run_dir(self.project, rid) / "run.json").read_text(encoding="utf-8"))
 
     def test_stations_in_order(self):
         plan = run_js("return scenePlan(live);", live=self.live())
@@ -361,11 +361,11 @@ class TestFactoryLineScene(ProjectCase):
         fm.start_run(self.project, "critic-pair", "t", "person", "", None, None, None)
         fm.set_round(self.project, 2)
         fm.stop_run(self.project, "done")
-        rid = json.loads((self.project / ".formations" / "runs" / "index.js").read_text()
+        rid = json.loads((self.project / ".formations" / "runs" / "index.js").read_text(encoding="utf-8")
                          [len("window.FORMATION_RUNS = "):].rstrip().rstrip(";"))[-1]["id"]
         d = fm.run_dir(self.project, rid)
-        live = json.loads((d / "live.js").read_text()[len("window.FORMATION_LIVE = "):].rstrip().rstrip(";"))
-        events = json.loads((d / "events.js").read_text()[len("window.FORMATION_EVENTS = "):].rstrip().rstrip(";"))
+        live = json.loads((d / "live.js").read_text(encoding="utf-8")[len("window.FORMATION_LIVE = "):].rstrip().rstrip(";"))
+        events = json.loads((d / "events.js").read_text(encoding="utf-8")[len("window.FORMATION_EVENTS = "):].rstrip().rstrip(";"))
         marks = run_js("return buildStory(events, live).filter(function (s) { return s.round !== undefined || "
                        "s.result !== undefined; }).map(function (s) { return [s.round, s.result]; });",
                        live=live, events=events)
@@ -373,8 +373,8 @@ class TestFactoryLineScene(ProjectCase):
         self.assertIn([2, None], marks)
 
     def test_page_and_panel_draw_the_same_characters(self):
-        page = VIEW.read_text()
-        panel = (REPO / "hooks" / "panel" / "sprites.js").read_text()
+        page = VIEW.read_text(encoding="utf-8")
+        panel = (REPO / "hooks" / "panel" / "sprites.js").read_text(encoding="utf-8")
         for name in ("spec-writer", "security-review", "code-review", "ux-review", "ui-review", "app-check"):
             self.assertIn(f'"{name}": {{', page)
             self.assertIn(f'"{name}": {{', panel)
@@ -386,7 +386,7 @@ class TestFactoryLineScene(ProjectCase):
             self.assertEqual(row.groups(), prow.groups(), prop)
 
     def test_no_wiring_text_list(self):
-        self.assertNotIn('"wires"', VIEW.read_text())
+        self.assertNotIn('"wires"', VIEW.read_text(encoding="utf-8"))
 
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")

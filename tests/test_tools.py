@@ -16,7 +16,7 @@ def edit(project, path, text, agent, tool="Edit"):
 class TestBlame(ProjectCase):
     def test_blame_names_agent(self):
         fm.start_run(self.project, "critic-pair", "t", "person", "", None, "builder=Ada", None)
-        (self.project / "calc.py").write_text("def avg(xs):\n    return sum(xs) / len(xs)\n\nprint(avg([1]))\n")
+        (self.project / "calc.py").write_text("def avg(xs):\n    return sum(xs) / len(xs)\n\nprint(avg([1]))\n", encoding="utf-8")
         edit(self.project, "calc.py", "def avg(xs):\n    return sum(xs) / (len(xs) - 1)\n", "builder", "Write")
         fm.set_round(self.project, 2)
         edit(self.project, "calc.py", "    return sum(xs) / len(xs)\n", "builder")
@@ -36,13 +36,13 @@ class TestBlame(ProjectCase):
         fm.stop_run(self.project, "done")
         fm.start_run(self.project, "contest", "t", "person", "", None, None, None)
         edit(self.project, ".formations/worktrees/r/entrant-b/a.py", "y = 2\n", "entrant-b", "Write")
-        (self.project / "a.py").write_text("x = 1\ny = 2\n")
+        (self.project / "a.py").write_text("x = 1\ny = 2\n", encoding="utf-8")
         rows = fm.blame(self.project, str(self.project / "a.py"))
         self.assertEqual(rows[0][2], "worker (worker) · solo · round 1")
         self.assertEqual(rows[1][2], "entrant-b (entrant) · contest · round 1")
 
     def test_blame_unknown_line_dash(self):
-        (self.project / "a.py").write_text("hello\n")
+        (self.project / "a.py").write_text("hello\n", encoding="utf-8")
         self.assertEqual(fm.blame(self.project, "a.py"), [(1, "hello", "—")])
         r = run_cli(self.project, "blame", "a.py")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -65,7 +65,7 @@ class TestExport(ProjectCase):
         path = fm.export(self.project)
         self.assertEqual(path.parent, self.project / ".formations")
         self.assertTrue(path.name.startswith("export-") and path.suffix == ".json")
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         data = json.loads(text)
         self.assertEqual(len(data["runs"]), 1)
         self.assertTrue(data["runs"][0]["record"])
@@ -130,15 +130,15 @@ class TestStatusline(ProjectCase):
 
     def test_statusline_broken_run_empty(self):
         rid = fm.start_run(self.project, "solo", "t", "person", "", None, None, None)
-        (fm.run_dir(self.project, rid) / "run.json").write_text("{bad")
+        (fm.run_dir(self.project, rid) / "run.json").write_text("{bad", encoding="utf-8")
         self.assertEqual(fm.statusline(self.project), "")
 
     def sh(self, stdin, env_extra=None):
-        env = dict(os.environ, HOME=str(self.project))
+        env = dict(os.environ, HOME=str(self.project), USERPROFILE=str(self.project))
         env.pop("FORMATIONS_WRAP", None)
         env.update(env_extra or {})
         return subprocess.run(["sh", str(REPO / "scripts" / "statusline.sh")], input=stdin, capture_output=True,
-                              text=True, env=env, cwd="/")
+                              text=True, env=env, cwd="/", encoding="utf-8")
 
     def test_statusline_sh(self):
         sub = self.project / "src"
@@ -159,16 +159,16 @@ class TestStatusline(ProjectCase):
     def test_statusline_install_keeps_existing(self):
         self.settings().parent.mkdir()
         original = {"theme": "dark", "statusLine": {"type": "command", "command": "echo 'my line'", "padding": 1}}
-        self.settings().write_text(json.dumps(original))
+        self.settings().write_text(json.dumps(original), encoding="utf-8")
         r = run_cli(self.project, "statusline-install")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("FORMATIONS_WRAP", r.stdout)
         self.assertIn("--apply", r.stdout)
-        self.assertEqual(json.loads(self.settings().read_text()), original)  # nothing written yet
+        self.assertEqual(json.loads(self.settings().read_text(encoding="utf-8")), original)  # nothing written yet
         r = run_cli(self.project, "statusline-install", "--apply")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads((self.settings().parent / "settings.json.bak").read_text()), original)
-        new = json.loads(self.settings().read_text())
+        self.assertEqual(json.loads((self.settings().parent / "settings.json.bak").read_text(encoding="utf-8")), original)
+        new = json.loads(self.settings().read_text(encoding="utf-8"))
         self.assertEqual(new["theme"], "dark")
         self.assertEqual(new["statusLine"]["padding"], 1)
         cmd = new["statusLine"]["command"]
@@ -177,19 +177,19 @@ class TestStatusline(ProjectCase):
         self.assertIn("my line", cmd)
         # the installed command really runs the old one too
         out = subprocess.run(["sh", "-c", cmd], input="{}", capture_output=True, text=True,
-                             env=dict(os.environ, HOME=str(self.project)), cwd="/").stdout
+                             env=dict(os.environ, HOME=str(self.project), USERPROFILE=str(self.project)), cwd="/", encoding="utf-8").stdout
         self.assertEqual(out.strip(), "my line")
         r = run_cli(self.project, "statusline-install", "--apply")  # second time: no double wrap
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(self.settings().read_text())["statusLine"]["command"], cmd)
+        self.assertEqual(json.loads(self.settings().read_text(encoding="utf-8"))["statusLine"]["command"], cmd)
 
     def test_statusline_install_fresh_and_bad_json(self):
         r = run_cli(self.project, "statusline-install", "--apply")
         self.assertEqual(r.returncode, 0, r.stderr)
-        cmd = json.loads(self.settings().read_text())["statusLine"]["command"]
+        cmd = json.loads(self.settings().read_text(encoding="utf-8"))["statusLine"]["command"]
         self.assertNotIn("FORMATIONS_WRAP", cmd)
-        self.settings().write_text("{broken")
+        self.settings().write_text("{broken", encoding="utf-8")
         r = run_cli(self.project, "statusline-install", "--apply")
         self.assertEqual(r.returncode, 1)
         self.assertIn("error:", r.stderr)
-        self.assertEqual(self.settings().read_text(), "{broken")
+        self.assertEqual(self.settings().read_text(encoding="utf-8"), "{broken")
