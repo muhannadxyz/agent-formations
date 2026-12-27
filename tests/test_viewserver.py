@@ -54,7 +54,7 @@ class TestViewServer(ProjectCase):
     def test_no_link_out_of_formations(self):
         rid = fm.load_run(self.project)["id"]
         secret = self.project.parent / "secret.js"
-        secret.write_text("window.SECRET = 1;")
+        secret.write_text("window.SECRET = 1;", encoding="utf-8")
         os.symlink(secret, self.project / ".formations" / "runs" / rid / "x.js")
         self.assertEqual(self.get(f"/runs/{rid}/x.js")[0], 404)
 

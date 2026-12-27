@@ -19,7 +19,7 @@ EXPORTS = sorted(["buildStory", "commandKind", "stateAt", "trustItems", "nowSent
 def node_module(body):
     """Run `body` as an ES module next to the panel's model; return what it prints, parsed as JSON."""
     js = f"import * as m from {json.dumps(MODEL.as_uri())};\n{body}"
-    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20)
+    r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
     if r.returncode != 0:
         raise AssertionError(r.stderr)
     return json.loads(r.stdout)
@@ -27,14 +27,14 @@ def node_module(body):
 
 def load_fixture(name):
     d = FIXTURES / name
-    live = json.loads((d / "run.json").read_text())
-    events = [json.loads(line) for line in (d / "events.jsonl").read_text().splitlines() if line.strip()]
+    live = json.loads((d / "run.json").read_text(encoding="utf-8"))
+    events = [json.loads(line) for line in (d / "events.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
     return live, events
 
 
 class TestModelSync(unittest.TestCase):
     def test_model_matches_view(self):
-        r = subprocess.run([sys.executable, str(SYNC), "--check"], capture_output=True, text=True)
+        r = subprocess.run([sys.executable, str(SYNC), "--check"], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_model_exports_load_in_node(self):
@@ -60,15 +60,15 @@ VIEW_JS = REPO / "hooks" / "panel" / "view.js"
 def view_of(name, events_text=None, upto=None, live_patch=None):
     """buildView for a fixture run (optionally only its first `upto` events), computed in node."""
     d = FIXTURES / name
-    live = json.loads((d / "run.json").read_text())
+    live = json.loads((d / "run.json").read_text(encoding="utf-8"))
     live.update(live_patch or {})
-    text = events_text if events_text is not None else (d / "events.jsonl").read_text()
+    text = events_text if events_text is not None else (d / "events.jsonl").read_text(encoding="utf-8")
     if upto is not None:
         text = "\n".join(text.splitlines()[:upto]) + "\n"
     js = (f"import {{ buildView, parseEvents }} from {json.dumps(VIEW_JS.as_uri())};\n"
           f"const v = buildView({json.dumps(live)}, parseEvents({json.dumps(text)}));\n"
           "process.stdout.write(JSON.stringify(v));")
-    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20)
+    r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
     if r.returncode != 0:
         raise AssertionError(r.stderr)
     return json.loads(r.stdout)
@@ -102,7 +102,7 @@ class TestDetails(unittest.TestCase):
 
     def test_swarm_worker_task_is_its_current_job(self):
         v = view_of("swarm")
-        taken = [q for q in json.loads((FIXTURES / "swarm" / "run.json").read_text())["queue"] if q["state"] == "taken"]
+        taken = [q for q in json.loads((FIXTURES / "swarm" / "run.json").read_text(encoding="utf-8"))["queue"] if q["state"] == "taken"]
         w = taken[0]["worker"]
         self.assertIn(taken[0]["task"], v["details"][w]["task"])
 
@@ -126,7 +126,7 @@ class TestView(unittest.TestCase):
     def test_critic_pair_mid_run_lights_the_fix(self):
         v = view_of("critic-pair", upto=22, live_patch={"state": "active",
                     "agents": [{**a, "state": {"builder": "done", "critic": "working"}[a["id"]]} for a in
-                               json.loads((FIXTURES / "critic-pair" / "run.json").read_text())["agents"]]})
+                               json.loads((FIXTURES / "critic-pair" / "run.json").read_text(encoding="utf-8"))["agents"]]})
         self.assertTrue(v["isLive"])
         self.assertEqual(v["pill"], "Round 1 of 3")
         self.assertEqual(v["now"], "Bo is checking the fix.")
@@ -134,12 +134,12 @@ class TestView(unittest.TestCase):
         self.assertIn({"from": "critic", "to": "builder", "label": "problems found", "isLive": False}, v["wires"])
 
     def test_half_written_last_line_is_skipped(self):
-        good = (FIXTURES / "critic-pair" / "events.jsonl").read_text()
+        good = (FIXTURES / "critic-pair" / "events.jsonl").read_text(encoding="utf-8")
         js = (f"import {{ parseEvents }} from {json.dumps(VIEW_JS.as_uri())};\n"
               f"const g = {json.dumps(good)};\n"
               "process.stdout.write(JSON.stringify([parseEvents(g).length, "
               "parseEvents(g + '{\"i\": 99, \"ki').length, parseEvents('').length]));")
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20)
+        r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), [30, 30, 0])
 
@@ -164,7 +164,7 @@ class TestView(unittest.TestCase):
 
     def team_with(self, *extra):
         """The Team fixture with extra team events (agent left out, as the hooks record them for teammates)."""
-        text = (FIXTURES / "team" / "events.jsonl").read_text()
+        text = (FIXTURES / "team" / "events.jsonl").read_text(encoding="utf-8")
         lines = [json.dumps({"i": 5 + k, "t": "2026-12-13T08:19:00-05:00", "ts": 1797167940.0 + k, "kind": "team",
                              "agent": None, "round": 1, "data": d}) for k, d in enumerate(extra)]
         return view_of("team", events_text=text + "".join(l + "\n" for l in lines))
@@ -179,7 +179,7 @@ class TestView(unittest.TestCase):
         self.assertIn("Finished the shared task: parser ready for review", steps)
 
     def test_the_teammate_named_in_the_event_is_the_one_it_is_about(self):
-        text = (FIXTURES / "team" / "events.jsonl").read_text() + json.dumps(
+        text = (FIXTURES / "team" / "events.jsonl").read_text(encoding="utf-8") + json.dumps(
             {"i": 5, "ts": 1797167941.0, "kind": "team", "agent": "teammate-1", "round": 1,
              "data": {"event": "TaskCompleted", "task_subject": "the lexer", "teammate_name": "teammate-3"}}) + "\n"
         v = view_of("team", events_text=text)
@@ -219,7 +219,7 @@ def stage_of(view, width):
     """stageSvg for a view, computed in node."""
     js = (f"import {{ stageSvg }} from {json.dumps(STAGE_JS.as_uri())};\n"
           f"process.stdout.write(JSON.stringify(stageSvg({json.dumps(view)}, {width})));")
-    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20)
+    r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
     if r.returncode != 0:
         raise AssertionError(r.stderr)
     return json.loads(r.stdout)
@@ -280,7 +280,7 @@ class TestStage(unittest.TestCase):
         """Every formation, at five pane widths, several sizes, and ordinary and very long text: each
         line joins the two agents it is for, no line runs over an agent or words, and no words overlap
         each other, an agent, or the edge (tests/tidy.mjs)."""
-        r = subprocess.run(["node", str(REPO / "tests" / "tidy.mjs")], capture_output=True, text=True, timeout=120)
+        r = subprocess.run(["node", str(REPO / "tests" / "tidy.mjs")], capture_output=True, text=True, timeout=120, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         problems = json.loads(r.stdout)
         self.assertEqual(problems, [], "\n".join(problems[:20]))
@@ -453,7 +453,7 @@ class TestStage(unittest.TestCase):
     def test_working_agents_bob_and_live_wires_flow(self):
         v = view_of("critic-pair", upto=22, live_patch={"state": "active", "agents": [
             {**a, "state": {"builder": "done", "critic": "working"}[a["id"]]}
-            for a in json.loads((FIXTURES / "critic-pair" / "run.json").read_text())["agents"]]})
+            for a in json.loads((FIXTURES / "critic-pair" / "run.json").read_text(encoding="utf-8"))["agents"]]})
         out = stage_of(v, 380)
         self.assertIn('data-agent="critic" class="w"', out["source"])
         self.assertIn('class="f"', out["source"])
@@ -462,7 +462,7 @@ class TestStage(unittest.TestCase):
 
 CARDS_JS = REPO / "hooks" / "panel" / "cards.js"
 MID_RUN = {"state": "active", "agents": [{**a, "state": {"builder": "done", "critic": "working"}[a["id"]]} for a in
-                                         json.loads((FIXTURES / "critic-pair" / "run.json").read_text())["agents"]]}
+                                         json.loads((FIXTURES / "critic-pair" / "run.json").read_text(encoding="utf-8"))["agents"]]}
 
 
 def cards_of(view, width, time="1m 32s", open_ids=(), now=0):
@@ -470,7 +470,7 @@ def cards_of(view, width, time="1m 32s", open_ids=(), now=0):
     js = (f"import {{ cardsSvg }} from {json.dumps(CARDS_JS.as_uri())};\n"
           f"process.stdout.write(JSON.stringify(cardsSvg({json.dumps(view)}, {width}, {json.dumps(time)}, "
           f"{json.dumps(list(open_ids))}, {json.dumps(now)})));")
-    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=20)
+    r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=20, encoding="utf-8")
     if r.returncode != 0:
         raise AssertionError(r.stderr)
     out = json.loads(r.stdout)
@@ -618,7 +618,7 @@ class TestCards(unittest.TestCase):
     def test_each_picture_gets_whole_rows_never_fewer_than_it_needs(self):
         js = (f"import {{ rowsFor }} from {json.dumps(CARDS_JS.as_uri())};\n"
               "process.stdout.write(JSON.stringify([92, 200, 187, 86, 56, 1].map(rowsFor)));")
-        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
+        r = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, text=True, timeout=30, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         rows = json.loads(r.stdout)
         for h, n in zip([92, 200, 187, 86, 56, 1], rows):
@@ -652,8 +652,8 @@ class TestPanelModule(unittest.TestCase):
 
     def test_panel_only_reads_run_files(self):
         """PRIVACY.md says the panel reads only the run files and sends nothing anywhere."""
-        src = "".join(p.read_text() for p in sorted(self.PANEL.glob("*.ts*")) if ".test." not in p.name)
-        src += "".join(p.read_text() for p in sorted(self.PANEL.glob("*.js")))
+        src = "".join(p.read_text(encoding="utf-8") for p in sorted(self.PANEL.glob("*.ts*")) if ".test." not in p.name)
+        src += "".join(p.read_text(encoding="utf-8") for p in sorted(self.PANEL.glob("*.js")))
         for bad in ("$.http", "$.network", "$.model", "$.process", "$.fs.write", "$.fs.remove", "$.fs.rename",
                     "$.fs.copy", "$.session.append", "fetch(", "import("):
             self.assertNotIn(bad, src, bad)
@@ -669,9 +669,9 @@ class TestPanelModule(unittest.TestCase):
         self.assertIn("if (!RUN_ID.test(rid) || !dir)", src)  # a run id is checked before it is put in a path
 
     def test_manifest_names_the_contract(self):
-        manifest = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text())
+        manifest = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["types"], "./types/index.d.ts")
-        contract = (REPO / "types" / "index.d.ts").read_text()
+        contract = (REPO / "types" / "index.d.ts").read_text(encoding="utf-8")
         self.assertNotRegex(contract, r"(?m)^\s*import ")
 
 

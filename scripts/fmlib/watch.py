@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .common import FormationError
+from .common import FormationError, path_pattern
 from .formations import WATCHER
 from .parallel import covers, norm_area
 from .store import _git_out, _locked, is_git_repo, load_run, log_event, read_events, save_run
@@ -88,13 +88,13 @@ def guard_reason(run: dict, tool, ti: dict, paths, project: Path, bookkeeping: b
     `bookkeeping`: the main session's own fm.py command, whose notes may name such files."""
     if not run.get("watch"):
         return None
-    allow, root = run.get("watch_allow") or [], str(project).rstrip("/")
+    allow, root = run.get("watch_allow") or [], path_pattern(str(project))
     if tool in ("Bash", "PowerShell"):
         cmd = ti.get("command")
-        return command_reason(cmd.replace(root, ".") if isinstance(cmd, str) else None, allow, not bookkeeping)
+        return command_reason(re.sub(root, ".", cmd) if isinstance(cmd, str) else None, allow, not bookkeeping)
     for p in [*(paths or []), ti.get("file_path"), ti.get("path"), ti.get("glob"),
               ti.get("pattern") if tool == "Glob" else None]:
-        inside = p[len(root) + 1:] if isinstance(p, str) and p.startswith(root + "/") else p
+        inside = re.sub("^" + root + r"[\\/]+", "", p) if isinstance(p, str) else p
         why = path_reason(inside, allow)
         if why:
             return why

@@ -23,6 +23,13 @@ Code can refuse a command it can't read before it runs. If
 the folder two levels above the folder holding this SKILL.md; use
 `python3 <root>/scripts/fm.py`.
 
+**On Windows** `python3` is often only a shortcut to the Microsoft Store. If
+it doesn't run, use `py -3` instead, or else `python`, everywhere this skill
+writes `python3`, including the commands you put in agents' prompts. Run every
+command with the Bash tool (Git Bash), never PowerShell, and tell agents to do
+the same: only Bash commands are recorded as proof. If there is no Bash tool,
+stop and tell the person to install Git for Windows and restart Claude Code.
+
 Run git from the project folder, as a command of its own: Claude Code refuses
 `cd ... && git ...` and may refuse `git -C`. If you went into another folder,
 go back with a `cd` alone first.

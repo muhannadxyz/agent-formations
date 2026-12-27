@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import posixpath
+import re
 from pathlib import Path
 
 from .common import FormationError
@@ -36,7 +37,7 @@ def norm_area(path) -> str:
                              "or folders like \"src/parsers/\".")
     raw = path.strip().replace("\\", "/")
     folder = raw.endswith("/")
-    if raw.startswith("/") or raw.startswith("~"):
+    if raw.startswith(("/", "~")) or re.match(r"[A-Za-z]:", raw):
         raise FormationError(f"'{path}' is not relative to the project. Fix: write it like \"src/app.py\".")
     norm = posixpath.normpath(raw)
     if norm in (".", "") or norm == ".." or norm.startswith("../") or norm.startswith(".formations"):

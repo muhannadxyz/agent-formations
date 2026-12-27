@@ -116,7 +116,7 @@ def start_server(project: Path, fm_script: Path) -> str | None:
     can't start (the caller falls back to the file:// address)."""
     state = fdir(project) / STATE_FILE
     try:
-        port = int(json.loads(state.read_text()).get("port"))
+        port = int(json.loads(state.read_text(encoding="utf-8")).get("port"))
         if _answers(port):
             return f"http://127.0.0.1:{port}/view.html"
     except (OSError, ValueError, TypeError, AttributeError):
@@ -124,10 +124,12 @@ def start_server(project: Path, fm_script: Path) -> str | None:
     port = _free_port()
     # no proxy for our own address
     env = {k: v for k, v in os.environ.items() if k.lower() not in ("http_proxy", "https_proxy", "all_proxy")}
+    own = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW} if os.name == "nt"
+           else {"start_new_session": True})
     try:
         subprocess.Popen([sys.executable, str(fm_script), "--project", str(project), "serve", "--port", str(port)],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         start_new_session=True, env=env)
+                         env=env, **own)
     except OSError:
         return None
     for _ in range(30):

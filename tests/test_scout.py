@@ -62,15 +62,15 @@ class TestScoutFile(ProjectCase):
 class TestScoutRun(ProjectCase):
     def test_makes_no_branch_and_keeps_the_persons_edits(self):
         init_repo(self.project)
-        (self.project / "app.py").write_text("mine\n")
+        (self.project / "app.py").write_text("mine\n", encoding="utf-8")
         rid = scout_run(self.project)
         self.assertEqual(git(self.project, "branch", "--show-current").stdout.strip(), "main")
         self.assertIsNone(fm.load_run(self.project)["branch"])
-        note = (fm.run_dir(self.project, rid) / "handoff-scout-1.md").read_text()
+        note = (fm.run_dir(self.project, rid) / "handoff-scout-1.md").read_text(encoding="utf-8")
         self.assertIn("Files changed: none recorded", note)  # not the person's own app.py edit
         fm.stop_run(self.project, "done")
         self.assertEqual(git(self.project, "branch", "--list", "formation/*").stdout, "")
-        self.assertEqual((self.project / "app.py").read_text(), "mine\n")
+        self.assertEqual((self.project / "app.py").read_text(encoding="utf-8"), "mine\n")
 
     def test_switching_to_a_building_formation_makes_a_branch(self):
         init_repo(self.project)
@@ -80,7 +80,7 @@ class TestScoutRun(ProjectCase):
 
     def verdicts(self, claims, agent="scout-1"):
         path = fm.write_handoff(self.project, agent, claims)
-        return fm.read_events(self.project)[-1]["data"]["verification"], path.read_text()
+        return fm.read_events(self.project)[-1]["data"]["verification"], path.read_text(encoding="utf-8")
 
     def test_a_claim_needs_a_page_that_agent_opened(self):
         fm.start_run(self.project, "scout", "q", "person", "", None, None, None)
@@ -172,8 +172,8 @@ class TestScoutPictures(ProjectCase):
     def view(self):
         rid = scout_run(self.project)
         d = fm.run_dir(self.project, rid)
-        live = json.loads((d / "run.json").read_text())
-        return live, (d / "events.jsonl").read_text()
+        live = json.loads((d / "run.json").read_text(encoding="utf-8"))
+        return live, (d / "events.jsonl").read_text(encoding="utf-8")
 
     def test_panel_and_page(self):
         live, text = self.view()

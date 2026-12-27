@@ -17,7 +17,7 @@ class TestLessons(ProjectCase):
         self.assertEqual(dropped, [])
         self.assertEqual(len(fm.read_lessons(self.project)), 1)
         status = subprocess.run(["git", "status", "--porcelain", "--ignored"], cwd=self.project,
-                                capture_output=True, text=True).stdout
+                                capture_output=True, text=True, encoding="utf-8").stdout
         self.assertNotIn("?? .formations", status)  # never offered for a commit
         check = subprocess.run(["git", "check-ignore", "-q", ".formations/lessons.md"], cwd=self.project)
         self.assertEqual(check.returncode, 0)
@@ -33,7 +33,7 @@ class TestLessons(ProjectCase):
 
     def test_secrets_are_redacted_and_empty_refused(self):
         fm.add_lesson(self.project, "token ghp_" + "a" * 36 + " leaked in a log")
-        self.assertNotIn("ghp_", L.lessons_path(self.project).read_text())
+        self.assertNotIn("ghp_", L.lessons_path(self.project).read_text(encoding="utf-8"))
         with self.assertRaises(fm.FormationError):
             fm.add_lesson(self.project, "   ")
 

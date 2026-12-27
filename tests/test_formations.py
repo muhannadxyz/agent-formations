@@ -143,12 +143,12 @@ class TestFormations(ProjectCase):
         r = run_cli(self.project, "validate", "critic-pair")
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "ok"))
         bad = self.project / "bad.toml"
-        bad.write_text('name = "bad"\nengine = "one"\n')
+        bad.write_text('name = "bad"\nengine = "one"\n', encoding="utf-8")
         r = run_cli(self.project, "validate", str(bad))
         self.assertEqual(r.returncode, 1)
         self.assertIn("Fix:", r.stdout)
         broken = self.project / "broken.toml"
-        broken.write_text("name = = \n")
+        broken.write_text("name = = \n", encoding="utf-8")
         r = run_cli(self.project, "validate", str(broken))
         self.assertEqual(r.returncode, 1)
         self.assertNotIn("Traceback", r.stdout + r.stderr)
@@ -174,7 +174,7 @@ class TestFormations(ProjectCase):
             self.assertEqual(fm.validate(fm.load_formation(x["name"], self.project)), [], x["name"])
 
     def test_custom_file_with_a_built_in_name_warns(self):
-        self.write_custom("solo", (REPO / "formations" / "solo.toml").read_text())
+        self.write_custom("solo", (REPO / "formations" / "solo.toml").read_text(encoding="utf-8"))
         for args in (("plan", "solo"), ("start", "solo", "--task", "t")):
             r = run_cli(self.project, *args)
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -185,11 +185,11 @@ class TestFormations(ProjectCase):
         self.assertNotIn("warning:", r.stderr)
 
     def test_plugin_manifests(self):
-        p = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text())
-        self.assertEqual((p["name"], p["version"], p["license"]), ("formations", "0.4.1", "Apache-2.0"))
-        m = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())
+        p = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual((p["name"], p["version"], p["license"]), ("formations", "0.4.2", "Apache-2.0"))
+        m = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
         self.assertEqual(m["plugins"][0]["source"], "./")
-        self.assertIn("Apache License", (REPO / "LICENSE").read_text())
+        self.assertIn("Apache License", (REPO / "LICENSE").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

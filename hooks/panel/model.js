@@ -28,7 +28,7 @@
   var CARRIES = { change: "the fix", "proven findings": "problems found", entry: "entries" };
   var SHRINK_WORDS = { "fewer-rounds": "no more rounds", "drop-entry": "dropped an entry",
                        solo: "finishing solo", "fewer-workers": "fewer workers next round", "ask:solo": "asking you before dropping the critic", stop: "stopping here" };
-  var TEST_RE = new RegExp("(?:^|[\\s;&|(])(?:pytest|py\\.test|python3?\\s+-m\\s+(?:pytest|unittest)|" +
+  var TEST_RE = new RegExp("(?:^|[\\s;&|(])(?:pytest|py\\.test|(?:python3?|py(?:\\s+-3)?)\\s+-m\\s+(?:pytest|unittest)|" +
     "(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?test|node\\s+--test|npx\\s+(?:jest|vitest|mocha)|jest|vitest|mocha|go\\s+test|" +
     "cargo\\s+test|make\\s+(?:test|check)|dotnet\\s+test|mvn\\s+test|gradle\\s+test|swift\\s+test|deno\\s+test|" +
     "rspec|phpunit)(?=$|[\\s;&|)])");
@@ -47,10 +47,10 @@
 
   // Display only: the main session's own fm.py calls read as "fm <subcommand> ...".
   function shortCmd(c) {
-    var m = /^F=(["']?)[^"'\n;&]*\/scripts\/fm\.py\1\s*(?:;|&&|\n)\s*/.exec(c);
-    if (m) { c = c.slice(m[0].length).replace(/python3\s+(["']?)\$\{?F\}?\1(?=\s|$)/g, "fm"); }
-    return c.replace(/^python3\s+(["'])[^"'\n]*\/scripts\/fm\.py\1(?=\s|$)/, "fm")
-            .replace(/^python3\s+[^\s"']*\/scripts\/fm\.py(?=\s|$)/, "fm");
+    var m = /^F=(["']?)[^"'\n;&]*[\\/]scripts[\\/]fm\.py\1\s*(?:;|&&|\n)\s*/.exec(c);
+    if (m) { c = c.slice(m[0].length).replace(/(?:python3?|py(?:\s+-3)?)(?:\.exe)?\s+(["']?)\$\{?F\}?\1(?=\s|$)/g, "fm"); }
+    return c.replace(/^(?:python3?|py(?:\s+-3)?)(?:\.exe)?\s+(["'])[^"'\n]*[\\/]scripts[\\/]fm\.py\1(?=\s|$)/, "fm")
+            .replace(/^(?:python3?|py(?:\s+-3)?)(?:\.exe)?\s+[^\s"']*[\\/]scripts[\\/]fm\.py(?=\s|$)/, "fm");
   }
 
   function findAgent(live, id) {

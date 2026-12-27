@@ -82,13 +82,13 @@ class TestEffortInPlansAndRuns(ProjectCase):
         self.assertEqual(run["efforts"], {"critic": "high"})
         self.assertEqual({a["id"]: a["effort"] for a in run["agents"]}, {"builder": None, "critic": "high"})
         fm.stop_run(self.project, "done")
-        record = json.loads((self.project / ".formations" / "runs" / rid / "record.json").read_text())
+        record = json.loads((self.project / ".formations" / "runs" / rid / "record.json").read_text(encoding="utf-8"))
         self.assertEqual({r["id"]: r["effort"] for r in record["roles"]}, {"builder": None, "critic": "high"})
 
     def test_cli_prints_effort_next_to_the_model(self):
         init_repo(self.project)
         task = self.project.parent / f"{self.project.name}-task.txt"
-        task.write_text("fix it\n")
+        task.write_text("fix it\n", encoding="utf-8")
         try:
             r = run_cli(self.project, "start", "critic-pair", "--task-file", str(task),
                         "--session-model", "opus", "--effort", "critic=high")
