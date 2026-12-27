@@ -31,7 +31,8 @@ must work in.
   under "Finish with claims". Cite that failing command as the claim's
   command; never claim a test failed without running it.
 - If you were given a folder (a contest worktree), stay in it: `cd` there
-  first, edit only files inside it, and don't commit: the main session
+  first, edit only files inside it, and don't commit or run other git
+  commands there (Claude Code refuses a `cd` followed by git): the main session
   saves your work on its own branch when you stop.
 - Never switch branches, push, merge, or touch the main branch.
 - In `python3 -c` scripts write `dict(a=1)`, not a brace followed by a quote:
