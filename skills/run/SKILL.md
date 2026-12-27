@@ -23,6 +23,10 @@ Code can refuse a command it can't read before it runs. If
 the folder two levels above the folder holding this SKILL.md; use
 `python3 <root>/scripts/fm.py`.
 
+Run git from the project folder, as a command of its own: Claude Code refuses
+`cd ... && git ...` and may refuse `git -C`. If you went into another folder,
+go back with a `cd` alone first.
+
 `fm` prints `error: ... Fix: ...` and exits 1 on any problem. Show the person
 the error and the fix; never work around it.
 
