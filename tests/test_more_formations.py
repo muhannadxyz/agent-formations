@@ -261,6 +261,8 @@ class TestAfterTheFirstLiveRuns(RunCase):
 
 class TestAfterTheSecondLiveRuns(RunCase):
     def copies(self, name="chain-of-command", n=2):
+        git(self.project, "config", "user.name", "t")
+        git(self.project, "config", "user.email", "t@example.invalid")
         self.start(name)
         rid = fm.active_id(self.project)
         return {w["id"]: w for w in fm.make_worktrees(self.project, rid, n)}
@@ -303,8 +305,6 @@ class TestAfterTheSecondLiveRuns(RunCase):
         self.assertEqual((Path(w[b]["path"]) / "src/a.py").read_text(), "x = 1\n")
 
     def test_queue_done_saves_the_task(self):
-        git(self.project, "config", "user.name", "t")
-        git(self.project, "config", "user.email", "t@example.invalid")
         w = self.copies("swarm", 1)["worker-1"]
         fm.queue_add(self.project, [{"task": "fix a", "files": ["src/a.py"]}, {"task": "fix b", "files": ["src/b.py"]}])
         root = Path(w["path"])
