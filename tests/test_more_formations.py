@@ -221,6 +221,11 @@ class TestChainOfCommand(RunCase):
                          ["Database lead (team-lead-1)", "Frontend lead (team-lead-2)", "team-lead-3",
                           "Database 1 (worker-1)", "Rex (worker-2)", "Frontend 1 (worker-3)"])
         self.assertEqual(fm.find_agent(fm.load_run(self.project), "Database 1")["id"], "worker-1")
+        rid = fm.active_id(self.project)
+        fm.assign_parts(self.project, [{"agent": w, "lead": "team-lead-1", "task": "a", "files": [f]}
+                                       for w, f in (("worker-1", "src/a.py"), ("worker-3", "src/b.py"))])
+        self.assertEqual([w["id"] for w in fm.make_worktrees(self.project, rid, 2)], ["worker-1", "worker-3"])
+        got = names()
         self.refused("both be called", fm.assign_parts, [leads[0], {**leads[1], "team": "database"}])
         for bad in ("", "a:b", "x" * 25, 3):
             self.refused("short name", fm.assign_parts, [{**leads[0], "team": bad}])

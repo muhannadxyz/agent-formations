@@ -399,7 +399,8 @@ Needs git. Nine agents, so ask the person before starting (`Large run`).
    anyone builds. Orders claim nothing, so the hand-off note's claims are `[]`.
 3. **Orders.** `fm assign <file>` again with only the workers:
    `[{"agent": "worker-1", "lead": "team-lead-1", "task": "...", "files": ["src/api/users.py"]}, ...]`.
-   Number them team by team: worker-1 and worker-2 for team-lead-1, and so on.
+   Number them team by team without gaps: with two each, worker-1 and worker-2
+   for team-lead-1; with one each, worker-1, worker-2 and worker-3.
    Mark the workers you don't need `stopped` with a note.
    It refuses orders outside the lead's area and files given twice.
 4. **Workers** build at once as in "Working at the same time" below: copies
