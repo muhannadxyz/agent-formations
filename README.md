@@ -81,11 +81,17 @@ checks and tells you what happened. Merging into `main` is your call.
 
 ## Installation
 
-Needs Claude Code, Python 3.11 or newer (`python3` on your `PATH`) and git.
+Needs Claude Code, Python 3.11 or newer (`python3` on your `PATH`, on macOS and Linux) and git.
 No other dependencies. The Team formation also needs Claude Code's agent
 teams (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`); without them it runs as Hub.
 Real agent teams only run in the terminal (`claude`) for now: in the Claude
 desktop app, teammates run as ordinary helpers, so Team works like Hub there.
+
+On Windows, install [Git for Windows](https://git-scm.com/downloads/win) (the
+plugin runs its commands in the Git Bash that comes with it) and Python 3.11
+or newer from [python.org](https://www.python.org/downloads/), then restart
+Claude Code. `python3` doesn't have to work there: the plugin also looks for
+`py` and `python`.
 
 The plugin installs from this GitHub repository, which works as its own
 plugin marketplace. It isn't in Anthropic's plugin directory, so it won't

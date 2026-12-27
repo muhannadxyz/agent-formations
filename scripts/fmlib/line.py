@@ -16,7 +16,7 @@ import re
 import shlex
 from pathlib import Path
 
-from .common import PLUGIN_ROOT, FormationError
+from .common import PLUGIN_ROOT, FormationError, python_words
 from .formations import ALWAYS_ASK, load_formation
 from .planning import RISKY_RE
 from .store import (_git, _git_out, _is_branch, _locked, _now_iso, is_git_repo, load_run, log_event,
@@ -181,8 +181,9 @@ def is_app_run(ev: dict | None) -> bool:
         return False
     while words and re.match(r"[A-Za-z_]\w*=", words[0]):  # settings such as PORT=3001 before the command
         words.pop(0)
-    return (len(words) > 1 and Path(words[0]).name.startswith("python")
-            and Path(words[1]).resolve() == (PLUGIN_ROOT / "scripts" / "apprun.py").resolve())
+    n = python_words(words)
+    return (n > 0 and len(words) > n
+            and Path(words[n]).resolve() == (PLUGIN_ROOT / "scripts" / "apprun.py").resolve())
 
 
 def app_check_missing(run: dict, events: list[dict]) -> str | None:

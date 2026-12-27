@@ -329,7 +329,7 @@ class TestHooksJson(HookCase):
         h = json.loads((REPO / "hooks" / "hooks.json").read_text())["hooks"]
         self.assertEqual(set(h), {"PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop",
                                   "TaskCreated", "TaskCompleted", "TeammateIdle"})
-        cmd = 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/hook.py"'
+        cmd = 'sh "${CLAUDE_PLUGIN_ROOT}/scripts/python.sh" "${CLAUDE_PLUGIN_ROOT}/scripts/hook.py"'
         for event, groups in h.items():
             for g in groups:
                 self.assertEqual([x["command"] for x in g["hooks"]], [cmd], event)
