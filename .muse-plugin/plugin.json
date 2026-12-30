@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "name": "formations",
+  "displayName": "Agent Formations",
+  "version": "0.5.0",
+  "description": "Line up your coding agents in named formations and check their claims against recorded commands.",
+  "compat": {
+    "source": "native",
+    "manifestDir": ".muse-plugin"
+  },
+  "capabilities": {
+    "skills": [
+      {
+        "id": "run",
+        "path": "skills/run/SKILL.md"
+      }
+    ],
+    "commands": [],
+    "hooks": [],
+    "mcpServers": [],
+    "reminders": []
+  }
+}

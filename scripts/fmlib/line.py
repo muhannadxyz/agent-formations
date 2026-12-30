@@ -16,6 +16,7 @@ import re
 import shlex
 from pathlib import Path
 
+from .hosts import set_host
 from .common import PLUGIN_ROOT, FormationError, python_words
 from .formations import ALWAYS_ASK, load_formation
 from .planning import RISKY_RE
@@ -349,6 +350,7 @@ def rework_run(project: Path, rid: str, note: str) -> str:
         raise FormationError("rework needs a note saying what to change. Fix: pass --note-file with the note.")
     project = Path(project)
     run = _finished(project, rid)
+    set_host(run.get("tool"))
     branch = run.get("branch")
     if is_git_repo(project) and branch and _is_branch(branch):
         if _git_out(project, "status", "--porcelain"):

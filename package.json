@@ -1,0 +1,19 @@
+{
+  "name": "agent-formations",
+  "version": "0.5.0",
+  "private": true,
+  "description": "Line up your coding agents in named formations and check their claims against recorded commands.",
+  "license": "Apache-2.0",
+  "main": ".opencode/plugins/agent-formations.js",
+  "keywords": [
+    "pi-package",
+    "skills",
+    "subagents",
+    "formations"
+  ],
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  }
+}

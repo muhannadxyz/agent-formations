@@ -1,0 +1,9 @@
+{
+  "description": "Agent Formations in Codex: record what agents actually do, protect existing tests and keep parallel agents to their own files. Does nothing when no formation run is active.",
+  "hooks": {
+    "PreToolUse": [{"hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/python.sh\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\"", "timeout": 10}]}],
+    "PostToolUse": [{"hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/python.sh\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\"", "timeout": 10}]}],
+    "SubagentStart": [{"hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/python.sh\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\"", "timeout": 10}]}],
+    "SubagentStop": [{"hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/python.sh\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.py\"", "timeout": 10}]}]
+  }
+}

@@ -11,6 +11,11 @@ the Agent tool, and `fm.py` keeps the run's state, round caps, hand-off notes an
 records. Hooks record what every agent actually ran; trust those facts over
 what agents say.
 
+**In Codex** (OpenAI's coding agent), read [codex.md](codex.md) before
+anything else: it says how these steps are done there. **In Hermes Agent**,
+read [hermes.md](hermes.md) instead. **In any other tool that isn't Claude
+Code**, read [other-tools.md](other-tools.md) instead.
+
 Arguments: `$ARGUMENTS`
 
 ## The tool
