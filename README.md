@@ -55,6 +55,17 @@ and Python from [python.org](https://www.python.org/downloads/) first. The
 plugin uses the Git Bash that comes with Git, and finds Python as `py`,
 `python3` or `python`.
 
+**In Codex** (beta; macOS, Linux or WSL), run this in your terminal:
+
+```sh
+codex plugin marketplace add muhannadxyz/agent-formations
+codex plugin add formations@agent-formations
+```
+
+Start Codex, type `/hooks` and trust the plugin's hooks: they do the
+recording. Then ask in plain words, such as "run critic-pair: fix the rounding
+bug". Scout and the agents panel don't work in Codex yet, and Team runs as Hub.
+
 ## Quick start
 
 1. **Start a formation with a task**, in a project that uses git:

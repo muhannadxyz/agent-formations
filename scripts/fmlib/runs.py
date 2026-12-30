@@ -9,6 +9,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from .codex import in_codex
 from .common import FormationError
 from .formations import (FINDING_ENGINES, NO_BRANCH_ENGINES, QUOTE_ENGINES, add_watcher, is_custom, limits_of,
                          load_formation, validate)
@@ -66,6 +67,14 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
     if problems:
         raise FormationError(f"formation '{name}' has problems: " + " ".join(problems)
                              + f" (run `fm.py validate {name}`)")
+    if in_codex():
+        if f["engine"] == "gather":
+            raise FormationError(f"{name} doesn't work in Codex yet: Codex doesn't tell plugins which web pages its "
+                                 "agents open, so nothing could be checked. Fix: run it in Claude Code, or ask "
+                                 "Codex the question directly.")
+        if os.name == "nt":
+            raise FormationError("formations don't work in Codex on Windows yet. Fix: use Codex inside WSL, or "
+                                 "Claude Code.")
     fallback, requested = None, name
     if f.get("needs") == "agent-teams" and not agent_teams_on():
         fallback = (f"{name} needs Claude Code's agent teams, which are off "
@@ -265,6 +274,8 @@ def verify_claim(claim: dict, events: list[dict], agent: str | None = None) -> s
     code = ev.get("data", {}).get("exit_code")
     if code == 0 and piped(ev.get("data", {}).get("command")) and claim.get("expect") != "pass":
         return "unsupported"  # exit 0 from a pipe only says the last command passed
+    if ev["data"].get("command") and not isinstance(code, int):
+        return "unsupported"  # it was cut short, or nobody saw how it ended
     if claim["status"] == "done" and isinstance(code, int):
         failed = code != 0
         if failed != (claim.get("expect") == "fail"):

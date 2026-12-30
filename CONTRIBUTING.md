@@ -41,6 +41,7 @@ editing the block between `/* pure:start` and `/* pure:end */` in
 | `.claude-plugin/` | plugin and marketplace manifests, icon |
 | `skills/run/` | the `/formations:run` skill |
 | `agents/` | builder, critic, judge, worker and reader sub-agents |
+| `.codex-plugin/`, `hooks/codex.json`, `scripts/fmlib/codex.py`, `skills/run/codex.md` | the same plugin in Codex |
 | `hooks/hooks.json`, `scripts/hook.py` | hooks that record facts and lock tests |
 | `scripts/fm.py`, `scripts/fmlib/` | the command-line tool the skill and hooks call |
 | `formations/` | built-in formation files |
