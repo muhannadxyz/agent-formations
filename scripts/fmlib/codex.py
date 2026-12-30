@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
 import secrets
 import shlex
@@ -137,8 +138,8 @@ def opened_files(command) -> list[str] | None:
         if step[0] == "cd":
             if len(step) != 2 or step[1].startswith("-"):
                 return None
-            folder = os.path.join(folder, step[1])
-        files += [os.path.join(folder, f) for f in got]
+            folder = posixpath.join(folder, step[1])
+        files += [posixpath.join(folder, f) for f in got]
         last = len(got)
     return files if steps else None
 
