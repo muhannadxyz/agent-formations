@@ -66,6 +66,17 @@ Start Codex, type `/hooks` and trust the plugin's hooks: they do the
 recording. Then ask in plain words, such as "run critic-pair: fix the rounding
 bug". Scout and the agents panel don't work in Codex yet, and Team runs as Hub.
 
+**In Hermes Agent** (beta; macOS, Linux or WSL), run this in your terminal:
+
+```sh
+hermes plugins install muhannadxyz/agent-formations --enable --force
+```
+
+Hermes' safety scan flags this plugin, because its Watcher keeps a list of
+secret file names to guard. `--force` installs it anyway; read the scan's report
+first if you like. Restart Hermes, then ask in plain words, as in Codex. There
+is no agents panel, and Team runs as Hub.
+
 ## Quick start
 
 1. **Start a formation with a task**, in a project that uses git:

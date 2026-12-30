@@ -12,7 +12,8 @@ records. Hooks record what every agent actually ran; trust those facts over
 what agents say.
 
 **In Codex** (OpenAI's coding agent), read [codex.md](codex.md) before
-anything else: it says how these steps are done there.
+anything else: it says how these steps are done there. **In Hermes Agent**,
+read [hermes.md](hermes.md) instead.
 
 Arguments: `$ARGUMENTS`
 

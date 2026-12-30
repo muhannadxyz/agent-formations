@@ -9,8 +9,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from .codex import in_codex
 from .common import FormationError
+from .hosts import host
 from .formations import (FINDING_ENGINES, NO_BRANCH_ENGINES, QUOTE_ENGINES, add_watcher, is_custom, limits_of,
                          load_formation, validate)
 from .planning import (_apply_efforts, _apply_models, assign_names, is_risky, parse_max_rounds, pick_efforts,
@@ -67,7 +67,7 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
     if problems:
         raise FormationError(f"formation '{name}' has problems: " + " ".join(problems)
                              + f" (run `fm.py validate {name}`)")
-    if in_codex():
+    if host() == "codex":
         if f["engine"] == "gather":
             raise FormationError(f"{name} doesn't work in Codex yet: Codex doesn't tell plugins which web pages its "
                                  "agents open, so nothing could be checked. Fix: run it in Claude Code, or ask "

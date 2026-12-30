@@ -17,21 +17,10 @@ import re
 import secrets
 import shlex
 
-HOST_ENV = "CODEX_THREAD_ID"      # Codex sets it for every command it runs
 PATCH_FILE = re.compile(r"^\s*\*\*\* (?:(Add|Update|Delete) File|Move to):[ \t]*(.+?)[ \t]*$", re.MULTILINE)
 ROUND_TAG = re.compile(r"-r\d+$")
 FIRST_LINE_MAX = 1_000_000
 MARKS_KEEP = 50
-
-
-def in_codex() -> bool:
-    """This command was started by Codex."""
-    return bool(os.environ.get(HOST_ENV))
-
-
-def is_codex(payload: dict) -> bool:
-    """Codex names the turn in every hook call; Claude Code never does."""
-    return isinstance(payload.get("turn_id"), str)
 
 
 # --- who is calling ------------------------------------------------------------------------------------
@@ -205,13 +194,23 @@ def patch_parts(patch: str) -> list[dict]:
     return [{"tool": p["tool"], "path": p["path"], "text": "\n".join(p["lines"])} for p in parts]
 
 
+def with_paths(tool, ti) -> dict:
+    """The call's input; a patch also gets the `paths` it names."""
+    ti = dict(ti) if isinstance(ti, dict) else {}
+    if tool == "apply_patch":
+        ti["paths"] = patch_files(ti.get("command"))
+        if ti["paths"]:
+            ti["file_path"] = ti["paths"][0]
+    return ti
+
+
 def _is_spawn(tool) -> bool:
     return isinstance(tool, str) and tool.endswith("spawn_agent") and not tool.startswith("mcp__")
 
 
 def translate(payload: dict) -> dict:
     """The same call in Claude Code's words. The original is left as it is."""
-    p = dict(payload, codex=True)
+    p = dict(payload, host="codex", task=task_name(payload))
     ti = dict(p["tool_input"]) if isinstance(p.get("tool_input"), dict) else {}
     tool = p.get("tool_name")
     if p.get("agent_type") == "default":
@@ -219,9 +218,7 @@ def translate(payload: dict) -> dict:
     if tool == "Bash":
         p["reads"] = opened_files(ti.get("command"))
     elif tool == "apply_patch":
-        ti["paths"] = patch_files(ti.get("command"))
-        if ti["paths"]:
-            ti["file_path"] = ti["paths"][0]
+        ti = with_paths(tool, ti)
     elif _is_spawn(tool):
         p["tool_name"] = "Agent"
         name = ti.get("task_name")

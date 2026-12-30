@@ -30,7 +30,8 @@ TaskCreated, TaskCompleted and TeammateIdle with the hook JSON on stdin.
   blocked. Usage is not measured here; Claude Code's /usage and
   /cost show it.
 
-- Codex sends the same events in slightly different words; `fmlib/codex.py` turns them into these.
+- Codex and Hermes Agent send the same events in slightly different words; `fmlib/codex.py` and
+  `.hermes-plugin/` turn them into these and add `host` and `task` (the name the agent was started with).
 
 It must never break Claude Code: every internal problem ends in exit 0. If
 the run can't be checked, a sub-agent's edits and commands are denied (the
@@ -176,7 +177,7 @@ def _places(project: Path, run: dict, payload: dict) -> tuple:
     cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else None
     in_cwd = worktree_place(project, run, _abs(project, None, cwd))
     in_file = None
-    if payload.get("codex") and in_cwd is None and _is_sub(payload):
+    if payload.get("host") and in_cwd is None and _is_sub(payload):
         in_cwd = _cd_place(project, run, cwd, ti.get("command"))
     for k in PATH_KEYS:
         in_file = in_file or worktree_place(project, run, _abs(project, cwd, ti.get(k)))
@@ -184,7 +185,7 @@ def _places(project: Path, run: dict, payload: dict) -> tuple:
 
 
 def _cd_place(project: Path, run: dict, cwd, command) -> tuple[str, str] | None:
-    """Codex agents all start in the project folder: a command that begins with `cd <copy>` works there."""
+    """Codex and Hermes agents all start in the project folder: a command that begins with `cd <copy>` works there."""
     m = re.match(r"\s*cd\s+(?:'([^']+)'|\"([^\"$`]+)\"|([^\s;&|'\"$`]+))\s*(?:&&|;|\n|$)", command) \
         if isinstance(command, str) else None
     return worktree_place(project, run, _abs(project, cwd, next(g for g in m.groups() if g))) if m else None
@@ -894,7 +895,7 @@ def _pre_bash(fm, project: Path, payload: dict, ti: dict) -> None:
             suffix = _suffix(payload.get("agent_type"))
             if payload.get("reads") is not None and kind in NO_BASH_KINDS:
                 reason = None  # Codex has no Read tool: a reader opens files with commands that only read
-            elif payload.get("codex") and kind in NO_BASH_KINDS:
+            elif payload.get("host") == "codex" and kind in NO_BASH_KINDS:
                 reason = ("Agent Formations: a reader only opens files. Use one plain command such as "
                           "`sed -n '1,120p' file`, `cat file` or `rg text`, with no redirects or variables.")
             elif suffix in NO_BASH_KINDS or kind in NO_BASH_KINDS:
@@ -1003,7 +1004,7 @@ def _watch_check(fm, project: Path, payload: dict, tool, ti: dict) -> bool:
         if is_sub:
             data["reason"] = (f"Agent Formations: the watcher holds this back, because {guard}. Don't look for a way "
                               "around it. If the task needs it, say so in your claims and the person decides.")
-        ask = not is_sub and not payload.get("codex")  # Codex hooks can refuse a call but not ask about it
+        ask = not is_sub and payload.get("host") != "codex"  # Codex hooks can refuse a call but not ask about it
         if not is_sub and not ask:
             data["reason"] = (f"Agent Formations watcher: {guard}. Ask the person. If they say it is part of the "
                               "task, allow that file with `fm.py watch allow`, or let them run the command.")
@@ -1032,7 +1033,7 @@ def pre_tool(fm, project: Path, payload: dict) -> None:
         edits = tool not in ROLE_TOOLS and edit_paths(tool, ti) is not None
         role_tool = "Read" if tool == "Bash" and payload.get("reads") is not None and _reader(fm, project, payload) \
             else tool
-        if payload.get("codex") and tool == "Bash" and role_tool == "Bash" and _reader(fm, project, payload):
+        if payload.get("host") == "codex" and tool == "Bash" and role_tool == "Bash" and _reader(fm, project, payload):
             pass  # `_pre_bash` refuses it and says which commands a reader may use
         elif _role_checked(role_tool, edits) and _role_tool_check(fm, project, payload, role_tool, edits):
             return
@@ -1198,9 +1199,9 @@ def post_tool_failure(fm, project: Path, payload: dict) -> None:
         fm.log_event(project, "tool", data, aid)
 
 
-def codex_match(fm, project: Path, payload: dict) -> None:
-    """Match a Codex sub-agent to the run agent its task name says it is. Codex writes that name down
-    before the agent's first call, so there is nothing to guess."""
+def host_match(fm, project: Path, payload: dict) -> None:
+    """Match a Codex or Hermes sub-agent to the run agent it was started as. Its name is known before its
+    first call, so there is nothing to guess."""
     from fmlib import codex
     cc = payload.get("agent_id")
     if not _is_sub(payload):
@@ -1209,7 +1210,7 @@ def codex_match(fm, project: Path, payload: dict) -> None:
         run = fm.load_run(project)
         if cc in (run.get("finished") or []) or (cc in run.get("agent_map", {}) and cc not in run.get("unsure", {})):
             return
-        target = codex.agent_for(run, codex.task_name(payload))
+        target = codex.agent_for(run, payload.get("task"))
         if target is None:
             return
         taken = [k for k, v in (run.get("agent_map") or {}).items()
@@ -1264,22 +1265,46 @@ def codex_post(fm, project: Path, payload: dict) -> None:
                                     "tool_response": {}})
 
 
-def codex_event(fm, project: Path, payload: dict) -> None:
-    """One hook call from Codex, already in Claude Code's words."""
+HERMES_CODE_TOOLS = ("execute_code", "browser_exec")
+
+
+def hermes_refusal(fm, project: Path, payload: dict) -> str | None:
+    """Two things a Hermes sub-agent can do that would leave no usable record."""
+    if not _is_sub(payload):
+        return None
+    tool, ti = payload.get("tool_name"), payload["tool_input"]
+    if tool in HERMES_CODE_TOOLS:
+        return (f"Agent Formations: {tool} is off for agents in a run, because the plugin can't see what the code "
+                "does. Run commands with the terminal tool and change files with write_file or patch.")
+    paths = edit_paths(tool, ti)
+    if paths and any(isinstance(p, str) and not Path(p).is_absolute() for p in paths):
+        return "Agent Formations: give the file's full path, starting with /, so it's clear which copy you change."
+    return None
+
+
+def host_event(fm, project: Path, payload: dict) -> None:
+    """One hook call from Codex or Hermes, already in Claude Code's words."""
     event = payload.get("hook_event_name")
-    codex_match(fm, project, payload)
+    host_match(fm, project, payload)
     if event == "SubagentStart":
-        from fmlib import codex
-        name = codex.task_name(payload)
+        name = payload.get("task")
         if name is None:  # no name to go by: match it the way Claude Code's agents are
             subagent_start(fm, project, payload)
         elif payload.get("agent_id") not in (fm.load_run(project).get("agent_map") or {}):
             fm.log_event(project, "subagent", {"agent_type": name[:100], "mapped": False})
-    elif event == "PostToolUse":
+    elif event == "PostToolUse" and (payload["host"] == "codex" or payload.get("tool_name") == "apply_patch"):
         codex_post(fm, project, payload)
     else:
+        if event == "PreToolUse" and payload["host"] == "hermes":
+            reason = hermes_refusal(fm, project, payload)
+            if reason:
+                aid, _ = attribute(fm.load_run(project), payload, project)
+                fm.log_event(project, "denied", {"tool_name": payload.get("tool_name"), "reason": reason}, aid)
+                _deny(reason)
+                return
         HANDLERS[event](fm, project, payload)
-        if event == "PreToolUse" and payload.get("tool_name") == "Bash" and not DENIED:
+        if event == "PreToolUse" and payload["host"] == "codex" and payload.get("tool_name") == "Bash" \
+                and not DENIED:
             codex_bash_start(fm, project, payload)
 
 
@@ -1441,10 +1466,15 @@ def main() -> int:
         if isinstance(payload.get("turn_id"), str):  # from Codex
             from fmlib import codex
             payload = codex.translate(payload)
+        elif payload.get("host") == "hermes":
+            from fmlib import codex
+            payload["tool_input"] = codex.with_paths(payload.get("tool_name"), payload.get("tool_input"))
+        else:
+            payload.pop("host", None)
         if other_session(fm, project.resolve(), payload):
             return 0
-        if payload.get("codex"):
-            handler = codex_event
+        if payload.get("host"):
+            handler = host_event
         handler(fm, project.resolve(), payload)
     except Exception as e:  # record it if we can, never break Claude Code
         try:

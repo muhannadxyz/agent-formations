@@ -42,6 +42,7 @@ editing the block between `/* pure:start` and `/* pure:end */` in
 | `skills/run/` | the `/formations:run` skill |
 | `agents/` | builder, critic, judge, worker and reader sub-agents |
 | `.codex-plugin/`, `hooks/codex.json`, `scripts/fmlib/codex.py`, `skills/run/codex.md` | the same plugin in Codex |
+| `.hermes-plugin/`, `scripts/fmlib/hermes.py`, `skills/run/hermes.md` | the same plugin in Hermes Agent |
 | `hooks/hooks.json`, `scripts/hook.py` | hooks that record facts and lock tests |
 | `scripts/fm.py`, `scripts/fmlib/` | the command-line tool the skill and hooks call |
 | `formations/` | built-in formation files |

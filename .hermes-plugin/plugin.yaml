@@ -1,0 +1,9 @@
+name: agent-formations
+version: 0.4.2
+description: Line up your Hermes agents in named formations and check their claims against the commands they really ran.
+author: Agent Formations contributors
+provides_hooks:
+  - pre_tool_call
+  - post_tool_call
+  - subagent_start
+  - subagent_stop
