@@ -271,7 +271,7 @@ qwen extensions install https://github.com/muhannadxyz/agent-formations:formatio
 1. **Start a formation with a task**, in a project that uses git:
 
    ```text
-   /formations:run critic-pair fix the rounding bug in invoice totals
+   /formations:run factory-line add a search box to the orders page
    ```
 
    In other tools, say it in plain words instead. Not sure which formation?
@@ -280,9 +280,10 @@ qwen extensions install https://github.com/muhannadxyz/agent-formations:formatio
 2. **Agree on what "done" means.** You see the checks first. Nothing starts
    until you say yes.
 
-3. **The agents work.** In Critic pair, a builder makes the change, then a fresh
-   critic tries to break it. Agents that work at the same time each get their
-   own copy of the project.
+3. **The agents work.** In Factory line, a spec writer writes the plan and a
+   builder makes the change. Up to four reviewers then check it at once
+   (security, code, UX and UI), an app check tries the running app, and an
+   approver signs off.
 
 4. **Claims are checked.** Each one is marked supported or unsupported by the
    recorded commands. Real problems go back for another round, up to a limit.
@@ -295,8 +296,9 @@ qwen extensions install https://github.com/muhannadxyz/agent-formations:formatio
 
    ```sh
    git diff main formation/<run-id>
-   git switch main && git merge formation/<run-id>
    ```
+
+   Then type `/formations:run approve <run-id>` to merge it.
 
 `/formations:run off` stops a run at any time. To practise first, copy
 `examples/calc` (a tiny project with a planted bug) to a new folder and run
