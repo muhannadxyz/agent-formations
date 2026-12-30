@@ -1,0 +1,24 @@
+{
+  "name": "formations",
+  "version": "0.4.2",
+  "description": "Line up your Codex agents in named formations and check their claims against the commands they really ran.",
+  "author": {"name": "Agent Formations contributors", "url": "https://github.com/muhannadxyz/agent-formations"},
+  "homepage": "https://github.com/muhannadxyz/agent-formations",
+  "repository": "https://github.com/muhannadxyz/agent-formations",
+  "license": "Apache-2.0",
+  "keywords": ["subagents", "formations", "code-review", "critic", "contest", "parallel", "swarm"],
+  "skills": "./skills/",
+  "hooks": "./hooks/codex.json",
+  "interface": {
+    "displayName": "Agent Formations",
+    "shortDescription": "Agents that prove their work",
+    "longDescription": "Run a task with one of 14 formations, such as a builder and a critic, a contest of three attempts, or a factory line of spec, build, reviews and approval. The plugin records every command the agents run and checks their claims against that record.",
+    "developerName": "Agent Formations contributors",
+    "category": "Developer Tools",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "defaultPrompt": ["Run critic-pair to fix a bug in this project.", "Which formation fits this task?"],
+    "websiteURL": "https://github.com/muhannadxyz/agent-formations",
+    "privacyPolicyURL": "https://github.com/muhannadxyz/agent-formations/blob/main/PRIVACY.md",
+    "logo": "./.claude-plugin/icon.png"
+  }
+}

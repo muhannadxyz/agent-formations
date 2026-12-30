@@ -41,6 +41,10 @@ editing the block between `/* pure:start` and `/* pure:end */` in
 | `.claude-plugin/` | plugin and marketplace manifests, icon |
 | `skills/run/` | the `/formations:run` skill |
 | `agents/` | builder, critic, judge, worker and reader sub-agents |
+| `.codex-plugin/`, `hooks/codex.json`, `scripts/fmlib/codex.py`, `skills/run/codex.md` | the same plugin in Codex |
+| `.hermes-plugin/`, `scripts/fmlib/hermes.py`, `skills/run/hermes.md` | the same plugin in Hermes Agent |
+| `skills/run/other-tools.md`, `scripts/fmlib/record.py`, `scripts/fmlib/hosts.py` | running in every other tool: agents run commands through `fm.py run` |
+| `.antigravity-plugin/`, `.cursor-plugin/`, `.factory-plugin/`, `.kimi-plugin/`, `.muse-plugin/`, `.opencode/`, `gemini-extension.json`, `package.json`, `index.js` | what those tools need to install it; keep every version the same |
 | `hooks/hooks.json`, `scripts/hook.py` | hooks that record facts and lock tests |
 | `scripts/fm.py`, `scripts/fmlib/` | the command-line tool the skill and hooks call |
 | `formations/` | built-in formation files |

@@ -1,0 +1,22 @@
+{
+  "name": "formations",
+  "version": "0.4.2",
+  "description": "Line up your coding agents in named formations and check their claims against recorded commands.",
+  "author": {
+    "name": "Agent Formations contributors",
+    "url": "https://github.com/muhannadxyz/agent-formations"
+  },
+  "homepage": "https://github.com/muhannadxyz/agent-formations",
+  "repository": "https://github.com/muhannadxyz/agent-formations",
+  "license": "Apache-2.0",
+  "keywords": [
+    "subagents",
+    "formations",
+    "code-review",
+    "critic",
+    "contest",
+    "parallel",
+    "swarm"
+  ],
+  "skills": "./skills/"
+}

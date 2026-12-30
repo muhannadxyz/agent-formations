@@ -1,0 +1,13 @@
+{
+  "name": "agent-formations",
+  "owner": {
+    "name": "Agent Formations contributors"
+  },
+  "plugins": [
+    {
+      "name": "formations",
+      "source": "./",
+      "description": "Line up your coding agents in named formations and check their claims against recorded commands."
+    }
+  ]
+}
