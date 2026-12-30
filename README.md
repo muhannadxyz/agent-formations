@@ -1,100 +1,173 @@
 # Agent Formations
 
-**Line up your Claude Code agents, and make them prove their work.**
+**Line up your AI coding agents, and make them prove their work.**
 
-An agent that says "tests pass" may not have run them. This plugin records
-every command your agents run and checks their claims against that record.
-Pick one of 15 formations, from one worker alone to a full factory line. Work
-stays on its own branch, and merging is your call.
-
-<a name="agent-teams"></a>
-
-## Turn on agent teams first
+Agent Formations is a plugin for Claude Code, Codex and Hermes Agent. It runs
+your agents in one of 15 formations, from one worker alone to a full factory
+line, and checks what they say against the commands they really ran.
 
 > [!IMPORTANT]
-> **The Team formation needs Claude Code's experimental agent teams, and they
-> are OFF by default.** Without them, Team runs as Hub: the helpers work, but
-> **they can't talk to each other**.
->
-> **1.** Add this to `~/.claude/settings.json` (inside the outer `{ }` if the
-> file already has settings):
->
-> ```json
-> {
->   "env": {
->     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
->   }
-> }
-> ```
->
-> **2.** Restart Claude Code.
->
-> **3.** Start it in the terminal with `claude`. Teammates can't message each
-> other in the desktop app yet.
->
-> The other 14 formations work without this. While it's on, Claude may also
-> start teammates [outside this plugin](https://code.claude.com/docs/en/agent-teams).
+> **Using Claude Code? The Team formation needs a setting that is OFF by
+> default.** Without it, Team's helpers can't talk to each other.
+> [Turn on agent teams](#agent-teams).
 
 ![The cast: the lead, builder, critic, planner, judge, entrant and worker; Factory line's spec writer, security, code, UX and UI reviewers, app check and approver; the newer formations' combiner, advocate, decider, team lead, investigator, watcher, red and blue; and the swarm bees](docs/images/cast.svg)
 
-## Install
+## Table of contents
 
-You need Claude Code, git and Python 3.11 or newer.
+- [How it works](#how-it-works)
+- [Installation](#installation)
+  - [Claude Code](#claude-code)
+  - [Codex CLI](#codex-cli)
+  - [Hermes Agent](#hermes-agent)
+- [The basic workflow](#the-basic-workflow)
+- [When something goes wrong](#when-something-goes-wrong)
+- [What's inside](#whats-inside)
+  - [The formations](#the-formations)
+  - [Commands](#commands)
+  - [Agents panel](#agents-panel)
+  - [Making your own](#making-your-own)
+- [Safety and privacy](#safety-and-privacy)
+- [Updating](#updating)
+- [Contributing and license](#contributing-and-license)
 
-Inside Claude Code:
+## How it works
 
-```
-/plugin marketplace add muhannadxyz/agent-formations
-/plugin install formations@agent-formations
-```
+An agent that says "tests pass" may not have run them. This plugin records
+every command your agents run, with its result, and checks each claim against
+that record.
 
-Restart Claude Code, then run `/formations:run` to check it's loaded.
+You pick a formation and give it a task. Your main session starts the agents
+and passes work between them, while the plugin keeps them to the rules: who may
+edit which files, how many rounds they get, and that they never change tests
+that existed before. Work stays on its own branch, and merging is your call.
 
-**On Windows:** install [Git for Windows](https://git-scm.com/downloads/win)
-and Python from [python.org](https://www.python.org/downloads/) first. The
-plugin uses the Git Bash that comes with Git, and finds Python as `py`,
-`python3` or `python`.
+From a real Critic pair run that added a `median()` function:
 
-**In Codex** (beta; macOS, Linux or WSL), run this in your terminal:
+| The builder claimed | What the plugin had on record | Verdict |
+|---|---|---|
+| The full test suite passes, 6 tests | `python3 -m unittest -v`, exit 0 | supported |
+| The new tests fail on the old code | The same tests run on the starting commit, exit 1 | supported |
+| Only `calc.py` changed and one test file was added | `git status --short`, exit 0 | supported |
+| `average()` skips the first number; a separate task | Nothing: it ran no command to show it | **unsupported** |
 
-```sh
-codex plugin marketplace add muhannadxyz/agent-formations
-codex plugin add formations@agent-formations
-```
+Unsupported means nobody has shown it yet, so you know which line to check
+yourself. Agents working at the same time each get their own copy of the
+project, so they can't overwrite each other.
 
-Start Codex, type `/hooks` and trust the plugin's hooks: they do the
-recording. Then ask in plain words, such as "run critic-pair: fix the rounding
-bug". Scout and the agents panel don't work in Codex yet, and Team runs as Hub.
+## Installation
 
-**In Hermes Agent** (beta; macOS, Linux or WSL), run this in your terminal:
+Installation differs by tool. If you use more than one, install the plugin in
+each. You need git and Python 3.11 or newer.
 
-```sh
-hermes plugins install muhannadxyz/agent-formations --enable --force
-```
+| | Claude Code | Codex CLI | Hermes Agent |
+|---|---|---|---|
+| Status | Stable | Beta | Beta |
+| Checks claims against recorded commands | Yes | Yes | Yes |
+| Formations | All 15 | 14 (no Scout) | 15 (Scout untested) |
+| Team's agents message each other | In the terminal | No, runs as Hub | No, runs as Hub |
+| Agents panel | Yes | No | No |
+| Windows | Yes | Through WSL | Through WSL |
 
-Hermes' safety scan flags this plugin, because its Watcher keeps a list of
-secret file names to guard. `--force` installs it anyway; read the scan's report
-first if you like. Restart Hermes, then ask in plain words, as in Codex. There
-is no agents panel, and Team runs as Hub.
+Beta means it was tested in the real app with scripted replies, not yet with a
+live AI model. Please [report problems](https://github.com/muhannadxyz/agent-formations/issues).
 
-## Quick start
+### Claude Code
+
+- Add the marketplace and install the plugin, inside Claude Code:
+
+  ```text
+  /plugin marketplace add muhannadxyz/agent-formations
+  /plugin install formations@agent-formations
+  ```
+
+- Restart Claude Code, then run `/formations:run` to check it's loaded.
+
+- **On Windows**, first install [Git for Windows](https://git-scm.com/downloads/win)
+  and Python from [python.org](https://www.python.org/downloads/). The plugin
+  uses the Git Bash that comes with Git, and finds Python as `py`, `python3` or
+  `python`.
+
+<a name="agent-teams"></a>
+
+#### Turn on agent teams
+
+The Team formation needs Claude Code's experimental agent teams. Without them,
+Team runs as Hub: the helpers work, but **they can't talk to each other**. The
+other 14 formations work without this.
+
+- Add this to `~/.claude/settings.json` (inside the outer `{ }` if the file
+  already has settings):
+
+  ```json
+  {
+    "env": {
+      "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+    }
+  }
+  ```
+
+- Restart Claude Code, and start it in the terminal with `claude`. Teammates
+  can't message each other in the desktop app yet.
+
+While it's on, Claude may also start teammates
+[outside this plugin](https://code.claude.com/docs/en/agent-teams).
+
+### Codex CLI
+
+- Add the marketplace and install the plugin, in your terminal:
+
+  ```sh
+  codex plugin marketplace add muhannadxyz/agent-formations
+  codex plugin add formations@agent-formations
+  ```
+
+- Start Codex, type `/hooks` and trust the plugin's hooks. They do the
+  recording, so nothing is checked without them.
+
+- Ask in plain words: "run critic-pair: fix the rounding bug".
+
+### Hermes Agent
+
+- Install the plugin, in your terminal:
+
+  ```sh
+  hermes plugins install muhannadxyz/agent-formations --enable --force
+  ```
+
+  Hermes' safety scan flags this plugin, because its Watcher keeps a list of
+  secret file names to guard. `--force` installs it anyway; read the scan's
+  report first if you like.
+
+- Restart Hermes, then ask in plain words: "run critic-pair: fix the rounding
+  bug".
+
+## The basic workflow
 
 1. **Start a formation with a task**, in a project that uses git:
 
-   ```
+   ```text
    /formations:run critic-pair fix the rounding bug in invoice totals
    ```
 
-   Not sure which one? Use `auto` in place of the name and Claude suggests one.
+   In Codex and Hermes, say it in plain words instead. Not sure which formation?
+   Use `auto` in place of the name and it suggests one.
 
-2. **Agree on what "done" means.** Claude shows its checks. Nothing starts
+2. **Agree on what "done" means.** You see the checks first. Nothing starts
    until you say yes.
 
-3. **Watch it** if you like, with `/formations:run view`:
+3. **The agents work.** In Critic pair, a builder makes the change, then a fresh
+   critic tries to break it. Agents that work at the same time each get their
+   own copy of the project.
+
+4. **Claims are checked.** Each one is marked supported or unsupported by the
+   recorded commands. Real problems go back for another round, up to a limit.
+
+5. **Watch or replay it** if you like, with `/formations:run view`:
 
    ![The replay page for a Factory line run: you hand over to main Claude as the lead, then spec, build, four reviews, a try of the running app and approval](docs/images/replay-page.png)
 
-4. **Review and merge** when you're happy:
+6. **Review and merge** when you're happy:
 
    ```sh
    git diff main formation/<run-id>
@@ -105,7 +178,22 @@ is no agents panel, and Team runs as Hub.
 `examples/calc` (a tiny project with a planted bug) to a new folder and run
 `git init` and commit there.
 
-## The formations
+## When something goes wrong
+
+- **Team says it's running as Hub:** agent teams are off.
+  [Turn them on](#agent-teams).
+- **A run is going nowhere:** `off` stops it and keeps the work on its branches.
+- **You want to see what happened:** `view` replays the run step by step.
+- **You want to know who wrote a line:** `blame <file>`.
+- **Nothing is recorded in Codex:** type `/hooks` and trust the plugin's hooks.
+- **The round cap is reached:** the formation shrinks instead of failing, and
+  asks first on risky work.
+- **The same mistake keeps coming back:** Claude notes it in
+  `.formations/lessons.md` and tells later agents. You can edit that file.
+
+## What's inside
+
+### The formations
 
 | ![Solo: one worker does the task](docs/images/solo.svg) | ![Critic pair: a builder and a critic who tries to break the change](docs/images/critic-pair.svg) | ![Relay: a planner, a builder and a tester take turns](docs/images/relay.svg) | ![Contest: three entrants build the same change, a judge picks one](docs/images/contest.svg) |
 |:---:|:---:|:---:|:---:|
@@ -198,24 +286,10 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 
 </details>
 
-## How it proves things
+### Commands
 
-From a real Critic pair run that added a `median()` function:
-
-| The builder claimed | What the plugin had on record | Verdict |
-|---|---|---|
-| The full test suite passes, 6 tests | `python3 -m unittest -v`, exit 0 | supported |
-| The new tests fail on the old code | The same tests run on the starting commit, exit 1 | supported |
-| Only `calc.py` changed and one test file was added | `git status --short`, exit 0 | supported |
-| `average()` skips the first number; a separate task | Nothing: it ran no command to show it | **unsupported** |
-
-Unsupported means nobody has shown it yet, so you know which line to check
-yourself. Agents working at the same time each get their own copy of the
-project, so they can't overwrite each other.
-
-## Commands
-
-Every command starts with `/formations:run`. The ones you'll use most are
+Every command starts with `/formations:run`. In Codex and Hermes, say it in plain
+words instead, without `panel` and `statusline`. The ones you'll use most are
 `<formation> <task>`, `auto <task>`, `view` and `off`.
 
 <details>
@@ -253,26 +327,14 @@ Every command starts with `/formations:run`. The ones you'll use most are
 
 </details>
 
-## Agents panel
+### Agents panel
 
 A panel beside the chat shows who is working, who is waiting and what passes
 between them. In the desktop app it opens by itself when a run starts. In the
 terminal, open it with `/formations:run panel`. It needs Claude Code 2.1.287
 or later.
 
-## When something goes wrong
-
-- **Team says it's running as Hub:** agent teams are off.
-  [Turn them on](#agent-teams).
-- **A run is going nowhere:** `off` stops it and keeps the work on its branches.
-- **You want to see what happened:** `view` replays the run step by step.
-- **You want to know who wrote a line:** `blame <file>`.
-- **The round cap is reached:** the formation shrinks instead of failing, and
-  asks first on risky work.
-- **The same mistake keeps coming back:** Claude notes it in
-  `.formations/lessons.md` and tells later agents. You can edit that file.
-
-## Making your own
+### Making your own
 
 ```
 /formations:run new "a builder and two critics, one focused on security"
@@ -286,23 +348,38 @@ than its kind allows.
 
 - The branch you're on is never written until you approve a merge.
 - Agents can't edit each other's copies, files outside their part or tests that
-  existed before the run. They can still run any shell command your Claude Code
+  existed before the run. They can still run any shell command your tool's
   permissions allow, so **review the diff before merging**.
 - No telemetry. Run records stay in `.formations/` in your project, which git
   ignores. The replay page is served only to your own computer.
-- Only Scout's agents go online, with Claude Code's own web tools.
+- Only Scout's agents go online, with your tool's own web tools.
 
 Details are in [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).
 
 ## Updating
+
+**Claude Code**, then restart it:
 
 ```sh
 claude plugin marketplace update agent-formations
 claude plugin update formations@agent-formations
 ```
 
-Then restart Claude Code. To remove it, run
-`/plugin uninstall formations@agent-formations` inside Claude Code.
+**Codex CLI**, then restart it:
+
+```sh
+codex plugin marketplace upgrade agent-formations
+codex plugin add formations@agent-formations
+```
+
+**Hermes Agent**, then restart it:
+
+```sh
+hermes plugins update agent-formations --force
+```
+
+To remove the plugin from Claude Code, run
+`/plugin uninstall formations@agent-formations` inside it.
 
 ## Contributing and license
 
