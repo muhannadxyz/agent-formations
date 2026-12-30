@@ -13,7 +13,8 @@ what agents say.
 
 **In Codex** (OpenAI's coding agent), read [codex.md](codex.md) before
 anything else: it says how these steps are done there. **In Hermes Agent**,
-read [hermes.md](hermes.md) instead.
+read [hermes.md](hermes.md) instead. **In any other tool that isn't Claude
+Code**, read [other-tools.md](other-tools.md) instead.
 
 Arguments: `$ARGUMENTS`
 

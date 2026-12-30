@@ -2,9 +2,10 @@
 
 **Line up your AI coding agents, and make them prove their work.**
 
-Agent Formations is a plugin for Claude Code, Codex and Hermes Agent. It runs
-your agents in one of 15 formations, from one worker alone to a full factory
-line, and checks what they say against the commands they really ran.
+Agent Formations is a plugin for Claude Code, Codex, Cursor, Gemini CLI and
+[11 more tools](#installation). It runs your agents in one of 15 formations, from
+one worker alone to a full factory line, and checks what they say against the
+commands they really ran.
 
 > [!IMPORTANT]
 > **Using Claude Code? The Team formation needs a setting that is OFF by
@@ -18,8 +19,20 @@ line, and checks what they say against the commands they really ran.
 - [How it works](#how-it-works)
 - [Installation](#installation)
   - [Claude Code](#claude-code)
+  - [Antigravity](#antigravity)
   - [Codex CLI](#codex-cli)
+  - [Cursor](#cursor)
+  - [Devin CLI](#devin-cli)
+  - [Factory Droid](#factory-droid)
+  - [Gemini CLI](#gemini-cli)
+  - [GitHub Copilot CLI](#github-copilot-cli)
+  - [Grok Build](#grok-build)
   - [Hermes Agent](#hermes-agent)
+  - [Kimi Code](#kimi-code)
+  - [Muse](#muse)
+  - [OpenCode](#opencode)
+  - [Pi](#pi)
+  - [Qwen Code](#qwen-code)
 - [The basic workflow](#the-basic-workflow)
 - [When something goes wrong](#when-something-goes-wrong)
 - [What's inside](#whats-inside)
@@ -60,17 +73,34 @@ project, so they can't overwrite each other.
 Installation differs by tool. If you use more than one, install the plugin in
 each. You need git and Python 3.11 or newer.
 
-| | Claude Code | Codex CLI | Hermes Agent |
+After installing, restart the tool and ask in plain words: "run critic-pair: fix
+the rounding bug". In Claude Code you can also type `/formations:run`.
+
+| | Claude Code | Codex CLI, Hermes Agent | All others |
 |---|---|---|---|
 | Status | Stable | Beta | Beta |
-| Checks claims against recorded commands | Yes | Yes | Yes |
-| Formations | All 15 | 14 (no Scout) | 15 (Scout untested) |
+| Records the agents' commands | By itself | By itself | When agents run them through the plugin, as told |
+| Stops forbidden edits | Yes | Yes | No, main checks afterwards |
+| Formations | All 15 | All, but no Scout in Codex | 13 (no Scout or Watcher) |
 | Team's agents message each other | In the terminal | No, runs as Hub | No, runs as Hub |
 | Agents panel | Yes | No | No |
-| Windows | Yes | Through WSL | Through WSL |
+| Windows | Yes | Through WSL | Not tested |
 
-Beta means it was tested in the real app with scripted replies, not yet with a
-live AI model. Please [report problems](https://github.com/muhannadxyz/agent-formations/issues).
+<details>
+<summary><b>What we tested in each tool</b></summary>
+
+Outside Claude Code, no run with a live AI model has been done yet. We used the
+real tool with scripted replies in place of the model. Please
+[report problems](https://github.com/muhannadxyz/agent-formations/issues).
+
+| Tool | Tested |
+|---|---|
+| Codex CLI, Hermes Agent | Installed; Critic pair and Contest runs |
+| Gemini CLI, GitHub Copilot CLI, Grok Build, Kimi Code, OpenCode 1, Pi, Qwen Code | Installed; a short Critic pair run |
+| Factory Droid | Installed and the skill loads; its sub-agents need an account, so not run |
+| Antigravity, Cursor, Devin CLI, Muse, OpenCode 2 | Not run; built from their documentation or from another plugin's setup |
+
+</details>
 
 ### Claude Code
 
@@ -113,6 +143,12 @@ other 14 formations work without this.
 While it's on, Claude may also start teammates
 [outside this plugin](https://code.claude.com/docs/en/agent-teams).
 
+### Antigravity
+
+```sh
+agy plugin install https://github.com/muhannadxyz/agent-formations
+```
+
 ### Codex CLI
 
 - Add the marketplace and install the plugin, in your terminal:
@@ -126,6 +162,52 @@ While it's on, Claude may also start teammates
   recording, so nothing is checked without them.
 
 - Ask in plain words: "run critic-pair: fix the rounding bug".
+
+### Cursor
+
+Cursor installs from GitHub only through its marketplace, where this plugin isn't
+listed. Copy it into the local plugins folder instead:
+
+```sh
+git clone https://github.com/muhannadxyz/agent-formations ~/.cursor/plugins/local/formations
+```
+
+Then run **Developer: Reload Window**.
+
+### Devin CLI
+
+```sh
+devin plugins install muhannadxyz/agent-formations
+```
+
+### Factory Droid
+
+```sh
+droid plugin marketplace add https://github.com/muhannadxyz/agent-formations
+droid plugin install formations@agent-formations
+```
+
+### Gemini CLI
+
+```sh
+gemini extensions install https://github.com/muhannadxyz/agent-formations
+```
+
+Gemini shows a few warnings about hooks and agents it doesn't know. They're
+harmless: those parts are for Claude Code.
+
+### GitHub Copilot CLI
+
+```sh
+copilot plugin marketplace add muhannadxyz/agent-formations
+copilot plugin install formations@agent-formations
+```
+
+### Grok Build
+
+```sh
+grok plugin install muhannadxyz/agent-formations --trust
+```
 
 ### Hermes Agent
 
@@ -142,6 +224,48 @@ While it's on, Claude may also start teammates
 - Restart Hermes, then ask in plain words: "run critic-pair: fix the rounding
   bug".
 
+### Kimi Code
+
+Inside Kimi Code:
+
+```text
+/plugins install https://github.com/muhannadxyz/agent-formations
+```
+
+Choose **Trust and install**, then start a new session with `/new`.
+
+### Muse
+
+```sh
+git clone https://github.com/muhannadxyz/agent-formations
+muse plugins install ./agent-formations
+muse plugins approve formations
+```
+
+### OpenCode
+
+```sh
+opencode plugin -g "agent-formations@git+https://github.com/muhannadxyz/agent-formations.git"
+```
+
+In OpenCode 2, add `"plugins": ["agent-formations@git+https://github.com/muhannadxyz/agent-formations.git"]`
+to your `opencode.json` instead.
+
+### Pi
+
+```sh
+pi install git:github.com/muhannadxyz/agent-formations
+pi install npm:pi-subagents
+```
+
+Pi has no sub-agents of its own; the second package adds them.
+
+### Qwen Code
+
+```sh
+qwen extensions install https://github.com/muhannadxyz/agent-formations:formations
+```
+
 ## The basic workflow
 
 1. **Start a formation with a task**, in a project that uses git:
@@ -150,7 +274,7 @@ While it's on, Claude may also start teammates
    /formations:run critic-pair fix the rounding bug in invoice totals
    ```
 
-   In Codex and Hermes, say it in plain words instead. Not sure which formation?
+   In other tools, say it in plain words instead. Not sure which formation?
    Use `auto` in place of the name and it suggests one.
 
 2. **Agree on what "done" means.** You see the checks first. Nothing starts
@@ -288,7 +412,7 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 
 ### Commands
 
-Every command starts with `/formations:run`. In Codex and Hermes, say it in plain
+Every command starts with `/formations:run`. In other tools, say it in plain
 words instead, without `panel` and `statusline`. The ones you'll use most are
 `<formation> <task>`, `auto <task>`, `view` and `off`.
 
@@ -347,9 +471,11 @@ than its kind allows.
 ## Safety and privacy
 
 - The branch you're on is never written until you approve a merge.
-- Agents can't edit each other's copies, files outside their part or tests that
-  existed before the run. They can still run any shell command your tool's
-  permissions allow, so **review the diff before merging**.
+- In Claude Code, Codex and Hermes, agents can't edit each other's copies, files
+  outside their part or tests that existed before the run. In other tools they are
+  told not to, and the main session checks afterwards. Everywhere, agents can run
+  any shell command your tool's permissions allow, so **review the diff before
+  merging**.
 - No telemetry. Run records stay in `.formations/` in your project, which git
   ignores. The replay page is served only to your own computer.
 - Only Scout's agents go online, with your tool's own web tools.
@@ -377,6 +503,12 @@ codex plugin add formations@agent-formations
 ```sh
 hermes plugins update agent-formations --force
 ```
+
+**Other tools:** `devin plugins update formations`, `droid plugin update
+formations@agent-formations`, `gemini extensions update formations`,
+`copilot plugin update formations`, `grok plugin update`, `pi update` or
+`qwen extensions update formations`. For the rest, install again; in Cursor and
+Muse, run `git pull` in the cloned folder first.
 
 To remove the plugin from Claude Code, run
 `/plugin uninstall formations@agent-formations` inside it.

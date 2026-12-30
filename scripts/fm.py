@@ -51,6 +51,8 @@ from fmlib.common import *  # noqa: E402,F401,F403  (re-exported: `import fm` gi
 from fmlib.formations import *  # noqa: E402,F401,F403
 from fmlib.planning import *  # noqa: E402,F401,F403
 from fmlib.store import *  # noqa: E402,F401,F403
+from fmlib.hosts import UNHOOKED, set_host  # noqa: E402
+from fmlib.record import run_recorded  # noqa: E402
 from fmlib.runs import *  # noqa: E402,F401,F403
 from fmlib.tools import *  # noqa: E402,F401,F403
 from fmlib.worktrees import *  # noqa: E402,F401,F403
@@ -174,6 +176,10 @@ def _print_run(run: dict) -> None:
         print(f"warning: {w}", file=sys.stderr)
     for n in run.get("fallback_notes", []):
         print(f"model note: {n}", file=sys.stderr)
+
+
+def _cmd_run(args) -> int:
+    return run_recorded(find_project_up(args.project), args.agent, args.command)
 
 
 def _cmd_agent(args) -> int:
@@ -560,6 +566,7 @@ def _add_run_flags(p, task: bool) -> None:
     p.add_argument("--effort", help="role=level,role=level (low, medium, high, xhigh or max)")
     p.add_argument("--session-model", default=os.environ.get("FORMATIONS_SESSION_MODEL", ""),
                    help="the main session's model, so checkers can differ from it")
+    p.add_argument("--tool", choices=sorted(UNHOOKED), help="the AI coding tool you run in, if its instructions say so")
     p.add_argument("--unavailable", help="models that cannot be used, comma separated")
     p.add_argument("--risky", action="store_true", help="treat the work as risky")
     p.add_argument("--watch", action="store_true",
@@ -593,6 +600,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("start", help="start a run")
     _add_run_flags(p, task=True)
     p.set_defaults(func=_cmd_start)
+
+    p = sub.add_parser("run", help="run a command for an agent and record its result (only in tools without hooks)")
+    p.add_argument("agent", help="the agent's id, or main")
+    p.add_argument("command", help="the whole command, in single quotes")
+    p.set_defaults(func=_cmd_run)
 
     p = sub.add_parser("agent", help="set an agent's state")
     p.add_argument("agent")
@@ -765,6 +777,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: project folder {args.project} does not exist. "
               "Fix: pass an existing folder with --project, or run from inside the project.", file=sys.stderr)
         return 1
+    set_host(getattr(args, "tool", None))
     try:
         return args.func(args)
     except FormationError as e:

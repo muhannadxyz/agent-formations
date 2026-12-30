@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .common import FormationError
-from .hosts import host
+from .hosts import UNHOOKED, host, set_host
 from .formations import (FINDING_ENGINES, NO_BRANCH_ENGINES, QUOTE_ENGINES, add_watcher, is_custom, limits_of,
                          load_formation, validate)
 from .planning import (_apply_efforts, _apply_models, assign_names, is_risky, parse_max_rounds, pick_efforts,
@@ -75,6 +75,13 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
         if os.name == "nt":
             raise FormationError("formations don't work in Codex on Windows yet. Fix: use Codex inside WSL, or "
                                  "Claude Code.")
+    tool = host() if host() in UNHOOKED else None
+    if tool and (f["engine"] == "gather" or watch or f.get("watch")):
+        what = "Scout-style research" if f["engine"] == "gather" else "the Watcher"
+        raise FormationError(f"{what} doesn't work in {UNHOOKED[tool]}: the plugin can't see "
+                             + ("which web pages its agents open. " if f["engine"] == "gather"
+                                else "a call before it runs there, so it couldn't stop one. ")
+                             + "Fix: pick another formation, or use Claude Code.")
     fallback, requested = None, name
     if f.get("needs") == "agent-teams" and not agent_teams_on():
         fallback = (f"{name} needs Claude Code's agent teams, which are off "
@@ -118,6 +125,8 @@ def start_run(project: Path, name: str, task: str, picked_by: str, reason: str, 
             "wiring": [{k: str(w.get(k, "")) for k in ("from", "to", "carries")}
                        for w in f.get("wiring", []) if isinstance(w, dict)],
         }
+        if tool:
+            run["tool"] = tool
         if f["engine"] in FINDING_ENGINES:
             run["findings"] = []
         if f.get("watch"):
@@ -612,6 +621,7 @@ def switch_run(project: Path, new_name: str, reason: str, picked_by: str) -> str
         raise tracked_error("switch runs")
     with _locked(project):
         old = load_run(project)
+        set_host(old.get("tool"))
         f = load_formation(new_name, project)
         problems = validate(f)
         if problems:

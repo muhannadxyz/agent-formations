@@ -1463,6 +1463,9 @@ def main() -> int:
         import fm  # noqa: E402  (only imported when a run is active)
         from fmlib.store import _locked as locked  # noqa: E402
         fm.locked = locked
+        from fmlib.hosts import unhooked  # noqa: E402
+        if unhooked(fm.load_run(project)):
+            return 0  # another tool that also loads Claude Code's hooks: `fm.py run` does the recording there
         if isinstance(payload.get("turn_id"), str):  # from Codex
             from fmlib import codex
             payload = codex.translate(payload)

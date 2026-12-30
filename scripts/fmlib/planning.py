@@ -129,7 +129,7 @@ def pick_models(f: dict, session_model: str, risky: bool, models_flag: str | Non
     for k in overrides:
         if k not in role_names:
             raise FormationError(f"--models: no role called '{k}'. Fix: use one of {', '.join(sorted(role_names))}.")
-    if host():  # the formations name Claude models; in Codex and Hermes agents run on the session's own model
+    if host():  # the formations name Claude models; elsewhere agents run on the session's own model
         models = {r["name"]: overrides.get(r["name"]) or "inherit" for r in roles}
         same = [r["name"] for r in roles if r.get("kind") in CHECKER_KINDS and models[r["name"]] == "inherit"]
         note = [f"{', '.join(same)}: same model as this session"
