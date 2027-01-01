@@ -536,6 +536,31 @@ def _claim_slot(run: dict, cc: str, target: str) -> None:
     run["_dirty"] = True
 
 
+def _name_finished(run: dict, cc: str, target: str) -> None:
+    """A finished sub-agent's id came back naming the run agent it really was, but its start-up match was
+    a guess: give it `target`. A guessed holder of `target` from the same round takes the old slot, and
+    the two agents' states swap, so only the one that finished is done. A sure match is never moved."""
+    guessed = run.get("guessed") or {}
+    if cc not in guessed:
+        return
+    amap, unsure, finished = run["agent_map"], run.get("unsure") or {}, run.get("finished") or []
+    mine, rnd = amap[cc], guessed[cc]
+    if mine != target:
+        holders = [k for k, v in amap.items() if v == target and k != cc]
+        if any(k not in finished and k not in unsure for k in holders):
+            return  # a live sub-agent is that agent for sure
+        for h in holders:
+            if h in unsure or guessed.get(h) == rnd:
+                amap[h] = mine
+        amap[cc] = target
+        old, new = _agent(run, mine), _agent(run, target)
+        if old and new and old["state"] == "done" and new["state"] in ("waiting", "working"):
+            old["state"], new["state"] = new["state"], "done"
+            run.setdefault("_wake", []).extend([mine, target])
+    del guessed[cc]
+    run["_dirty"] = True
+
+
 def _confirm_launch(run: dict, payload: dict) -> None:
     """The main session's Agent call came back naming the sub-agent it started (`agentId`). That settles
     which run agent the sub-agent is, even when several of the same kind started together and their
@@ -563,6 +588,7 @@ def _confirm_launch(run: dict, payload: dict) -> None:
         run["_dirty"] = True
         return
     if cc in (run.get("finished") or []):
+        _name_finished(run, cc, target)  # the main session waited for it, so its id comes this late
         return
     if amap.get(cc) != target or cc in (run.get("unsure") or {}):
         _claim_slot(run, cc, target)
@@ -648,7 +674,7 @@ def _commit(fm, project: Path, run: dict, quiet: bool = False) -> None:
     else:
         fm.save_run(project, run)
     for w in wake:
-        fm.log_event(project, "agent", {"state": "working", "note": None}, w)
+        fm.log_event(project, "agent", {"state": _agent(run, w)["state"], "note": None}, w)
 
 
 def _kind_of(run: dict, aid) -> str | None:
@@ -1400,7 +1426,8 @@ def subagent_stop(fm, project: Path, payload: dict) -> None:
             finished = run.setdefault("finished", [])
             if aid_cc not in finished:
                 finished.append(aid_cc)
-            (run.get("unsure") or {}).pop(aid_cc, None)
+            if (run.get("unsure") or {}).pop(aid_cc, None) is not None:  # still a guess: see _name_finished
+                run.setdefault("guessed", {})[aid_cc] = run.get("round", 1)
             fm.save_run(project, run)
 
 

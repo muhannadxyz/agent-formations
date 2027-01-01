@@ -400,6 +400,63 @@ class TestSpawnMatching(HookCase):
                    "agent_type": self.WORKER, "tool_input": {"file_path": "a.py"}, "tool_response": {}})
         self.assertEqual(self.run_state(), ({"A": "worker-2", "B": "worker-1"}, {"B": unsure["B"]}))
 
+    def finish(self, cc, tid):
+        """A sub-agent the main session waited for: it stops, then the Agent call comes back with its id."""
+        self.hook({"hook_event_name": "SubagentStop", "agent_id": cc, "agent_type": self.WORKER})
+        self.hook({"hook_event_name": "PostToolUse", "tool_name": "Agent", "tool_use_id": tid, "tool_input": {},
+                   "tool_response": {"status": "completed", "agentId": cc}})
+
+    def states(self, *aids):
+        return [a["state"] for a in fm.load_run(self.project)["agents"] if a["id"] in aids]
+
+    def start_swapped_scouts(self):
+        """scout-1 and scout-2 start together and are guessed the wrong way round: A is really scout-2."""
+        self.WORKER = "formations:reader"
+        self.start("scout")
+        self.spawn("t1", "scout-1")
+        self.spawn("t2", "scout-2")
+        self.begin("A")
+        self.begin("B")
+        self.assertEqual(self.run_state()[0], {"A": "scout-1", "B": "scout-2"})
+        for cc, url in (("A", "https://two.example/"), ("B", "https://one.example/")):
+            self.hook({"hook_event_name": "PostToolUse", "tool_name": "WebFetch", "agent_id": cc,
+                       "agent_type": self.WORKER, "tool_input": {"url": url},
+                       "tool_response": {"code": 200, "url": url, "result": "ok"}})
+
+    def test_id_that_comes_after_the_finish_still_names_the_scout(self):
+        self.start_swapped_scouts()
+        self.finish("A", "t2")
+        # only scout-2 has finished, so only scout-2 says so
+        self.assertEqual(self.run_state()[0], {"A": "scout-2", "B": "scout-1"})
+        self.assertEqual(self.states("scout-1", "scout-2"), ["working", "done"])
+        self.finish("B", "t1")
+        self.assertEqual(self.run_state()[0], {"A": "scout-2", "B": "scout-1"})
+        self.assertEqual(self.states("scout-1", "scout-2"), ["done", "done"])
+        for aid, url in (("scout-1", "https://one.example/"), ("scout-2", "https://two.example/")):
+            note = fm.write_handoff(self.project, aid, [{"status": "done", "text": "a fact", "source": url}])
+            self.assertNotIn("unsupported", note.read_text(encoding="utf-8"))
+
+    def test_ids_that_come_after_both_finished(self):
+        self.start_swapped_scouts()
+        for cc in ("A", "B"):
+            self.hook({"hook_event_name": "SubagentStop", "agent_id": cc, "agent_type": self.WORKER})
+        for cc, tid in (("B", "t1"), ("A", "t2")):
+            self.finish(cc, tid)
+        self.assertEqual(self.run_state()[0], {"A": "scout-2", "B": "scout-1"})
+        self.assertEqual(self.states("scout-1", "scout-2"), ["done", "done"])
+
+    def test_scout_that_finishes_before_the_other_starts(self):
+        self.WORKER = "formations:reader"
+        self.start("scout")
+        self.spawn("t1", "scout-1")
+        self.spawn("t2", "scout-2")
+        self.begin("A")  # guessed scout-1, really scout-2
+        self.finish("A", "t2")
+        self.assertEqual(self.states("scout-1", "scout-2"), ["waiting", "done"])
+        self.begin("B")
+        self.assertEqual(self.run_state()[0], {"A": "scout-2", "B": "scout-1"})
+        self.assertEqual(self.states("scout-1", "scout-2"), ["working", "done"])
+
     def test_failed_agent_call_is_forgotten(self):
         self.start("swarm")
         self.spawn("t1", "worker-1")
