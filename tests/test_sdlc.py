@@ -1,8 +1,9 @@
 """AI SDLC: the job file, the person's OK at each step, and the feature branch."""
 import json
+import re
 import unittest
 
-from helpers import ProjectCase, git, init_repo, run_cli
+from helpers import REPO, ProjectCase, git, init_repo, run_cli
 
 import fm
 
@@ -100,6 +101,16 @@ class TestSteps(SdlcCase):
         job, _ = fm.set_plan(self.project, plan(piece("Pages")))
         self.assertEqual([x["title"] for x in job["pieces"]], ["Search box", "Pages"])
         self.assertEqual(fm.ok_step(self.project)["branch"], "sdlc/orders-search")
+
+    def test_the_examples_in_the_instructions_work(self):
+        text = (REPO / "skills" / "run" / "sdlc.md").read_text(encoding="utf-8")
+        brief, example = (json.loads(x) for x in re.findall(r"```json\n(.*?)```", text, re.S)[:2])
+        fm.start_job(self.project, "a", "an idea")
+        fm.set_brief(self.project, brief)
+        fm.ok_step(self.project)
+        self.assertIsNone(fm.set_plan(self.project, example)[1])
+        for route in fm.ROUTES:
+            self.assertIn(f"| `{route}` |", text)
 
 
 class TestJobs(SdlcCase):
