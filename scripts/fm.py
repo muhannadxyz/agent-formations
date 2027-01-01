@@ -583,8 +583,23 @@ def _cmd_sdlc(args) -> int:
         job = pause_job(project)
     elif act == "resume":
         job = resume_job(project, args.arg)
+    elif act == "attach":
+        if not args.arg:
+            raise FormationError("say which run. Fix: `fm.py sdlc attach <run>`.")
+        job, warnings = attach_run(project, args.arg)
+        for w in warnings:
+            print(f"warning: {w}", file=sys.stderr)
+    elif act == "check":
+        if not args.arg:
+            raise FormationError("say which check. Fix: `fm.py sdlc check '<command>'`.")
+        code = run_check(project, args.arg)
+        print(f"{'passed' if code == 0 else 'FAILED'} (exit {code}): {args.arg}")
+        return 1 if code else 0
+    elif act == "pr":
+        print(pull_request(project))
+        return 0
     else:
-        job = load_job(project)
+        job = sync_job(project)
     print(format_job(job))
     return 0
 
@@ -799,8 +814,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("sdlc", help="AI SDLC: take one idea from brief to shipped, with the person's OK at each step")
     p.add_argument("action", nargs="?", default="status",
-                   choices=("status", "start", "brief", "plan", "ok", "back", "pause", "resume", "list"))
-    p.add_argument("arg", nargs="?", help="start, resume: the job's name; back: idea or plan")
+                   choices=("status", "start", "brief", "plan", "ok", "back", "pause", "resume", "list",
+                            "attach", "check", "pr"))
+    p.add_argument("arg", nargs="?", help="start, resume: the job's name; back: idea or plan; attach: a run id; "
+                                          "check: one of the agreed check commands")
     p.add_argument("--file", metavar="PATH", help="start: the idea as text; brief, plan: a JSON file")
     p.add_argument("--lighter", action="store_true",
                    help="ok: the person agreed to a lighter route for work that looks risky")

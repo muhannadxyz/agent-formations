@@ -184,5 +184,154 @@ class TestJobs(SdlcCase):
         self.assertIn("pw", run_cli(self.project, "sdlc", "list").stdout)
 
 
+class TestBuildAndShip(SdlcCase):
+    def setUp(self):
+        super().setUp()
+        self.n = 0
+
+    def building(self, *pieces, route="small", checks=("true",)):
+        fm.start_job(self.project, "orders-search", "search box for orders")
+        fm.set_brief(self.project, {**BRIEF, "checks": list(checks)})
+        fm.ok_step(self.project)
+        fm.set_plan(self.project, plan(*pieces, route=route))
+        return fm.ok_step(self.project)
+
+    def run_of(self, formation, path="orders.py", lines=3, result="done"):
+        """A finished run that changed `path`, as a formation would leave it (path None: changed nothing)."""
+        rid = fm.start_run(self.project, formation, "build it", "person", "", None, None, None)
+        if path:
+            self.n += 1
+            p = self.project / path
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("".join(f"x{self.n}_{k} = 1\n" for k in range(lines)), encoding="utf-8")
+            git(self.project, "add", "-A")
+            git(self.project, "commit", "-q", "-m", "work")
+        if result == "done" and formation in ("factory-line", "red-vs-blue"):  # their own done rules have their own tests
+            run = fm.load_run(self.project, rid)
+            fm.stop_run(self.project, "failed")
+            run = fm.load_run(self.project, rid)
+            run["state"] = "done"
+            fm.save_run(self.project, run)
+        else:
+            fm.stop_run(self.project, result)
+        return rid
+
+    def test_pieces_to_ship(self):
+        self.building(piece(), piece("Empty state"))
+        one = self.run_of("critic-pair")
+        job, warnings = fm.attach_run(self.project, one)
+        self.assertEqual((job["pieces"][0]["state"], job["pieces"][0]["lines"], warnings), ("built", 3, []))
+        self.assertIn(f"approve {one}", fm.next_line(job))
+        self.refuses("approves a run, not the step", fm.ok_step)
+        fm.approve_run(self.project, one)
+        job = fm.sync_job(self.project)
+        self.assertEqual([p["state"] for p in job["pieces"]], ["merged", "open"])
+        self.assertIn("build piece 2", fm.next_line(job))
+        two = self.run_of("critic-pair", "empty.py")
+        fm.approve_run(self.project, two)  # approved before it was attached
+        job, _ = fm.attach_run(self.project, two)
+        self.assertEqual(job["step"], "ship")
+        self.refuses("not every check has passed", fm.ok_step)
+        self.refuses("not every check has passed", fm.pull_request)
+        self.refuses("not one of the checks", fm.run_check, "rm -rf x")
+        self.assertEqual(fm.run_check(self.project, "true"), 0)
+        text = fm.pull_request(self.project).read_text(encoding="utf-8")
+        for words in ("finding one order takes minutes", "2. Empty state", "- `true` passed", "revert the merge"):
+            self.assertIn(words, text)
+        self.assertEqual(fm.ok_step(self.project)["state"], "shipped")
+        self.assertEqual(git(self.project, "log", "--oneline", "main").stdout.count("\n"), 1)  # main untouched
+        fm.start_job(self.project, "next-one", "another idea")
+
+    def test_a_check_counts_only_for_the_code_it_ran_on(self):
+        self.building(checks=["test -f orders.py", "test ! -f late.py"])
+        fm.approve_run(self.project, rid := self.run_of("critic-pair"))
+        fm.attach_run(self.project, rid)
+        for c in ("test -f orders.py", "test ! -f late.py"):
+            self.assertEqual(fm.run_check(self.project, c), 0)
+        (self.project / "late.py").write_text("x = 1\n", encoding="utf-8")
+        git(self.project, "add", "-A")
+        self.refuses("uncommitted changes", fm.run_check, "test -f orders.py")
+        git(self.project, "commit", "-q", "-m", "late")
+        self.refuses("not every check has passed", fm.ok_step)
+        self.assertEqual(fm.run_check(self.project, "test ! -f late.py"), 1)
+        self.refuses("test ! -f late.py", fm.ok_step)
+        git(self.project, "checkout", "-q", "main")
+        self.refuses("not on sdlc/orders-search", fm.run_check, "test -f orders.py")
+
+    def test_rework_and_reject_reopen_the_piece(self):
+        self.building()
+        one = self.run_of("critic-pair")
+        fm.attach_run(self.project, one)
+        two = fm.rework_run(self.project, one, "sort the list")
+        self.assertEqual(fm.sync_job(self.project)["pieces"][0]["state"], "open")
+        self.refuses("still running", fm.attach_run, two)
+        fm.stop_run(self.project, "done")
+        fm.attach_run(self.project, two)
+        fm.reject_run(self.project, two)
+        self.assertIsNone(fm.sync_job(self.project)["pieces"][0]["run"])
+
+    def test_runs_that_do_not_fit(self):
+        self.building(route="normal")
+        self.refuses("critic-pair is too light", fm.attach_run, self.run_of("critic-pair"))
+        git(self.project, "checkout", "-q", "sdlc/orders-search")
+        self.refuses("finished as failed", fm.attach_run, self.run_of("factory-line", result="failed"))
+        git(self.project, "checkout", "-q", "main")
+        self.refuses("not started from sdlc/orders-search", fm.attach_run, self.run_of("factory-line"))
+        self.refuses("there is no run", fm.attach_run, "../x")
+
+    def test_warns_about_a_big_piece_and_risky_files(self):
+        self.building()
+        _, warnings = fm.attach_run(self.project, self.run_of("critic-pair", "src/login.py", 401))
+        self.assertIn("changes 401 lines", warnings[0])
+        self.assertIn("src/login.py", warnings[1])
+
+    def test_lock_files_do_not_count_as_size(self):
+        self.building()
+        job, warnings = fm.attach_run(self.project, self.run_of("critic-pair", "package-lock.json", 900))
+        self.assertEqual((job["pieces"][0]["lines"], warnings), (0, []))
+
+    def risky_built(self):
+        self.building(route="risky")
+        rid = self.run_of("factory-line")
+        fm.attach_run(self.project, rid)
+        fm.approve_run(self.project, rid)
+        job = fm.sync_job(self.project)
+        self.assertEqual(job["step"], "security")
+        self.assertIn("red-vs-blue", fm.next_line(job))
+
+    def test_risky_route_waits_for_the_security_fixes(self):
+        self.risky_built()
+        self.refuses("runs as Red vs blue", fm.attach_run, self.run_of("critic-pair", None))
+        git(self.project, "checkout", "-q", "sdlc/orders-search")
+        rid = self.run_of("red-vs-blue", "fix.py")
+        job, _ = fm.attach_run(self.project, rid)
+        self.assertEqual(job["step"], "security")
+        fm.approve_run(self.project, rid)
+        self.assertEqual(fm.sync_job(self.project)["step"], "ship")
+
+    def test_attacks_that_change_nothing_need_no_approval(self):
+        self.risky_built()
+        job, _ = fm.attach_run(self.project, self.run_of("red-vs-blue", None))
+        self.assertEqual(job["step"], "ship")
+
+    def test_back_from_ship_adds_a_piece_and_forgets_the_checks(self):
+        self.building()
+        fm.approve_run(self.project, rid := self.run_of("critic-pair"))
+        fm.attach_run(self.project, rid)
+        fm.run_check(self.project, "true")
+        job = fm.back_to(self.project, "plan", "the box is hard to find")
+        self.assertEqual((len(job["pieces"]), job["checked"]), (1, {}))
+
+    def test_cli(self):
+        self.building(checks=["exit 3"])
+        rid = self.run_of("critic-pair")
+        self.assertIn("piece 1", run_cli(self.project, "sdlc", "attach", rid).stdout)
+        run_cli(self.project, "approve", rid)
+        self.assertIn("[>] 5. ship", run_cli(self.project, "sdlc").stdout)
+        r = run_cli(self.project, "sdlc", "check", "exit 3")
+        self.assertEqual((r.returncode, r.stdout.strip()), (1, "FAILED (exit 3): exit 3"))
+        self.assertIn("not every check", run_cli(self.project, "sdlc", "pr").stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
