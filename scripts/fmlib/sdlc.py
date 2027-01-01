@@ -1,0 +1,333 @@
+"""AI SDLC: one idea taken through idea, plan, build, security and ship, with the person's OK at each stop.
+
+A formation run ends when its work is merged; a feature can take days and several runs. So each job has
+its own file, `.formations/sdlc/<name>.json` (git ignores it), and `.formations/sdlc/current` names the
+one being worked on. This module keeps the state and the rules for moving on. The agents run as usual,
+in the formations the route names; the steps are in skills/run/sdlc.md.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from .common import FormationError
+from .formations import NAME_RE
+from .line import piped
+from .planning import RISKY_RE
+from .store import (_git, _git_out, _locked, _no_links, _now_iso, _write_atomic, fdir, formations_tracked,
+                    is_git_repo, tracked_error)
+from .tools import redact
+
+STEPS = ("idea", "plan", "build", "security", "ship")
+ROUTES = {"small": "critic-pair", "normal": "factory-line", "risky": "factory-line"}  # what builds each piece
+ROUTE_WEIGHT = {"small": 0, "normal": 1, "risky": 2}
+PIECES_MAX = 12
+TEXT_MAX = 600
+NAME_MAX = 40
+JOB_BRANCH_RE = re.compile(r"sdlc/[a-z0-9]+(-[a-z0-9]+)*\Z")
+
+
+def _dir(project: Path) -> Path:
+    return fdir(project) / "sdlc"
+
+
+def _job_path(project: Path, name: str) -> Path:
+    if not isinstance(name, str) or not NAME_RE.match(name) or len(name) > NAME_MAX:
+        raise FormationError(f"{str(name)[:60]!r} can't be a job name. Fix: use lower case letters, digits and "
+                             f"dashes, at most {NAME_MAX}, such as orders-search.")
+    return _dir(project) / f"{name}.json"
+
+
+def load_job(project: Path, name: str | None = None) -> dict:
+    """The named job, or the current one; a clear error when there is none."""
+    if formations_tracked(project):
+        raise tracked_error("use AI SDLC")
+    if name is None:
+        try:
+            name = (_dir(project) / "current").read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeDecodeError):
+            raise FormationError("no AI SDLC job yet. Fix: start one with "
+                                 "`fm.py sdlc start <name> --file <idea file>`.") from None
+    try:
+        job = json.loads(_job_path(project, name).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise FormationError(f"there is no AI SDLC job called {name}. Fix: see `fm.py sdlc list`.") from None
+    except (OSError, ValueError):
+        job = None
+    if not _job_ok(job, name):
+        raise FormationError(f"the file .formations/sdlc/{name}.json is damaged. Fix: delete it, then start the job again.")
+    return job
+
+
+def _job_ok(job, name: str) -> bool:
+    return (isinstance(job, dict) and job.get("name") == name and job.get("step") in STEPS
+            and job.get("state") in ("active", "paused", "shipped") and isinstance(job.get("idea"), str)
+            and isinstance(job.get("pieces"), list)
+            and all(isinstance(p, dict) and isinstance(p.get("title"), str) for p in job["pieces"])
+            and isinstance(job.get("decisions"), list)
+            and job.get("route") in (None, *ROUTES)
+            and (job.get("branch") is None
+                 or (isinstance(job["branch"], str) and JOB_BRANCH_RE.match(job["branch"]) is not None)))
+
+
+def save_job(project: Path, job: dict) -> None:
+    job["updated"] = _now_iso()
+    _write_atomic(_job_path(project, job["name"]), json.dumps(job, indent=1))
+
+
+def _set_current(project: Path, name: str) -> None:
+    _write_atomic(_dir(project) / "current", name + "\n")
+
+
+def _active_job(project: Path, *steps: str) -> dict:
+    """The current job, which must be active and at one of `steps` (any step if none are given)."""
+    job = load_job(project)
+    if job["state"] != "active":
+        raise FormationError(f"{job['name']} is {job['state']}. Fix: " + (
+            f"`fm.py sdlc resume {job['name']}`." if job["state"] == "paused" else "start a new job."))
+    if steps and job["step"] not in steps:
+        raise FormationError(f"{job['name']} is at the {job['step']} step, and this belongs to {' or '.join(steps)}. "
+                             "Fix: see `fm.py sdlc` for what comes next, or go back with `fm.py sdlc back`.")
+    return job
+
+
+def _text(v, what: str, most: int = TEXT_MAX) -> str:
+    """One line of plain text with secrets removed; an error if it is missing or too long."""
+    if not isinstance(v, str) or not v.strip():
+        raise FormationError(f"{what} is missing. Fix: write it as a short text.")
+    one = " ".join(v.split())
+    if len(one) > most:
+        raise FormationError(f"{what} is {len(one)} characters long, and at most {most} fit. Fix: shorten it.")
+    return str(redact(one))
+
+
+def _texts(v, what: str, least: int = 1, most: int = 12) -> list[str]:
+    v = [] if v is None else v
+    if not isinstance(v, list) or not least <= len(v) <= most:
+        raise FormationError(f"{what} must be a list of {least} to {most} short texts. Fix: correct it in the file.")
+    return [_text(x, f"an entry of {what}") for x in v]
+
+
+def start_job(project: Path, name: str, idea: str) -> dict:
+    project = Path(project)
+    if formations_tracked(project):
+        raise tracked_error("use AI SDLC")
+    path = _job_path(project, name)
+    idea = _text(idea, "the idea", 2000)
+    if not is_git_repo(project) or not _git_out(project, "rev-parse", "HEAD"):
+        raise FormationError("AI SDLC needs a git project with at least one commit, so each piece can be reviewed "
+                             "and undone. Fix: run `git init`, then commit what is there.")
+    with _locked(project, create=True):
+        _no_links(_dir(project))
+        _dir(project).mkdir(mode=0o700, exist_ok=True)
+        cur = next((j for j in list_jobs(project) if j["state"] == "active"), None)
+        if cur:
+            raise FormationError(f"{cur['name']} is still at the {cur['step']} step. Fix: finish it, or put it aside "
+                                 "with `fm.py sdlc pause`.")
+        if path.exists():
+            raise FormationError(f"there is already a job called {name}. Fix: pick another name, or "
+                                 f"`fm.py sdlc resume {name}`.")
+        job = {"name": name, "idea": idea, "state": "active", "step": "idea", "started": _now_iso(),
+               "brief": None, "route": None, "route_why": "", "risks": [], "undo": "", "pieces": [],
+               "base": None, "branch": None, "decisions": []}
+        save_job(project, job)
+        _set_current(project, name)
+    return job
+
+
+def list_jobs(project: Path) -> list[dict]:
+    out = []
+    for p in sorted(_dir(project).glob("*.json")):
+        try:
+            out.append(load_job(project, p.stem))
+        except FormationError:
+            continue
+    return out
+
+
+def set_brief(project: Path, data) -> dict:
+    """The half-page brief: who it is for, what it does and won't do, how we know it works, the checks."""
+    if not isinstance(data, dict):
+        raise FormationError("the brief must be a JSON object. Fix: see skills/run/sdlc.md for its shape.")
+    with _locked(project):
+        job = _active_job(project, "idea")
+        checks = _texts(data.get("checks"), "checks")
+        for c in checks:
+            if piped(c):
+                raise FormationError(f"the check `{c}` pipes one command into another, which hides a failure. "
+                                     "Fix: use the command without the pipe.")
+        job["brief"] = {"for": _text(data.get("for"), "who it is for"),
+                        "problem": _text(data.get("problem"), "the problem it solves"),
+                        "does": _texts(data.get("does"), "does"),
+                        "wont": _texts(data.get("wont"), "wont"),
+                        "done_when": _texts(data.get("done_when"), "done_when"),
+                        "checks": checks,
+                        "sources": _texts(data.get("sources"), "sources", 0)}
+        save_job(project, job)
+        return job
+
+
+def risk_words(job: dict, pieces: list[dict]) -> list[str]:
+    """Words in the idea, the brief or the pieces that point to risky work, such as login or payment.
+    What the brief says the work will not do is left out."""
+    b = job.get("brief") or {}
+    words = [job["idea"], b.get("problem", ""), *b.get("does", []), *b.get("done_when", [])]
+    for p in pieces:
+        words += [p["title"], p["does"], *p["done_when"], *p["files"]]
+    found = {w.lower() for text in words for w in re.findall(r"[A-Za-z0-9]+", text) if RISKY_RE.search(w)}
+    return sorted(w for w in found if not re.fullmatch(r"(co)?author(s|ed|ing|ship)?", w))  # a writer, not a login
+
+
+def set_plan(project: Path, data) -> tuple[dict, str | None]:
+    """The plan: route, risks, how to undo it, and the pieces. Returns the job and why the route looks too light."""
+    if not isinstance(data, dict):
+        raise FormationError("the plan must be a JSON object. Fix: see skills/run/sdlc.md for its shape.")
+    if data.get("route") not in ROUTES:
+        raise FormationError(f"route {data.get('route')!r} is unknown. Fix: use one of {', '.join(ROUTES)}.")
+    with _locked(project):
+        job = _active_job(project, "plan")
+        kept = [p for p in job["pieces"] if p.get("state") == "merged"]  # a new plan never undoes merged work
+        raw = data.get("pieces")
+        if not isinstance(raw, list) or not 1 <= len(raw) <= PIECES_MAX - len(kept):
+            raise FormationError(f"the plan needs 1 to {PIECES_MAX - len(kept)} pieces. Fix: merge tiny pieces, or "
+                                 "split the idea into two jobs.")
+        pieces = []
+        for n, p in enumerate(raw, 1):
+            if not isinstance(p, dict):
+                raise FormationError(f"piece {n} must be a JSON object. Fix: see skills/run/sdlc.md for its shape.")
+            pieces.append({"title": _text(p.get("title"), f"piece {n}'s title", 100),
+                           "does": _text(p.get("does"), f"what piece {n} does"),
+                           "done_when": _texts(p.get("done_when"), f"piece {n}'s done_when", 1, 7),
+                           "files": _texts(p.get("files"), f"piece {n}'s files", 0, 30),
+                           "state": "open", "run": None})
+        job["route"], job["route_why"] = data["route"], _text(data.get("why"), "why this route")
+        job["risks"] = _texts(data.get("risks"), "risks")
+        job["undo"] = _text(data.get("undo"), "undo (how to take the change back)")
+        job["pieces"] = kept + pieces
+        words = risk_words(job, pieces)
+        job["light"] = (f"it mentions {', '.join(words[:5])}, but the route is {job['route']}"
+                        if words and job["route"] != "risky" else None)
+        save_job(project, job)
+        return job, job["light"]
+
+
+def _make_branch(project: Path, job: dict) -> None:
+    """The feature branch every piece is merged into; the person's own branch stays as it is."""
+    if _git_out(project, "status", "--porcelain"):
+        raise FormationError("the project has uncommitted changes, so no feature branch was made. "
+                             "Fix: commit or stash them, then try again.")
+    base = _git_out(project, "branch", "--show-current")
+    if not base:
+        raise FormationError("git is not on a branch. Fix: `git switch <your branch>`, then try again.")
+    branch = f"sdlc/{job['name']}"
+    r = _git(project, "checkout", "-q", "-b", branch)
+    if r is None or r.returncode != 0:
+        err = (r.stderr.strip().splitlines() or ["unknown error"])[-1] if r is not None else "git not found"
+        raise FormationError(f"could not make the branch {branch} ({err}). Fix: resolve that, then try again.")
+    job["base"], job["branch"] = base, branch
+
+
+def _decide(job: dict, step: str, choice: str, note: str = "") -> None:
+    job["decisions"].append({"step": step, "choice": choice, "note": str(redact(note.strip()))[:TEXT_MAX],
+                             "at": _now_iso()})
+
+
+def ok_step(project: Path, note: str = "", lighter: bool = False) -> dict:
+    """The person said yes at the current stop: move to the next step."""
+    with _locked(project):
+        job = _active_job(project, "idea", "plan")
+        step = job["step"]
+        if step == "idea":
+            if not job["brief"]:
+                raise FormationError("there is no brief to approve. Fix: `fm.py sdlc brief --file <file>`, show it to "
+                                     "the person, then record their yes.")
+            job["step"] = "plan"
+        else:
+            if not any(p["state"] == "open" for p in job["pieces"]):
+                raise FormationError("there is no plan to approve. Fix: `fm.py sdlc plan --file <file>`, show it to "
+                                     "the person, then record their yes.")
+            if job.get("light") and not lighter:
+                raise FormationError(f"this looks like risky work: {job['light']}. Fix: plan it with the risky route, "
+                                     "or ask the person; only on their clear yes add --lighter.")
+            if not job["branch"]:
+                _make_branch(project, job)
+            job["step"] = "build"
+        _decide(job, step, "ok, lighter route" if job.get("light") and step == "plan" else "ok", note)
+        save_job(project, job)
+        return job
+
+
+def back_to(project: Path, step: str, note: str) -> dict:
+    """Return to an earlier step. Merged pieces stay merged."""
+    with _locked(project):
+        job = _active_job(project)
+        if step not in ("idea", "plan") or STEPS.index(step) >= STEPS.index(job["step"]):
+            raise FormationError(f"can't go back to {step} from {job['step']}. Fix: go back to idea or plan, and only "
+                                 "from a later step.")
+        if not note.strip():
+            raise FormationError("say why in the note. Fix: pass --note-file with what should change.")
+        _decide(job, job["step"], f"back to {step}", note)
+        job["step"] = step
+        if step == "idea":
+            job["brief"] = None
+        job["pieces"] = [p for p in job["pieces"] if p.get("state") == "merged"]
+        save_job(project, job)
+        return job
+
+
+def pause_job(project: Path) -> dict:
+    with _locked(project):
+        job = _active_job(project)
+        job["state"] = "paused"
+        save_job(project, job)
+        return job
+
+
+def resume_job(project: Path, name: str) -> dict:
+    with _locked(project):
+        job = load_job(project, name)
+        if job["state"] == "shipped":
+            raise FormationError(f"{name} is already shipped. Fix: start a new job for the next change.")
+        cur = next((j for j in list_jobs(project) if j["state"] == "active" and j["name"] != name), None)
+        if cur:
+            raise FormationError(f"{cur['name']} is active. Fix: put it aside first with `fm.py sdlc pause`.")
+        job["state"] = "active"
+        save_job(project, job)
+        _set_current(project, name)
+        return job
+
+
+def next_line(job: dict) -> str:
+    """What happens next, in one line."""
+    if job["state"] == "paused":
+        return f"paused; `fm.py sdlc resume {job['name']}` carries on"
+    if job["state"] == "shipped":
+        return "shipped"
+    if job["step"] == "idea":
+        return "the person reads the brief and says yes or what to change" if job["brief"] else "write the brief"
+    if job["step"] == "plan":
+        return ("the person reads the plan and says yes or what to change"
+                if any(p["state"] == "open" for p in job["pieces"]) else "write the plan")
+    return f"the {job['step']} step"
+
+
+def format_job(job: dict) -> str:
+    at = len(STEPS) if job["state"] == "shipped" else STEPS.index(job["step"])
+    out = [f"{job['name']}: {job['idea'][:120]}"]
+    for k, step in enumerate(STEPS):
+        skip = " (not needed on this route)" if step == "security" and job["route"] in ("small", "normal") else ""
+        out.append(f"  {'[x]' if k < at else '[>]' if k == at else '[ ]'} {k + 1}. {step}{skip}")
+        if step == "build":
+            out += [f"        {'[x]' if p['state'] == 'merged' else '[ ]'} piece {n}: {p['title']}"
+                    for n, p in enumerate(job["pieces"], 1)]
+    if job["route"]:
+        out.append(f"route: {job['route']} (each piece runs as {ROUTES[job['route']]})")
+    if job["branch"]:
+        out.append(f"branch: {job['branch']}, made from {job['base']}")
+    out.append(f"next: {next_line(job)}")
+    return "\n".join(out)
+
+
+__all__ = ["back_to", "format_job", "list_jobs", "load_job", "next_line", "ok_step", "pause_job", "resume_job",
+           "risk_words", "set_brief", "set_plan", "start_job"]
