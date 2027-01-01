@@ -190,7 +190,8 @@ Round 1:
    code that will be handed over. `fm agent app-check waiting`, then
    `formations:critic` with its model. Give it the task, the criteria, the
    changed files, and the start command and address the person agreed. Ask
-   it to try each criterion as a person would, with this one command and
+   it to try each criterion as a person would, with this one command, in a
+   Bash call of its own (not in the call that writes its script), with
    nothing chained or piped after it:
    `python3 "<plugin root>/scripts/apprun.py" --start "<start command>" --ready "<address>" --check "<check command>"`.
    It starts the app, waits until it answers, runs the check, stops the app
@@ -516,6 +517,8 @@ and nothing that floods or destroys. If the task asks for more, stop and ask.
 1. **Rules.** With the criteria, agree what is being protected, what an
    attacker can send or see, and what is out of bounds. Existing code? Start
    at step 2. New code? Blue builds it first, as Critic pair steps 2 and 3.
+   About 20 quick tries of one request is not a flood: say so to the reds, or
+   nobody can prove a missing limit on password guesses.
 2. **Attack.** `fm round <n>`. Both reds at once (`formations:critic`), each with
    its model, the task, the rules, the code or diff to attack, the check
    commands and its own half of the focus from the formation file (say input
