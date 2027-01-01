@@ -10,15 +10,15 @@ from datetime import datetime
 from pathlib import Path
 
 from .common import FormationError
-from .hosts import UNHOOKED, host, set_host
+from .hosts import UNHOOKED, host, set_host, unhooked
 from .formations import (FINDING_ENGINES, NO_BRANCH_ENGINES, QUOTE_ENGINES, add_watcher, is_custom, limits_of,
                          load_formation, validate)
 from .planning import (_apply_efforts, _apply_models, assign_names, is_risky, parse_max_rounds, pick_efforts,
                        pick_models, round_cap)
 from .store import (_git_out, _is_branch, _is_commit, _locked, _now_iso, _prepare_branch, _update_index,
-                    _write_atomic, active_id, clear_active, clear_stale_active, fdir, find_agent, formations_tracked,
+                    _write_atomic, active_id, clear_active, clear_stale_active, fdir, find_agent, formations_tracked, full_id,
                     get_mode, is_git_repo, is_run_id, is_under, load_run, log_event, read_events, run_dir, save_run,
-                    tracked_error)
+                    tool_ids, tracked_error)
 from .line import app_check_missing, open_findings, piped, track_findings
 from .board import answer_missing
 from .council import decision_missing
@@ -330,6 +330,18 @@ def _keep_earlier(path: Path) -> None:
         _write_atomic(path.with_name(f"{path.stem}.{n}.md"), path.read_text(encoding="utf-8", errors="replace"))
 
 
+def _id_lines(run: dict, aid: str) -> list[str]:
+    """Who this note is about: the agent's own ID, and the ID the AI tool gave it."""
+    lines = [f"- Agent ID: {full_id(run, aid)}"]
+    if aid == "main":
+        return lines
+    tool = {"codex": "Codex", "hermes": "Hermes"}.get(run.get("tool"), "Claude Code")
+    if unhooked(run):
+        return [*lines, "- ID from the AI tool: none, this tool does not report one"]
+    ids = [cc + ("" if sure else " (a guess: several agents started together)") for cc, sure in tool_ids(run, aid)]
+    return [*lines, f"- ID from {tool}: {', '.join(ids) if ids else 'none recorded'}"]
+
+
 def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
     """Write handoff-<agent>.md: FACTS from events, the agent's CLAIMS, VERIFICATION."""
     claims = _check_claims(claims)
@@ -360,6 +372,7 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
         L = [f"# Hand-off note: {label}", "",
              f"Run {run['id']} ({run['formation']}), task: {run['task']}", "",
              "## FACTS", "", "Written from recorded events; the agent did not write this part.", "",
+             *_id_lines(run, aid),
              f"- Branch: {branch or ('none (this run makes no branch)' if is_git_repo(project) else 'none (not a git repo)')}"
              + (" (its own copy)" if wt else ""),
              f"- Start commit: {start or 'none'}",
