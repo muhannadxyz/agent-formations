@@ -102,6 +102,29 @@ class TestSteps(SdlcCase):
         self.assertEqual([x["title"] for x in job["pieces"]], ["Search box", "Pages"])
         self.assertEqual(fm.ok_step(self.project)["branch"], "sdlc/orders-search")
 
+    def test_every_planner_has_an_id(self):
+        job = self.to_plan()
+        self.assertEqual(job["planners"], [{"id": "sdlc/orders-search/planner", "tool_id": None}])
+        self.assertIn("planner: sdlc/orders-search/planner (ID from the AI tool: none recorded)", fm.format_job(job))
+        self.refuses("can't be", fm.set_plan, plan(), "two words\n")
+        fm.set_plan(self.project, plan(), "a1b2")
+        job, _ = fm.set_plan(self.project, plan(piece("Smaller")))  # the same planner's plan, corrected
+        self.assertEqual(job["planners"], [{"id": "sdlc/orders-search/planner", "tool_id": "a1b2"}])
+        fm.ok_step(self.project)
+        job = fm.back_to(self.project, "plan", "too big")
+        self.assertEqual([x["id"] for x in job["planners"]],
+                         ["sdlc/orders-search/planner", "sdlc/orders-search/planner-2"])
+        self.assertIn("planner-2 (ID from the AI tool: none recorded)", fm.format_job(fm.load_job(self.project)))
+
+    def test_a_job_from_before_planner_ids(self):
+        self.to_plan()
+        p = self.project / ".formations" / "sdlc" / "orders-search.json"
+        job = json.loads(p.read_text(encoding="utf-8"))
+        del job["planners"]
+        p.write_text(json.dumps(job), encoding="utf-8")
+        job, _ = fm.set_plan(self.project, plan(), "a1b2")
+        self.assertEqual(job["planners"], [{"id": "sdlc/orders-search/planner", "tool_id": "a1b2"}])
+
     def test_the_examples_in_the_instructions_work(self):
         text = (REPO / "skills" / "run" / "sdlc.md").read_text(encoding="utf-8")
         brief, example = (json.loads(x) for x in re.findall(r"```json\n(.*?)```", text, re.S)[:2])

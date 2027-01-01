@@ -75,8 +75,10 @@ build the wrong thing just as well as the right one.
 ## Step 2: plan
 
 1. **Planner.** Start one `formations:reader` (no run is active yet, so skip
-   `fm agent`). Give it the brief and the checks, and ask for a plan, with the
-   files and lines it is based on:
+   `fm agent`). Its ID is on the `planner:` line of `fm sdlc`, such as
+   `sdlc/orders-search/planner`. Use that as its description and start its
+   prompt with "You are <ID>". Give it the brief and the checks, and ask for a
+   plan, with the files and lines it is based on:
    - **Pieces.** Each piece does one thing, works on its own, and brings its
      own tests. Aim for about 100 changed lines and stay under 400. Put the
      riskiest or least certain piece first. Keep clean-up apart from new
@@ -95,7 +97,9 @@ build the wrong thing just as well as the right one.
    | `normal` | A new feature | Factory line | nothing extra |
    | `risky` | Login, payments, permissions, personal data, secrets, migrations | Factory line | Red vs blue |
 
-3. Write it as JSON to a temp file and run `fm sdlc plan --file <file>`:
+3. Write it as JSON to a temp file and run
+   `fm sdlc plan --file <file> --planner <agent ID>`, with the ID the AI tool
+   gave the planner (leave `--planner` out if it showed none):
 
    ```json
    {"route": "normal", "why": "a new feature on one page",
