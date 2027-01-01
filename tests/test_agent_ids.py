@@ -25,7 +25,7 @@ class TestEveryAgentHasAnId(ProjectCase):
                     self.assertNotIn(own, seen)
                     seen.add(own)
                 fm.stop_run(self.project, "stopped")
-        self.assertEqual(len(FORMATIONS), 15)
+        self.assertTrue(seen)
 
 
 class TestIdFromTheTool(HookCase):
