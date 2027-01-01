@@ -288,6 +288,8 @@ class TestBuildAndShip(SdlcCase):
         two = fm.rework_run(self.project, one, "sort the list")
         self.assertEqual(fm.sync_job(self.project)["pieces"][0]["state"], "open")
         self.refuses("still running", fm.attach_run, two)
+        out = run_cli(self.project, "sdlc").stdout  # not "build piece 1", which would start it twice
+        self.assertIn(f"next: finish run {two} (critic-pair), then attach it", out)
         fm.stop_run(self.project, "done")
         fm.attach_run(self.project, two)
         fm.reject_run(self.project, two)

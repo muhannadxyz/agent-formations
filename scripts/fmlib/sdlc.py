@@ -515,7 +515,14 @@ def next_line(job: dict) -> str:
     return "run every check on the finished feature, then the person tries it and merges"
 
 
-def format_job(job: dict) -> str:
+def running(project: Path, job: dict) -> dict | None:
+    """The run working on this job right now, such as a piece the person sent back."""
+    run = valid_run(project, active_id(project) or "")
+    return run if run and job["branch"] and run.get("base_branch") == job["branch"] else None
+
+
+def format_job(job: dict, run: dict | None = None) -> str:
+    """The job in a few lines. `run` is the run working on it now, if any."""
     at = len(STEPS) if job["state"] == "shipped" else STEPS.index(job["step"])
     out = [f"{job['name']}: {job['idea'][:120]}"]
     for k, step in enumerate(STEPS):
@@ -531,9 +538,9 @@ def format_job(job: dict) -> str:
         out.append(f"route: {job['route']} (each piece runs as {ROUTES[job['route']]})")
     if job["branch"]:
         out.append(f"branch: {job['branch']}, made from {job['base']}")
-    out.append(f"next: {next_line(job)}")
+    out.append(f"next: finish run {run['id']} ({run['formation']}), then attach it" if run else f"next: {next_line(job)}")
     return "\n".join(out)
 
 
 __all__ = ["ROUTES", "attach_run", "back_to", "format_job", "list_jobs", "load_job", "next_line", "ok_step", "pause_job",
-           "pull_request", "resume_job", "risk_words", "run_check", "set_brief", "set_plan", "start_job", "sync_job"]
+           "pull_request", "resume_job", "risk_words", "run_check", "running", "set_brief", "set_plan", "start_job", "sync_job"]
