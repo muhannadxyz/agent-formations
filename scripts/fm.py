@@ -600,7 +600,7 @@ def _cmd_sdlc(args) -> int:
         return 0
     else:
         job = sync_job(project)
-    print(format_job(job))
+    print(format_job(job, running(project, job)))
     return 0
 
 

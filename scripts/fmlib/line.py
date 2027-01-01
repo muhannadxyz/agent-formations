@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .hosts import set_host
 from .common import PLUGIN_ROOT, FormationError, python_words
-from .formations import ALWAYS_ASK, load_formation
+from .formations import ALWAYS_ASK, add_watcher, load_formation
 from .planning import RISKY_RE
 from .store import (_git, _git_out, _is_branch, _locked, _now_iso, is_git_repo, load_run, log_event,
                     read_events, run_dir, save_run)
@@ -359,10 +359,16 @@ def rework_run(project: Path, rid: str, note: str) -> str:
         if r is None or r.returncode != 0:
             raise FormationError(f"could not switch to {branch}. Fix: check that the branch still exists.")
     task = f"{run.get('task', '')}\n\nRework requested by the person:\n{note.strip()}"
+    f = load_formation(run["formation"], project)
+    roles = {r["name"] for r in (add_watcher(f) if run.get("watch") else f)["roles"]}  # the file may have changed since
+
+    def same(picks):  # what the person chose for the first run holds for this one too
+        return ",".join(f"{k}={v}" for k, v in (picks or {}).items() if k in roles) or None
+
     with _locked(project):
         _decide(project, load_run(project, rid), "rework", note.strip())
     return start_run(project, run["formation"], task, "person", "rework of " + rid, run.get("max_rounds"), None,
-                     None, session_model=run.get("session_model", ""), risky=bool(run.get("risky")),
+                     same(run.get("models")), effort=same(run.get("efforts")), session_model=run.get("session_model", ""), risky=bool(run.get("risky")),
                      from_run=rid, keep_branch=branch if branch and _is_branch(branch) else None,
                      base_branch=run.get("base_branch"), watch=bool(run.get("watch")))
 
