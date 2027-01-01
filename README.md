@@ -69,6 +69,11 @@ Unsupported means nobody has shown it yet, so you know which line to check
 yourself. Agents working at the same time each get their own copy of the
 project, so they can't overwrite each other.
 
+Every agent also has its own ID, such as `20270101-022648-scout/scout-1`. Hand-off
+notes show it, and so does the replay page when you click an agent. Next to it is
+the ID your AI tool gave the agent, which the plugin uses to correct a mix-up when
+several agents start at once.
+
 ## Installation
 
 Installation differs by tool. If you use more than one, install the plugin in
@@ -81,6 +86,7 @@ the rounding bug". In Claude Code you can also type `/formations:run`.
 |---|---|---|---|
 | Status | Stable | Beta | Beta |
 | Records the agents' commands | By itself | By itself | When agents run them through the plugin, as told |
+| Tells the plugin each agent's ID | Yes | Yes | No, only the plugin's own ID shows |
 | Stops forbidden edits | Yes | Yes | No, main checks afterwards |
 | Formations | All 16 | All, but no Scout in Codex | 14 (no Scout or Watcher) |
 | Team's agents message each other | In the terminal | No, runs as Hub | No, runs as Hub |
