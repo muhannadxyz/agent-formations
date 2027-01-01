@@ -3,7 +3,7 @@
 **Line up your AI coding agents, and make them prove their work.**
 
 Agent Formations is a plugin for Claude Code, Codex, Cursor, Gemini CLI and
-[11 more tools](#installation). It runs your agents in one of 15 formations, from
+[11 more tools](#installation). It runs your agents in one of 16 formations, from
 one worker alone to a full factory line, and checks what they say against the
 commands they really ran.
 
@@ -34,6 +34,7 @@ commands they really ran.
   - [Pi](#pi)
   - [Qwen Code](#qwen-code)
 - [The basic workflow](#the-basic-workflow)
+- [AI SDLC: from idea to looking after it](#ai-sdlc-from-idea-to-looking-after-it)
 - [When something goes wrong](#when-something-goes-wrong)
 - [What's inside](#whats-inside)
   - [The formations](#the-formations)
@@ -81,7 +82,7 @@ the rounding bug". In Claude Code you can also type `/formations:run`.
 | Status | Stable | Beta | Beta |
 | Records the agents' commands | By itself | By itself | When agents run them through the plugin, as told |
 | Stops forbidden edits | Yes | Yes | No, main checks afterwards |
-| Formations | All 15 | All, but no Scout in Codex | 13 (no Scout or Watcher) |
+| Formations | All 16 | All, but no Scout in Codex | 14 (no Scout or Watcher) |
 | Team's agents message each other | In the terminal | No, runs as Hub | No, runs as Hub |
 | Agents panel | Yes | No | No |
 | Windows | Yes | Through WSL | Not tested |
@@ -304,6 +305,53 @@ qwen extensions install https://github.com/muhannadxyz/agent-formations:formatio
 `examples/calc` (a tiny project with a planted bug) to a new folder and run
 `git init` and commit there.
 
+## AI SDLC: from idea to looking after it
+
+SDLC means software development lifecycle: all the steps from a first idea to
+keeping the finished thing healthy. `sdlc` walks one idea through them. Agents
+do most of the work and you decide at each stop.
+
+```text
+/formations:run sdlc let customers search their orders
+```
+
+```mermaid
+flowchart LR
+  I[Idea] -->|you OK the brief| P[Plan]
+  P -->|you OK the plan| B[Build and test a piece]
+  B -->|you approve it, next piece| B
+  B --> S[Security, if risky]
+  B --> H[Ship]
+  S -->|you approve the fixes| H
+  H -->|you merge| C[Check-up, when you ask]
+  C -->|you pick what's next| I
+```
+
+- **Small pieces.** Each one aims for about 100 changed lines with its own
+  tests, so you can read it before you approve it.
+- **Three routes.** Critic pair builds small changes and Factory line builds
+  features. Login, payments and personal data also get Red vs blue at the end.
+- **It remembers.** A feature can take days. Type `/formations:run sdlc` alone
+  to see where you are and carry on.
+- **Nothing ships without you.** Your own branch stays untouched until you
+  merge, and nothing is pushed before you say yes.
+
+We have not measured yet whether this gives better code than one agent alone.
+
+<details>
+<summary><b>The advice it follows</b></summary>
+
+| Practice | Who recommends it |
+|---|---|
+| Agree on a written spec and plan before any code, with a check after each phase | [GitHub Spec Kit](https://github.blog/ai-and-ml/generative-ai/spec-driven-development-with-ai-get-started-with-a-new-open-source-toolkit/), [Claude Code](https://code.claude.com/docs/en/best-practices) |
+| Small, self-contained changes that bring their tests | [Google](https://google.github.io/eng-practices/review/developer/small-cls.html), [DORA](https://cloud.google.com/blog/products/ai-machine-learning/introducing-doras-inaugural-ai-capabilities-model) |
+| A check the agent can run, and a reviewer who didn't write the code | [Claude Code](https://code.claude.com/docs/en/best-practices) |
+| More care, and a person, where a mistake is expensive | [Addy Osmani](https://addyosmani.com/blog/software-factories/), [Runway](https://runway.com/news/engineering/building-a-software-factory) |
+| An easy way back | [DORA](https://cloud.google.com/blog/products/ai-machine-learning/introducing-doras-inaugural-ai-capabilities-model) |
+| Think about security while planning, and fix the cause of a hole | [NIST](https://csrc.nist.gov/projects/ssdf) |
+
+</details>
+
 ## When something goes wrong
 
 - **Team says it's running as Hub:** agent teams are off.
@@ -341,7 +389,8 @@ qwen extensions install https://github.com/muhannadxyz/agent-formations:formatio
 |:---:|:---:|:---:|
 | **Board**<br>Investigators share their clues | **Watcher**<br>A guard you can add to the others | **Red vs blue**<br>Attack, fix, attack again |
 
-Scout, Fan-out, Council and Board answer a question and leave your files alone.
+Scout, Fan-out, Council, Board and Check-up (one caretaker that lists what needs
+fixing) leave your files alone.
 The others change code.
 
 <details>
@@ -365,6 +414,7 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 | **Chain of command** | 5–10× | ●●● | ●●●● | ●● | Large jobs across many parts | Up to 9 agents, so it always asks first |
 | **Board** | 2–4× | ●●● | ●●●● | ●●● | Finding out why something happens | It finds the cause; the fix is another run |
 | **Watcher** | 1.5–2×, or a little on top of another | ●●● | ●● | ● | Work near secrets, data or production | A strong fence, not a sandbox |
+| **Check-up** | 0.5–1.5× | ●●●● | ●●● | ●● | Looking after a project that already works | Lists at most five things; the fix is another run |
 | **Red vs blue** | 4–6× | ●● | ●●●●● | ●● | Security-critical features | Lowers risk; doesn't prove code is safe |
 
 </details>
@@ -406,6 +456,9 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 - **Red vs blue.** Two attackers prove holes and a defender closes them, for up
   to 4 rounds. Attacks stay on your computer.
 
+- **Check-up.** One caretaker runs your checks, looks at open issues and unsafe
+  packages, and lists at most five problems with proof. You pick what's next.
+
 ![Factory line's cast: spec writer, builder, security, code, UX and UI reviewers, the app check and the approver](docs/images/factory-line-cast.svg)
 
 ![Factory line in the agents panel: spec, build, four reviews at once, a try of the app, then approval, with the way back for fix rounds](docs/images/factory-line-panel.svg)
@@ -424,6 +477,7 @@ words instead, without `panel` and `statusline`. The ones you'll use most are
 | Command | What it does |
 |---|---|
 | `<formation> <task>` | Start a formation on a task, for example `hub add search and filters`. During a run, switches to it |
+| `sdlc <idea>` | Take an idea from brief to shipped, step by step. Alone, `sdlc` shows where you are and carries on |
 | `auto <task>` | Let Claude pick the formation for this task |
 | `plan <formation>` | Show the agents, models, tools, caps and rough cost. Runs nothing |
 | `mode <pick\|suggest\|decide>` | Who picks: you (`pick`), Claude proposes and you confirm (`suggest`, the default), or Claude picks and explains (`decide`) |
