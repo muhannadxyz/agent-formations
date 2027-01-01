@@ -1,0 +1,18 @@
+name = "check-up"
+engine = "board"           # read-only: no branch, no file changes; every item needs a recorded command or file
+summary = "One caretaker looks a project over and lists at most five things worth fixing, each with proof; you pick what's next."
+done = "every item in the list points to the command or file that shows it"
+avoid_when = "you already know what to fix (use critic-pair or AI SDLC)"
+shrink = ["fewer-rounds"]
+cost_x_solo = [0.5, 1.5]
+
+[limits]
+agents = 1
+rounds = 1
+
+[[roles]]
+name = "caretaker"
+kind = "critic"            # may run commands, never edits
+station = 1
+model = "sonnet"
+tools = ["Read", "Grep", "Glob", "Bash"]

@@ -107,7 +107,7 @@ carries = "change"
   with a `source` page that agent opened.
 - The other engines with a `station` for every role: `fan` (like `fan-out`)
   and `debate` (like `council`) use only `reader` roles with Read and no web
-  tools; `board` only `critic` roles; `tree` (like `chain-of-command`) `critic`
+  tools; `board` only `critic` roles (with a single agent, like `check-up`, its own proof is enough); `tree` (like `chain-of-command`) `critic`
   leads and `worker` roles; `duel` (like `red-vs-blue`) `critic` attackers and a
   `builder`. `fan`, `debate` and `board` runs get no branch.
 - `watch = true` turns the guard on and needs one `reader` role called
