@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .common import FormationError
 from .hosts import UNHOOKED, host, set_host, unhooked
-from .formations import (FINDING_ENGINES, NO_BRANCH_ENGINES, QUOTE_ENGINES, add_watcher, is_custom, limits_of,
+from .formations import (FINDING_ENGINES, NO_BRANCH_ENGINES, QUOTE_ENGINES, WATCHABLE, add_watcher, is_custom, limits_of,
                          load_formation, validate)
 from .planning import (_apply_efforts, _apply_models, assign_names, is_risky, parse_max_rounds, pick_efforts,
                        pick_models, round_cap)
@@ -23,6 +23,7 @@ from .line import app_check_missing, open_findings, piped, track_findings
 from .board import answer_missing
 from .council import decision_missing
 from .crews import review_missing
+from .finds import finds_missing
 from .evidence import claim_file, claim_quote, coverage, coverage_missing, find_read, is_read, quote_in_file
 from .watch import clear_missing
 from .testfiles import locked_tests_changed
@@ -399,7 +400,7 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
         L.append(f"- Files changed: {', '.join(files) if files else 'none recorded'}")
         locked = locked_tests_changed(project, run, None if aid == "main" else aid)
         L.append(f"- Locked test files changed: {', '.join(locked) if locked else 'none'}")
-        if aid in (run.get("parts") or {}) and run.get("engine") == "fan":
+        if aid in (run.get("parts") or {}) and run.get("engine") in ("fan", "sweep"):
             left = coverage(project, run, events)[aid]["unopened"]
             L.append(f"- Its files nobody has opened yet: {', '.join(left[:20]) if left else 'none'}"
                      + (f" and {len(left) - 20} more" if len(left) > 20 else ""))
@@ -616,6 +617,7 @@ def stop_run(project: Path, result: str) -> Path:
         if result == "done":
             events = read_events(project, run["id"])
             missing = (app_check_missing(run, events) or coverage_missing(project, run, events)
+                       or finds_missing(run)
                        or decision_missing(run) or answer_missing(run) or review_missing(run, events)
                        or clear_missing(run, events))
             if missing:
@@ -656,7 +658,7 @@ def switch_run(project: Path, new_name: str, reason: str, picked_by: str) -> str
         problems = validate(f)
         if problems:
             raise FormationError(f"formation '{new_name}' has problems: " + " ".join(problems))
-        watch = bool(old.get("watch")) and (f["engine"] == "board" or f["engine"] not in NO_BRANCH_ENGINES)
+        watch = bool(old.get("watch")) and (f["engine"] in WATCHABLE or f["engine"] not in NO_BRANCH_ENGINES)
         log_event(project, "switch", {"to": new_name, "reason": reason or "", "picked_by": picked_by})
         stop_run(project, "stopped")
         new_id = start_run(project, new_name, old["task"], picked_by, reason, old.get("max_rounds"), None, None,

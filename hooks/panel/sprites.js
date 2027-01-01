@@ -77,6 +77,8 @@ const LOOKS = {
   decider: { body: "#56657f", line: "#28324a", light: "#93a1b8", props: ["wig", "scales"] },
   "team-lead": { body: "#3f9fbf", line: "#1b5469", light: "#8fd0e4", props: ["headband", "flag"] },
   investigator: { body: "#c2a36b", line: "#66502a", light: "#e2cea6", props: ["deerstalker", "glass"] },
+  searcher: { body: "#5f9ea0", line: "#27494b", light: "#a9d3d4", props: ["visor", "glass"] },
+  checker: { body: "#b9a88f", line: "#5e4f38", light: "#e2d6c2", props: ["specs", "checked"] },
   watcher: { body: "#6f7a8c", line: "#333b48", light: "#a9b3c2", props: ["eye", "shield"] },
   red: { body: "#e05252", line: "#7a1f1f", light: "#f29c9c", props: ["horns", "trident"] },
   blue: { body: "#4a6fdc", line: "#213a82", light: "#9db3f2", props: ["helmet", "shield"] },

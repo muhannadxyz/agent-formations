@@ -6,7 +6,7 @@
   var READ_TOOLS = { Read: 1, Grep: 1, Glob: 1, LS: 1 };
   var CHARACTERS = ["spec-writer", "security-review", "code-review", "ux-review", "ui-review", "app-check", "builder", "critic",
                     "judge", "entrant", "worker", "scout", "source-check", "combiner", "advocate", "decider",
-                    "team-lead", "investigator", "watcher", "red", "blue", "reader"];
+                    "team-lead", "investigator", "searcher", "checker", "watcher", "red", "blue", "reader"];
   var JOBS = { builder: "making the change", critic: "checking the fix", judge: "comparing the entries",
                entrant: "building an entry", worker: "doing the task", reader: "reading the code",
                bee: "taking jobs from the queue", "spec-writer": "writing the spec",
@@ -16,15 +16,17 @@
                scout: "searching the web", "source-check": "checking the sources",
                combiner: "joining what the readers found", advocate: "arguing for its option",
                decider: "weighing the options", "team-lead": "leading its area", investigator: "looking for clues",
+               searcher: "searching every file", checker: "testing each find",
                watcher: "checking the work is safe", red: "trying to break it", blue: "closing the holes" };
   // Formations whose agents only read or run commands: no branch, and your files stay as they are.
   var HANDS_OFF = { gather: "scouts can only read the web", fan: "readers can only read files",
-                    debate: "advocates can only read files", board: "investigators can't edit files" };
-  var STATION_ENGINES = { line: 1, gather: 1, fan: 1, debate: 1, tree: 1, board: 1, duel: 1 };
+                    debate: "advocates can only read files", board: "investigators can't edit files",
+                    sweep: "searchers can't edit files" };
+  var STATION_ENGINES = { line: 1, gather: 1, fan: 1, debate: 1, tree: 1, board: 1, duel: 1, sweep: 1 };
   // What a station is called, by the role that works there (the replay page's words, the panel's short ones).
   var STATION_ROLES = { "app-check": ["Try the app", "Try app"], combiner: ["Combine", "Combine"], advocate: ["Argue", "Argue"],
                         decider: ["Decide", "Decide"], "team-lead": ["Plan and review", "Lead"],
-                        investigator: ["Investigate", "Investigate"], red: ["Attack", "Attack"], blue: ["Defend", "Defend"] };
+                        investigator: ["Investigate", "Investigate"], searcher: ["Search", "Search"], checker: ["Join and test", "Test"], red: ["Attack", "Attack"], blue: ["Defend", "Defend"] };
   var CARRIES = { change: "the fix", "proven findings": "problems found", entry: "entries" };
   var SHRINK_WORDS = { "fewer-rounds": "no more rounds", "drop-entry": "dropped an entry",
                        solo: "finishing solo", "fewer-workers": "fewer workers next round", "ask:solo": "asking you before dropping the critic", stop: "stopping here" };
@@ -238,6 +240,13 @@
         case "answered":
           add(i, "ok", [["The answer rests on " + (d.clues || []).join(", ") + ".", null]]);
           return;
+        case "finds":
+          add(i, "info", [[who + " reported " + plural(d.count || 0, "find"), null]], e.agent);
+          return;
+        case "settled":
+          add(i, d.open ? "info" : "ok", [[d.left ? plural(d.left, "find") + " listed as not tested" :
+            who + " gave " + plural(d.count || 0, "outcome") + (d.open ? "; " + plural(d.open, "find") + " still open" : "; every find has one"), null]], e.agent);
+          return;
         case "subagent":
           add(i, "warn", [["A helper outside the formation started (" + str(d.agent_type) + ")", null]]);
           return;
@@ -375,7 +384,7 @@
 
   function verdictOf(st, live) {
     var checkers = ((live && live.agents) || []).filter(function (a) { return a.kind === "critic" || a.kind === "judge"; });
-    if (!checkers.length || (live && (live.engine === "board" || live.engine === "tree" || live.engine === "duel"))) { return null; }
+    if (!checkers.length || (live && (live.engine === "board" || live.engine === "sweep" || live.engine === "tree" || live.engine === "duel"))) { return null; }
     var a = checkers[checkers.length - 1], who = nameOf(live, a.id), state = st.agents[a.id], note = str(st.notes[a.id]);
     if (a.kind === "judge" && /\bNEEDS YOU\b/.test(note)) { return { status: "bad", text: who + ": needs you" + reasonOf(note) }; }
     if (a.kind === "judge" && /\bREADY\b/.test(note)) { return { status: "ok", text: who + ": ready for you to approve" }; }
@@ -399,6 +408,11 @@
   function crewItems(st, live) {
     var out = [], e = live && live.engine;
     if (e === "fan") { out.push({ key: "read", status: st.opened.length ? "ok" : "info", text: plural(st.opened.length, "file") + " opened" }); }
+    if (e === "sweep") {
+      var f = live.finds || {};
+      out.push({ key: "finds", status: f.all && !f.open ? "ok" : "info",
+                 text: f.all ? plural(f.all, "find") + ", " + (f.open ? f.open + " to test" : "all tested or listed") : "No finds yet" });
+    }
     if (e === "debate") {
       out.push(st.choice ? { key: "choice", status: "ok", text: "Decided: " + (st.choice === "none" ? "none of the options" : st.choice) } :
         { key: "choice", status: "info", text: "Not decided yet" });
@@ -423,7 +437,7 @@
 
   function trustItems(st, live) {
     var out = [], t = st.tests, c = st.claims, web = !!live && live.engine === "gather";
-    var quiet = !!live && (live.engine === "fan" || live.engine === "debate" || live.engine === "board");
+    var quiet = !!live && (live.engine === "fan" || live.engine === "debate" || live.engine === "board" || live.engine === "sweep");
     if (web) {
       out.push({ key: "pages", status: st.pages.length ? "ok" : "info",
                  text: st.pages.length ? plural(st.pages.length, "web page") + " opened" : "No web pages opened yet" });

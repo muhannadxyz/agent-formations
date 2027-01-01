@@ -336,6 +336,70 @@ only; nothing goes to the web.
    and what stayed unclear. Say once that the plugin checked that the quotes
    are real, not that the conclusion is right.
 
+## Fan-out merged (engine `sweep`)
+
+```
+main --every file--> searcher-1 ... 3 (at once) --finds--> checker tests each one --> main writes the answer
+```
+
+For finding everything: bugs, holes, wrong lines in the docs. One agent always
+misses some, and each one misses different ones. No branch, no file changes, no
+check commands: skip those steps of SKILL.md. All the files must fit in one
+agent's reading; if not, use `fan-out`. For a quick question, say one agent is
+enough.
+
+1. **What counts.** Before `fm start`, write down what to look for, what
+   doesn't count, and the files. Show the person and get their OK. They can ask
+   for two searchers: less usage, fewer finds.
+2. `fm start fan-out-merged ...`, `fm round 1`. Write
+   `[{"agent": "searcher-1", "task": "start at src/a.py", "files": ["src/"]}, ...]`
+   to a temp file, every searcher with the **same files** and a different file
+   to start at, and run `fm assign <file>`. For a searcher you don't need:
+   `fm agent searcher-3 stopped --note 'not needed'`.
+3. **Searchers, at once** (`formations:critic`, one message). Give each the
+   task in the person's words, the files, where to start, and: "You are a
+   searcher. Go through every file, with Read. Don't look in `.formations/`.
+   End with your finds as the json list from your instructions." Nothing about
+   the others.
+4. **Don't copy their lists.** When a searcher stops, the plugin takes the list
+   from its reply. `fm finds` shows the counts and any problem. If a list wasn't
+   taken, write it to a temp file word for word and run
+   `fm finds add <searcher> <file>`. No hand-off notes are needed here.
+5. **Checker** (`formations:critic`, its model). Don't pass it any finds. Give it
+   the task, what counts, and, with real absolute paths:
+   "You are the checker. Read the finds with
+   `python3 "<plugin root>/scripts/fm.py" --project "<project>" finds read checker`
+   alone on the line (add the page number for the next page). Then:
+   - Join finds only when they have the same cause and the same fix. Not sure:
+     keep them apart.
+   - Test every one, many in one script, file by file. Put each test in its own
+     `try`, so one crash doesn't stop the rest. Print one line per find, from
+     what the test saw, never by hand: `f12 SHOWN` when the problem happens,
+     `f12 NO` when it doesn't. The script must exit 0. Print the line for
+     repeats too. Write the scripts in a temporary folder, not in the project.
+   - `NO` once is not enough: read the code again and test it another way.
+   - Open the file with Read before you quote it.
+   End with one fenced json list and nothing after it, each find in it once:
+   `{"ids": ["f12", "f80"], "outcome": "shown"}` when a test showed it;
+   `{"ids": ["f3"], "outcome": "read", "quote": "..."}` when it can't be run, with
+   lines copied from the file; `{"ids": ["f9"], "outcome": "not-confirmed",
+   "why": "..."}` after two different tests printed `NO`, or with `"quote"` and
+   `"quote_file"` when the documentation says it is meant to work that way. Add
+   `"text"` or `"file": "src/a.py:12"` only to correct a find."
+6. **Look.** `fm finds` shows what the plugin took. It refuses an outcome without
+   its recorded test or quote; such a find stays open. `fm coverage` lists files
+   a searcher didn't open.
+7. **What is left.** `fm round 2`. Send a searcher to the files it missed, then the
+   checker to the open finds (`finds read checker` lists only those), with the
+   problems `fm finds` printed. Still open after that:
+   `fm finds leave --note 'why'`. `fm stop --result done` refuses while a find
+   has no outcome.
+8. **Answer.** `fm finds list` prints every find by outcome, and
+   `fm finds list --json` is for a file the person asked for: make it with a
+   script, don't retype it. Give the shown and read ones as the answer, then
+   **Not confirmed** and **Not tested** with why. Say once that a test shows a
+   problem happens, and that the searchers can still have missed some.
+
 ## Council (engine `debate`)
 
 ```
@@ -797,5 +861,5 @@ Relay: one sub-agent at a time, following the wiring from top to bottom. `line` 
 station by station, the roles of a station together, with the same
 findings, risk check and hand-over to the person. `gather` runs like Scout:
 only `reader` roles, station by station, and every claim needs a `source`.
-`fan`, `debate`, `tree`, `board` and `duel` run like Fan-out, Council, Chain
-of command, Board and Red vs blue. `watch = true` adds the Watcher's steps.
+`fan`, `sweep`, `debate`, `tree`, `board` and `duel` run like Fan-out, Fan-out
+merged, Council, Chain of command, Board and Red vs blue. `watch = true` adds the Watcher's steps.

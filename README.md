@@ -3,7 +3,7 @@
 **Line up your AI coding agents, and make them prove their work.**
 
 Agent Formations is a plugin for Claude Code, Codex, Cursor, Gemini CLI and
-[11 more tools](#installation). It runs your agents in one of 16 formations, from
+[11 more tools](#installation). It runs your agents in one of 17 formations, from
 one worker alone to a full factory line, and checks what they say against the
 commands they really ran.
 
@@ -391,11 +391,15 @@ We have not measured yet whether this gives better code than one agent alone.
 |:---:|:---:|:---:|
 | **Fan-out**<br>Read many files at once, one answer | **Council**<br>Argue the options, write down why | **Chain of command**<br>Database, backend and frontend teams |
 
+| ![Fan-out merged: three searchers each go through every file, a checker joins their finds and tests each one](docs/images/fan-out-merged.svg) |
+|:---:|
+| **Fan-out merged**<br>Search everything three times, test each find |
+
 | ![Board: investigators post clues to one shared board, and the answer rests on confirmed clues](docs/images/board.svg) | ![Watcher: a guard blocks agents from secrets, production and destructive commands](docs/images/watcher.svg) | ![Red vs blue: attackers prove holes and a defender closes them, round after round](docs/images/red-vs-blue.svg) |
 |:---:|:---:|:---:|
 | **Board**<br>Investigators share their clues | **Watcher**<br>A guard you can add to the others | **Red vs blue**<br>Attack, fix, attack again |
 
-Scout, Fan-out, Council, Board and Check-up (one caretaker that lists what needs
+Scout, both Fan-outs, Council, Board and Check-up (one caretaker that lists what needs
 fixing) leave your files alone.
 The others change code.
 
@@ -416,6 +420,7 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 | **Factory line** | 4–8× | ●● | ●●●●● | ●● | Features that need a spec, several reviews and your sign-off | The slowest; risky changes always come back to you |
 | **Scout** | 3–6× | ●●●● | n/a | ●●●● | Questions that need several searches: comparing tools, prices, what changed | Checks that a page says it, not that the page is right |
 | **Fan-out** | 2–4× | ●●●● | n/a | ●● | Questions about many of your own files | Checks that a quote is real, not that the conclusion is right |
+| **Fan-out merged** | 3–4.5× | ●● | ●●●● | ●● | Finding everything in files one agent can read | For finding more, not for saving time; not yet compared with plain Claude |
 | **Council** | 2–4× | ●●● | n/a | ●●●●● | Design choices that are hard to undo | It's advice; you decide |
 | **Chain of command** | 5–10× | ●●● | ●●●● | ●● | Large jobs across many parts | Up to 9 agents, so it always asks first |
 | **Board** | 2–4× | ●●● | ●●●● | ●●● | Finding out why something happens | It finds the cause; the fix is another run |
@@ -449,6 +454,9 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
   reopens the pages. A claim counts only if a scout really opened that page.
 - **Fan-out.** Up to 6 readers share out your files. Each claim needs a quote
   that the plugin finds in the file.
+- **Fan-out merged.** Three searchers each go through every file without seeing
+  each other's finds. A checker joins the lists and tests each find. There is
+  no vote, and the run can't finish until every find has an outcome.
 - **Council.** Advocates each argue for one option, a decider picks, and the
   reasons are written down.
 - **Chain of command.** Two or three team leads (database, backend and

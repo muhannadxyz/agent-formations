@@ -774,7 +774,7 @@ def _outside_single_quotes(cmd: str) -> str:
 
 def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> str | None:
     """Sub-agents may use fm.py only as `fm.py [--project P] queue next <me>`,
-    `... queue done <me> <qN> [--failed] [--note TEXT]`, `... board read <me>` or
+    `... queue done <me> <qN> [--failed] [--note TEXT]`, `... finds read <me> [page]`, `... board read <me>` or
     `... board post <me> <kind> TEXT [--confirms bN] [--fact N]`, alone on the line. Run state is the main session's."""
     if not (isinstance(payload.get("agent_id"), str) and payload.get("agent_id")):
         return None
@@ -785,7 +785,8 @@ def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> s
             f"`python3 <...>/fm.py --project <folder> queue next {me}` or "
             f"`... queue done {me} <task id>` (optionally --failed --note \"why\"), alone on the line. "
             f"An investigator may run `... board read {me}` or `... board post {me} clue 'text'` "
-            "(optionally --confirms b3 --fact 12).")
+            "(optionally --confirms b3 --fact 12). "
+            f"A checker may run `... finds read {me}` (and a page number).")
     known = _mask_known_paths(cmd, project)
     if "'" not in str(project or "") + str(Path(__file__).resolve()):  # a path with a ' in it would hide where quotes end
         known = _outside_single_quotes(known)
@@ -806,6 +807,8 @@ def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> s
     if rest[:2] == ["queue", "next"] and rest[2:] == [me]:
         return None
     if rest == ["board", "read", me]:
+        return None
+    if rest[:3] == ["finds", "read", me] and (len(rest) == 3 or (len(rest) == 4 and re.fullmatch(r"\d{1,3}", rest[3]))):
         return None
     if rest[:3] == ["board", "post", me] and len(rest) in (5, 7, 9) and rest[3] in ("clue", "idea", "dead-end") \
             and not rest[4].startswith("-"):
@@ -1188,6 +1191,8 @@ def post_tool(fm, project: Path, payload: dict) -> None:
             else:
                 out = str(resp or "")
             data["output"] = _tail(out)
+            if run.get("engine") == "sweep":  # the saved output is only its last lines; keep every test result
+                data["tested"] = fm.tested_in(out)
             _bash_duration(fm, project, run, payload, data)
         fm.log_event(project, "tool", data, aid)
 
@@ -1410,7 +1415,8 @@ def other_session(fm, project: Path, payload: dict) -> bool:
 
 
 def subagent_stop(fm, project: Path, payload: dict) -> None:
-    """Mark the run's agent done. Nothing else: no transcript is read. Its slot stays taken until the
+    """Mark the run's agent done. No transcript is read; in a Fan-out merged the json list that ends the
+    agent's last message is kept as its finds or outcomes. Its slot stays taken until the
     main session marks that agent waiting again and starts a new sub-agent for it.
     A real teammate stops every time it goes idle to wait for a message and starts again when one
     comes: its TeammateIdle (see `team_event`) marks it waiting; `fm stop --result done` marks it done.
@@ -1429,6 +1435,7 @@ def subagent_stop(fm, project: Path, payload: dict) -> None:
             if (run.get("unsure") or {}).pop(aid_cc, None) is not None:  # still a guess: see _name_finished
                 run.setdefault("guessed", {})[aid_cc] = run.get("round", 1)
             fm.save_run(project, run)
+            fm.from_reply(project, run, target, payload.get("last_assistant_message"))
 
 
 def team_event(fm, project: Path, payload: dict) -> None:

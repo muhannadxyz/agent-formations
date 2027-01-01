@@ -11,7 +11,7 @@ a formation file. `fm` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fm.py"`.
    (engine `split`), `swarm` (engine `split` with `queue = true`), `team`
    (engine `shared`, `needs = "agent-teams"`), `relay` (engine `steps`) or
    `factory-line` (engine `line`), `scout` (engine `gather`), `fan-out` (engine
-   `fan`), `council` (engine `debate`), `chain-of-command` (engine `tree`),
+   `fan`), `fan-out-merged` (engine `sweep`), `council` (engine `debate`), `chain-of-command` (engine `tree`),
    `board` (engine `board`), `red-vs-blue` (engine `duel`) or `watcher`
    (engine `one` with `watch = true`).
 2. Draft the TOML from the person's words only. Choose a name: lower case
@@ -37,7 +37,7 @@ somewhere outside `.formations/` (which git ignores) and copy it in.
 
 ```toml
 name = "two-critics"
-engine = "loop"          # one | split | steps | loop | copies-judge | shared | line | gather | fan | debate | tree | board | duel
+engine = "loop"          # one | split | steps | loop | copies-judge | shared | line | gather | fan | debate | tree | board | duel | sweep
 summary = "A builder makes the change; two critics check it, one for security."
 done = "all checks pass and no critic reports a proven problem"
 avoid_when = "small, low-risk changes (use solo)"
@@ -107,9 +107,9 @@ carries = "change"
   with a `source` page that agent opened.
 - The other engines with a `station` for every role: `fan` (like `fan-out`)
   and `debate` (like `council`) use only `reader` roles with Read and no web
-  tools; `board` only `critic` roles (with a single agent, like `check-up`, its own proof is enough); `tree` (like `chain-of-command`) `critic`
+  tools; `board` only `critic` roles (with a single agent, like `check-up`, its own proof is enough); `sweep` (like `fan-out-merged`) `critic` searchers at station 1 and a `critic` checker after them; `tree` (like `chain-of-command`) `critic`
   leads and `worker` roles; `duel` (like `red-vs-blue`) `critic` attackers and a
-  `builder`. `fan`, `debate` and `board` runs get no branch.
+  `builder`. `fan`, `sweep`, `debate` and `board` runs get no branch.
 - `watch = true` turns the guard on and needs one `reader` role called
   `watcher`, without a station. It doesn't work with `gather`, `fan` or
   `debate`, which change no files and run no commands. To add it for one run

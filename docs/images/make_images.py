@@ -87,6 +87,8 @@ LOOKS = {
     "decider": ("#56657f", "#28324a", "#93a1b8", ["wig", "scales"]),
     "team-lead": ("#3f9fbf", "#1b5469", "#8fd0e4", ["headband", "flag"]),
     "investigator": ("#c2a36b", "#66502a", "#e2cea6", ["deerstalker", "glass"]),
+    "searcher": ("#5f9ea0", "#27494b", "#a9d3d4", ["visor", "glass"]),
+    "checker": ("#b9a88f", "#5e4f38", "#e2d6c2", ["specs", "checked"]),
     "watcher": ("#6f7a8c", "#333b48", "#a9b3c2", ["eye", "shield"]),
     "red": ("#e05252", "#7a1f1f", "#f29c9c", ["horns", "trident"]),
     "blue": ("#4a6fdc", "#213a82", "#9db3f2", ["helmet", "shield"]),
@@ -384,6 +386,18 @@ def scene_fan_out():
                "and joins them into one answer")
 
 
+def scene_fan_out_merged():
+    s = 3
+    body = []
+    for i in range(3):
+        y = 4 + i * 92
+        body += [character("searcher", 20, y, s), label(56, y + 84, "every file", 13), arrow(100, y + 40, 216, 126 + i * 8)]
+    body += [character("checker", 224, 96, s), label(260, 186, "checker", 13), label(260, 208, "tests each find", 13, 400),
+             arrow(304, 134, 362, 134), character("main", 370, 96, s), label(406, 186, "answer", 13)]
+    return svg(470, 276, body, "Fan-out merged: three searchers each go through every file, a checker joins their finds "
+               "and tests each one")
+
+
 def scene_council():
     s = 3
     body = []
@@ -444,7 +458,7 @@ def main():
              "contest.svg": scene_contest(), "hub.svg": scene_hub(), "team.svg": scene_team(),
              "swarm.svg": scene_swarm(), "factory-line.svg": scene_factory_line(),
              "factory-line-cast.svg": factory_line_cast(),
-             "scout.svg": scene_scout(), "fan-out.svg": scene_fan_out(), "council.svg": scene_council(),
+             "scout.svg": scene_scout(), "fan-out.svg": scene_fan_out(), "fan-out-merged.svg": scene_fan_out_merged(), "council.svg": scene_council(),
              "chain-of-command.svg": scene_chain(), "board.svg": scene_board(), "watcher.svg": scene_watcher(),
              "red-vs-blue.svg": scene_red_blue()}
     for name, text in files.items():

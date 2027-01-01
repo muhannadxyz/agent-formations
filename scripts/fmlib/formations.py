@@ -14,7 +14,7 @@ BUILTIN_DIR = PLUGIN_ROOT / "formations"
 # ---------------------------------------------------------------------------
 
 ENGINES = ("one", "split", "steps", "loop", "copies-judge", "shared", "line", "gather", "fan", "debate", "tree", "board",
-           "duel")
+           "duel", "sweep")
 KINDS = ("builder", "critic", "judge", "reader", "worker")
 WEB_TOOLS = {"WebFetch", "WebSearch"}
 WRITE_TOOLS = {"Edit", "Write", "Bash"}
@@ -41,13 +41,14 @@ BIG_RUN = 8            # a plan with more agents than this asks the person befor
 TASKS_PER_WORKER_MAX = 50
 NEEDS = ("agent-teams",)
 # in these engines roles run station by station; roles at the same station run at once
-STATION_ENGINES = ("line", "gather", "fan", "debate", "tree", "board", "duel")
-NO_BRANCH_ENGINES = ("gather", "fan", "debate", "board")  # they change no files, so a run makes no branch
+STATION_ENGINES = ("line", "gather", "fan", "debate", "tree", "board", "duel", "sweep")
+NO_BRANCH_ENGINES = ("gather", "fan", "debate", "board", "sweep")  # they change no files, so a run makes no branch
+WATCHABLE = ("board", "sweep")               # of those, the ones whose agents run commands, so a guard makes sense
 QUOTE_ENGINES = ("fan", "debate")            # readers of the project: a claim needs a quote from a file they opened
 FINDING_ENGINES = ("line", "tree", "duel")   # proven findings stay open until their command passes
 # the kinds an engine is made of: (kinds it needs, kinds it may have)
 ENGINE_KINDS = {"fan": (("reader",), ("reader",)), "debate": (("reader",), ("reader",)),
-                "board": (("critic",), ("critic",)), "tree": (("critic", "worker"), ("critic", "worker")),
+                "board": (("critic",), ("critic",)), "sweep": (("critic",), ("critic",)), "tree": (("critic", "worker"), ("critic", "worker")),
                 "duel": (("critic", "builder"), ("critic", "builder"))}
 WATCHER = "watcher"                          # the guard's role name; it has no station and stands beside the others
 STATION_MAX = 10
@@ -310,6 +311,8 @@ def _validate_line(f: dict, roles: list, limits: dict) -> list[str]:
                 out.append(f"engine \"{f['engine']}\" needs a role with kind = \"{k}\". Fix: add one.")
     elif not any(r.get("kind") in ("builder", "worker") for r in roles):
         out.append("a line needs a role that builds. Fix: add a role with kind = \"builder\".")
+    if f["engine"] == "sweep" and len(stations) < 2:
+        out.append("engine \"sweep\" needs a checker after its searchers. Fix: add a critic role with station = 2.")
     most = parallel_of(limits)
     for st in stations:
         n = sum(role_copies(r) for r in roles if r.get("station") == st)
@@ -330,7 +333,7 @@ def _validate_watch(f: dict, roles: list) -> list[str]:
         return [f"watch must be true or false, not {f['watch']!r}. Fix: write watch = true, or leave it out."]
     if not f["watch"]:
         return []
-    if f.get("engine") in NO_BRANCH_ENGINES and f.get("engine") != "board":
+    if f.get("engine") in NO_BRANCH_ENGINES and f.get("engine") not in WATCHABLE:
         return [f"watch = true guards files and commands, and engine \"{f['engine']}\" changes no files and runs no "
                 "commands. Fix: remove watch."]
     if not any(is_watcher(r) and r.get("kind") == "reader" and role_copies(r) == 1 for r in roles):
@@ -343,7 +346,7 @@ def add_watcher(f: dict) -> dict:
     """The same formation with the guard on and the watcher role added (`--watch`)."""
     if f.get("watch"):
         return f
-    if f.get("engine") in NO_BRANCH_ENGINES and f.get("engine") != "board":
+    if f.get("engine") in NO_BRANCH_ENGINES and f.get("engine") not in WATCHABLE:
         raise FormationError(f"{f.get('name')} changes no files and runs no commands, so there is nothing to watch. "
                              "Fix: start it without --watch.")
     if any(is_watcher(r) for r in f.get("roles", [])):
