@@ -57,6 +57,14 @@ class TestFile(Sweep):
         fm.assign_parts(self.project, [{"agent": a, "task": "t", "files": ["src/"]} for a in (A, B)])
         self.refused("takes no part", fm.assign_parts, [{"agent": "checker", "task": "t", "files": ["src/"]}])
 
+    def test_an_empty_file_needs_no_opening(self):
+        (self.project / "src" / "__init__.py").write_text("")
+        (self.project / "src" / "full.py").write_text("x = 1\n")
+        self.begin()
+        for c in fm.coverage(self.project).values():
+            self.assertIn("src/full.py", c["unopened"])
+            self.assertNotIn("src/__init__.py", c["unopened"])
+
 
 class TestFinds(Sweep):
     def test_a_bad_item_refuses_the_whole_list(self):

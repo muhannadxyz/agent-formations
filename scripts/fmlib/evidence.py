@@ -90,6 +90,7 @@ def coverage(project: Path, run: dict | None = None, events: list[dict] | None =
     others = set().union(*(v for k, v in opened.items() if k not in parts)) if opened else set()
     if run.get("engine") == "sweep":  # each searcher goes through everything itself
         others = set()
+        everything = [f for f in everything if (Path(project) / f).stat().st_size]  # nothing to read in an empty file
     out = {}
     for aid, part in parts.items():
         mine = {f for f in everything if any(covers(a, f) for a in part["files"])}
