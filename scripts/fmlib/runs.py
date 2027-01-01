@@ -330,12 +330,29 @@ def _keep_earlier(path: Path) -> None:
         _write_atomic(path.with_name(f"{path.stem}.{n}.md"), path.read_text(encoding="utf-8", errors="replace"))
 
 
+def tool_name(run: dict) -> str:
+    return {"codex": "Codex", "hermes": "Hermes"}.get(run.get("tool"), "Claude Code")
+
+
+def id_table(run: dict) -> list[str]:
+    """One line per agent: what it is doing, its own ID and the ID the AI tool gave it."""
+    out = []
+    for a in run["agents"]:
+        if unhooked(run):
+            given = "the AI tool reports no ID"
+        else:
+            ids = tool_ids(run, a["id"])
+            given = f"{tool_name(run)}: " + (ids[-1][0] + ("" if ids[-1][1] else " (a guess)") if ids else "none recorded")
+        out.append(f"{a['label']}: {a['state']} | {full_id(run, a['id'])} | {given}")
+    return out
+
+
 def _id_lines(run: dict, aid: str) -> list[str]:
     """Who this note is about: the agent's own ID, and the ID the AI tool gave it."""
     lines = [f"- Agent ID: {full_id(run, aid)}"]
     if aid == "main":
         return lines
-    tool = {"codex": "Codex", "hermes": "Hermes"}.get(run.get("tool"), "Claude Code")
+    tool = tool_name(run)
     if unhooked(run):
         return [*lines, "- ID from the AI tool: none, this tool does not report one"]
     ids = [cc + ("" if sure else " (a guess: several agents started together)") for cc, sure in tool_ids(run, aid)]

@@ -12,7 +12,7 @@ SYNC = REPO / "scripts" / "sync_panel_model.py"
 MODEL = REPO / "hooks" / "panel" / "model.js"
 FIXTURES = REPO / "tests" / "fixtures" / "panel"
 EXPORTS = sorted(["buildStory", "commandKind", "stateAt", "trustItems", "nowSentence", "scenePlan", "characterOf", "jobOf",
-                  "nameOf", "isSwarm", "plainFormation", "plural", "siteOf", "stationWord", "isWatcher",
+                  "nameOf", "isSwarm", "isGuess", "toolIds", "plainFormation", "plural", "siteOf", "stationWord", "isWatcher",
                   "STATION_ENGINES", "ICONS", "CARRIES"])
 
 
@@ -487,6 +487,72 @@ def svg_text(src):
     return " ".join("".join(t.itertext()) for t in root.iter("{http://www.w3.org/2000/svg}text"))
 
 
+class TestAgentIds(unittest.TestCase):
+    """The panel says which agent is which by ID, and never shows a guessed name as certain."""
+    GUESS = {**MID_RUN, "id": "r1", "agent_map": {"cc-old": "critic", "cc-b": "critic"}, "unsure": {}, "guessed": {"cc-b": 1}}
+
+    NAME = "Bo"
+
+    def row(self, patch, name="critic"):
+        v = view_of("critic-pair", upto=22, live_patch=patch)
+        return v, next(a for a in v["agents"] if a["id"] == name)
+
+    def test_row_has_both_ids(self):
+        _, row = self.row({**self.GUESS, "guessed": {}})
+        self.assertEqual(row["fullId"], "r1/critic")
+        self.assertEqual(row["toolId"], "cc-b")  # the one that works now, not an earlier round's
+        self.assertNotIn("isGuess", row)
+        self.assertEqual(row["name"], self.NAME)
+
+    def test_no_id_from_the_tool(self):
+        _, row = self.row({**self.GUESS, "agent_map": {}})
+        self.assertEqual(row["toolId"], "")
+        self.assertNotIn("isGuess", row)
+
+    def test_a_guess_is_marked_wherever_the_name_shows(self):
+        for patch in (self.GUESS, {**self.GUESS, "guessed": {}, "unsure": {"cc-b": {"seen": []}}}):
+            v, row = self.row(patch)
+            self.assertEqual(row["name"], self.NAME + "?")
+            self.assertTrue(row["isGuess"])
+            self.assertIn(self.NAME + "?", v["now"])
+            self.assertIn(self.NAME + "?", v["band"]["text"])
+            self.assertIn(self.NAME + "?", svg_text(stage_of(v, 380)["source"]))
+
+    def test_card_shows_the_id_without_a_click(self):
+        v, _ = self.row(self.GUESS)
+        critic = cards_of(v, 380)["cards"][1]
+        words = svg_text(critic["source"])
+        self.assertIn("r1/critic", words)
+        self.assertIn("name not confirmed yet", words)
+        self.assertIn("r1/critic", critic["alt"])
+        self.assertIn("name not confirmed yet", critic["alt"])
+        sure, _ = self.row({**self.GUESS, "guessed": {}})
+        self.assertNotIn("not confirmed", cards_of(sure, 380)["cards"][1]["source"])
+        long = {**v, "agents": [{**a, "fullId": "20270101-022648-" + "x" * 60 + "/" + a["id"]} for a in v["agents"]]}
+        self.assertIn("/critic", svg_text(cards_of(long, 240)["cards"][1]["source"]))  # the end tells them apart
+
+    def test_details_show_the_id_from_the_tool(self):
+        v, _ = self.row(self.GUESS)
+        words = svg_text(cards_of(v, 380, open_ids=["critic"])["cards"][1]["source"])
+        self.assertIn("cc-b (a guess)", words)
+
+    def test_details_never_cut_an_id(self):
+        v, _ = self.row(self.GUESS)
+        v["agents"][1].update(fullId="20270101-022648-critic-pair/critic", toolId="a3d6348d3e6de89b2")
+        words = svg_text(cards_of(v, 240, open_ids=["critic"])["cards"][1]["source"]).replace(" ", "")
+        self.assertIn("20270101-022648-critic-pair/criticFrom", words)
+        self.assertIn("a3d6348d3e6de89b2", words)
+
+    def test_big_crowd_keeps_ids_in_the_details(self):
+        v = crowd("swarm", 8, "bee")
+        for a in v["agents"]:
+            a.update(fullId="r1/" + a["id"], toolId="cc-" + a["id"])
+        closed, opened = cards_of(v, 380), cards_of(v, 380, open_ids=["worker-1-0"])
+        self.assertNotIn("r1/worker-1-0", svg_text(closed["agents"]["source"]))
+        self.assertIn("r1/worker-1-0", svg_text(opened["cards"][0]["source"]))
+        self.assertIn("r1/worker-1-0", closed["cards"][0]["alt"])
+
+
 class TestCards(unittest.TestCase):
     FIXTURES = ("critic-pair", "solo", "contest", "hub", "team", "swarm")
 
@@ -584,7 +650,7 @@ class TestCards(unittest.TestCase):
         for width in (300, 560):
             out = cards_of(v, width, open_ids=["builder"], now=v["details"]["builder"]["steps"][-1]["ts"] + 30)
             card, closed = out["cards"]
-            self.assertEqual(closed["height"], 56)
+            self.assertEqual(closed["height"], 70)
             self.assertGreater(card["height"], 150)
             root = ET.fromstring(card["source"])
             ns = "{http://www.w3.org/2000/svg}"

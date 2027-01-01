@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .common import PLUGIN_ROOT, FormationError, path_pattern
-from .store import (_ensure_fdir, _locked, _update_index, _write_atomic, active_id, fdir, is_run_id, js_dump,
+from .store import (_ensure_fdir, _locked, _update_index, _write_atomic, active_id, fdir, is_guess, is_run_id, js_dump,
                     read_events, run_dir, valid_run)
 
 EDIT_TOOL_NAMES = ("Edit", "Write", "NotebookEdit", "MultiEdit")
@@ -238,7 +238,7 @@ def statusline(project: Path) -> str:
              f"round {run.get('round', 1)}/{run.get('round_cap') or (run.get('limits') or {}).get('rounds', '?')}"]
     for a in run["agents"]:
         st = a.get("state", "waiting")
-        parts.append(f"{a.get('label', a.get('id'))} {STATE_ICONS.get(st, '?')} {st}")
+        parts.append(f"{a.get('label', a.get('id'))}{'?' if is_guess(run, a.get('id')) else ''} {STATE_ICONS.get(st, '?')} {st}")
     # run files are data: never let them send terminal control codes to the status line
     return "".join(ch for ch in " · ".join(parts) if ch.isprintable())[:300]
 

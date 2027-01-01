@@ -58,8 +58,23 @@
     for (var k = 0; k < list.length; k++) { if (list[k].id === id) { return list[k]; } }
     return null;
   }
-  // "Ash" stays "Ash"; plain ids read as words: "entrant-a" -> "Entrant A".
+  // The IDs the AI tool gave the sub-agents that worked as this agent, oldest first. Not sure means the
+  // match is still the guess made when several agents started together.
+  function toolIds(live, id) {
+    var map = (live && live.agent_map) || {}, unsure = (live && live.unsure) || {}, guessed = (live && live.guessed) || {};
+    return Object.keys(map).filter(function (k) { return map[k] === id; }).map(function (k) {
+      return { id: k, sure: !(k in unsure || k in guessed) };
+    });
+  }
+  function isGuess(live, id) {
+    var ids = toolIds(live, id);
+    return ids.length > 0 && !ids[ids.length - 1].sure;
+  }
+  // "Ash" stays "Ash"; plain ids read as words: "entrant-a" -> "Entrant A". "Ash?" is a guessed match.
   function nameOf(live, id) {
+    return plainName(live, id) + (isGuess(live, id) ? "?" : "");
+  }
+  function plainName(live, id) {
     if (id === "main") { return "Main session"; }
     if (id === null || id === undefined) { return "The formation"; }
     var a = findAgent(live, id);
@@ -518,4 +533,4 @@
     return { layout: "row", ids: ids };
   }
 
-export { buildStory, commandKind, stateAt, trustItems, nowSentence, scenePlan, characterOf, jobOf, nameOf, isSwarm, plainFormation, plural, siteOf, stationWord, isWatcher, STATION_ENGINES, ICONS, CARRIES };
+export { buildStory, commandKind, stateAt, trustItems, nowSentence, scenePlan, characterOf, jobOf, nameOf, toolIds, isGuess, isSwarm, plainFormation, plural, siteOf, stationWord, isWatcher, STATION_ENGINES, ICONS, CARRIES };
