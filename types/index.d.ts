@@ -4,6 +4,8 @@ export type AgentRow = {
   id: string; name: string; role: string; character: string; letter?: string
   state: AgentState; doing: string; model: string; effort?: string
   station?: number; kind?: string; word?: string
+  // its own ID, the ID the AI tool gave it ("" when none), and whether that match is still a guess
+  fullId: string; toolId: string; isGuess?: true
 }
 export type Chip = { text: string; sub?: string; more?: string; tone: 'ok' | 'bad' | 'warn' | 'plain' }
 export type Layout = 'solo' | 'pair' | 'contest' | 'hub' | 'team' | 'swarm' | 'row' | 'line'

@@ -1,6 +1,6 @@
 // What the agents panel shows for one run, computed from the run's files with the
 // replay page's own functions (model.js), so the panel and the page always agree.
-import { buildStory, commandKind, stateAt, trustItems, nowSentence, scenePlan, characterOf, jobOf, nameOf, isSwarm,
+import { buildStory, commandKind, stateAt, trustItems, nowSentence, scenePlan, characterOf, jobOf, nameOf, toolIds, isGuess, isSwarm,
   plainFormation, siteOf, stationWord, isWatcher, STATION_ENGINES, ICONS, CARRIES } from "./model.js";
 
 const TONES = { ok: "ok", bad: "bad", warn: "warn" };
@@ -249,7 +249,9 @@ function viewOf(live, events) {
     const state = ICONS[st.agents[a.id]] ? st.agents[a.id] : "waiting";
     const character = characterOf(live, a);
     const row = { id: text(a.id), name: nameOf(live, a.id), role: text(a.role), character, state,
-      doing: state === "working" ? doingOf(live, a, st.doing[a.id]) : state, model: text(a.model) };
+      doing: state === "working" ? doingOf(live, a, st.doing[a.id]) : state, model: text(a.model),
+      fullId: text(live.id) + "/" + a.id, toolId: text((toolIds(live, a.id).pop() || {}).id) };
+    if (isGuess(live, a.id)) { row.isGuess = true; }
     if (a.effort) { row.effort = text(a.effort); }
     if (Number.isInteger(a.station) && a.station > 0) { row.station = a.station; row.kind = text(a.kind); row.word = stationWord(live, a.role, a.station, true) || ""; }
     if (character === "entrant") { row.letter = ((/-([a-z0-9])[a-z0-9]*$/i.exec(text(a.id)) || ["", "?"])[1]).toUpperCase(); }

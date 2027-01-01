@@ -216,6 +216,7 @@ test('the terminal gets the same panel as text', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /Bo is running the tests/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^Ash +builder/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^Bo +critic · fable high/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: new RegExp('ID ' + RID + '/critic$') })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^Checks$/ })).toBeDefined()
   const all = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).join('\n')
   expect(all).not.toMatch(/done · done/)

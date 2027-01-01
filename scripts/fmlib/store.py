@@ -436,6 +436,12 @@ def tool_ids(run: dict, aid: str) -> list[tuple[str, bool]]:
     return [(cc, cc not in guesses) for cc, a in (run.get("agent_map") or {}).items() if a == aid]
 
 
+def is_guess(run: dict, aid: str) -> bool:
+    """Is the sub-agent working as this agent still matched only by a guess?"""
+    ids = tool_ids(run, aid)
+    return bool(ids) and not ids[-1][1]
+
+
 def set_agent(project: Path, agent_id: str, state: str, note: str | None = None) -> dict:
     if state not in AGENT_STATES:
         raise FormationError(f"state '{state}' is unknown. Fix: use one of {', '.join(AGENT_STATES)}.")

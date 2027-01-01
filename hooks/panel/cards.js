@@ -30,6 +30,13 @@ export function fit(s, px, size) {
   return chars.length <= max ? chars.join("") : chars.slice(0, Math.max(1, max - 1)).join("") + "…";
 }
 
+// The same, keeping the end: an ID's last part is what tells two agents apart.
+function fitEnd(s, px, size) {
+  const max = Math.max(2, Math.floor(px / (size * 0.56)));
+  const chars = Array.from(String(s || ""));
+  return chars.length <= max ? chars.join("") : "…" + chars.slice(1 - max).join("");
+}
+
 function svg(W, H, body) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${STYLE}${body}</svg>`;
 }
@@ -48,11 +55,14 @@ const STATE = {
 };
 const stateOf = a => STATE[a.state] || STATE.waiting;
 
+const UNCONFIRMED = "name not confirmed yet";
+
 // What an agent is doing, without repeating its state: a working agent's job, else its state in words.
 export function agentLine(a) {
   const st = stateOf(a);
   const doing = String(a.doing || "");
-  const detail = a.state === "working" && doing && doing.toLowerCase() !== a.state ? doing : "";
+  const job = a.state === "working" && doing && doing.toLowerCase() !== a.state ? doing : "";
+  const detail = [a.isGuess ? UNCONFIRMED : "", job].filter(Boolean).join(" · ");
   const model = [a.model, a.effort].filter(x => x && x !== "inherit").join(" ");
   return { word: st.word, tone: st.tone, detail, model, role: a.role && a.role !== String(a.name).toLowerCase() ? a.role : "" };
 }
@@ -110,7 +120,9 @@ function headerSvg(v, W, time) {
   return { source: svg(W, H, body), height: H, alt: `${v.formation}: ${v.now}` };
 }
 
-const CARD_H = 56, LINE_H = 28, BIG = 5, ARROW_W = 16;
+const CARD_H = 70, LINE_H = 28, ARROW_W = 16;
+// Past this many agents each gets one line, and its ID moves into its details.
+export const BIG = 5;
 
 // A small arrow at the right edge: pointing right while closed, down while open.
 function arrowMark(cx, cy, isOpen) {
@@ -146,10 +158,13 @@ function ago(ts, now) {
 }
 
 // What opens under an agent, drawn from `top` with every line starting at `x0`, the name's left edge:
-// its task, its latest steps (newest first, with how long ago) and the files it changed.
-function detailsSvg(d, x0, top, W, now) {
+// its IDs, its task, its latest steps (newest first, with how long ago) and the files it changed.
+function detailsSvg(a, d, x0, top, W, now) {
   const px = W - x0 - 12, label = (y, s) => text(x0, y, s, px, "m", 10.5, ' font-weight="600" letter-spacing=".3"');
   let y = top + 14, out = `<g data-details="1">`;
+  out += label(y, "ID");
+  for (const line of idLines(a).flatMap(s => wrap(s, px, 12, Infinity))) { y += 17; out += text(x0, y, line, px, "s", 12); }
+  y += 26;
   out += label(y, "Task");
   const task = wrap(d && d.task ? d.task : "No task recorded", px, 12, 4);
   for (const line of task) { y += 17; out += text(x0, y, line, px, d && d.task ? "t" : "m", 12); }
@@ -169,6 +184,12 @@ function detailsSvg(d, x0, top, W, now) {
   return { svg: out + "</g>", height: y + 14 - top };
 }
 
+// An agent's own ID, then the one the AI tool gave it.
+export function idLines(a) {
+  return [a.fullId || "No ID recorded",
+    a.toolId ? `From the AI tool: ${a.toolId}${a.isGuess ? " (a guess)" : ""}` : "From the AI tool: none recorded"];
+}
+
 function cardSvg(a, W, isOpen) {
   const L = agentLine(a);
   const x0 = 40, right = W - ARROW_W - 18;
@@ -181,10 +202,11 @@ function cardSvg(a, W, isOpen) {
   out += mark(right + 9, 13, a) + arrowMark(W - 6, 13, isOpen);
   out += `<text x="${x0}" y="34" font-family="${FONT}" font-size="11"><tspan class="${L.tone}">${escapeXml(L.word)}</tspan>` +
     (L.detail ? `<tspan class="s"> · ${escapeXml(fit(L.detail, W - x0 - 60, 11))}</tspan>` : "") + "</text>";
+  if (a.fullId) out += text(x0, 49, "ID " + fitEnd(a.fullId, W - x0 - 20, 10.5), W - x0, "m", 10.5);
   const barW = W - x0;
   const fill = a.state === "done" || a.state === "failed" ? barW : a.state === "working" ? barW * 0.4 : 0;
-  out += `<rect class="k" x="${x0}" y="41" width="${n1(barW)}" height="4" rx="2"/>`;
-  if (fill) out += `<rect class="${L.tone}${a.state === "working" ? " pulse" : ""}" x="${x0}" y="41" width="${n1(fill)}" height="4" rx="2"/>`;
+  out += `<rect class="k" x="${x0}" y="55" width="${n1(barW)}" height="4" rx="2"/>`;
+  if (fill) out += `<rect class="${L.tone}${a.state === "working" ? " pulse" : ""}" x="${x0}" y="55" width="${n1(fill)}" height="4" rx="2"/>`;
   return out + "</g>";
 }
 
@@ -225,10 +247,10 @@ function agentDrawings(v, W, openIds, now) {
     const isOpen = open.has(a.id);
     const top = big ? LINE_H : CARD_H;
     let body = big ? lineSvg(a, W, nameW, isOpen) : cardSvg(a, W, isOpen), H = top;
-    let alt = `${a.name}: ${L.word}${L.detail ? ", " + L.detail : ""}`;
+    let alt = `${a.name}: ${L.word}${L.detail ? ", " + L.detail : ""}${a.fullId ? ", ID " + a.fullId : ""}`;
     if (isOpen) {
       const d = v.details && v.details[a.id];
-      const det = detailsSvg(d, big ? 24 : 40, top, W, now);
+      const det = detailsSvg(a, d, big ? 24 : 40, top, W, now);
       body += det.svg;
       H += det.height;
       if (d) {

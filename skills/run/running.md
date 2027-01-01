@@ -16,6 +16,16 @@ UX and UI reviews working (Fable, Sonnet)" or "Code review done: no proven
 problems". Name each agent by its label and say which model it runs on.
 One line per group, never one per tool call, and nothing else around it.
 
+Say which agent it is by ID too. An agent's own ID is `<id>/<agent>`. In the
+first line of the run say the run id once, then give each agent's part of it:
+"Run 20270101-022648-scout: Scouts 1 to 3 working (Sonnet), IDs scout-1,
+scout-2, scout-3". When a group finishes, run `fm ids` once and add the ID the
+AI tool gave: "Scout 2 done (ID scout-2, Claude Code a3d6348d3e6de89b2)". It
+also answers "which agent is working now?". Where it says "a guess", several
+agents started together and the plugin can't yet tell which is which: write
+"name not confirmed yet" instead of giving the match as certain. Never make up
+an ID: if it says none, leave that part out.
+
 ## Solo (engine `one`)
 
 ```

@@ -277,6 +277,11 @@ def _cmd_records(args) -> int:
     return 0
 
 
+def _cmd_ids(args) -> int:
+    print("\n".join(id_table(load_run(args.project))))
+    return 0
+
+
 def _cmd_statusline(args) -> int:
     line = statusline(find_project_up(args.project))
     if line:
@@ -714,6 +719,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", nargs="?", choices=("list", "clear"), default="list")
     p.add_argument("--yes", action="store_true", help="really delete .formations/runs")
     p.set_defaults(func=_cmd_records)
+
+    p = sub.add_parser("ids", help="each agent's state, its own ID and the ID the AI tool gave it")
+    p.set_defaults(func=_cmd_ids)
 
     p = sub.add_parser("statusline", help="print the one-line status of the active run")
     p.set_defaults(func=_cmd_statusline)
