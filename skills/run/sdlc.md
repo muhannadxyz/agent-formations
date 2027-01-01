@@ -114,3 +114,54 @@ build the wrong thing just as well as the right one.
 
 `fm sdlc ok` then makes the branch `sdlc/<name>`. Every piece is merged there,
 and the person's own branch stays untouched until they merge at the end.
+
+## Step 3: build and test, one piece at a time
+
+For each piece, in order:
+
+1. Be on `sdlc/<name>` (`git switch sdlc/<name>` after a run that wasn't
+   approved), so `approve` merges the run there.
+2. Start the formation the route names, as SKILL.md and running.md say. The
+   task is this piece only, with its `done_when` as the criteria. Add
+   `--risky` on the risky route. The person already approved the criteria and
+   checks, so only ask again if they change.
+3. In the builder's prompt: write the test first and run it to see it fail,
+   then make it pass. Do only this piece. Tests belong to the same change.
+4. When it finishes as done: `fm sdlc attach <run>`. Pass on every `warning:`.
+   If the run failed, show what is open and offer `rework`; don't attach it.
+5. **Stop.** Say what changed in plain words, how many files and lines, what
+   the tests and reviewers proved, and what was not checked. Name the file to
+   read first. They type `/formations:run approve <run>`, or say what to
+   change (`rework`).
+6. `fm sdlc` says what comes next.
+
+The same problem twice, or the plan turning out wrong: stop and offer to go
+back to the plan. Don't patch around it.
+
+## Step 4: security (risky route only)
+
+From `sdlc/<name>`, run `red-vs-blue` on the whole feature. Give it the
+brief's risks as what to protect, and the diff from the base branch as the
+code to attack. Then `fm sdlc attach <run>`. If blue changed anything, **stop**
+for the person's `approve`; if not, the job moves on by itself. Say once that
+this lowers risk and doesn't prove the code is safe.
+
+## Step 5: ship
+
+1. On `sdlc/<name>`, run every check from the brief, each as its own command:
+   `fm sdlc check '<command>'`. A failure is a new piece: `fm sdlc back plan`.
+   A check counts only for the exact code it ran on.
+2. **Let the person try it.** Start the app for them if it can run here, and
+   give at most three things to click or type, each with what they should see.
+   Use made-up data. Nothing to start? Show one real use of it instead. They
+   may skip this; then write "not tried by a person" in the pull request.
+3. `fm sdlc pr` writes the pull request text from the record and prints its
+   path. Fix the wording if needed, but never add a claim that isn't in it.
+4. **Stop.** Show the text, how to undo the change, and ask for their yes to
+   push the branch and open the pull request. Push nothing before that. With
+   no remote or no `gh`, give the commands:
+   `git switch <base>` then `git merge --no-ff sdlc/<name>`.
+5. When they say it is merged, or that they are happy to finish here:
+   `fm sdlc ok`. Never merge for them. Publishing to a live server is theirs
+   too, by whatever way the project does it.
+6. Add a lesson (SKILL.md, "Finishing" step 5) if something cost a round.

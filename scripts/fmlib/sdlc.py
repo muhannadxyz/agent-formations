@@ -9,19 +9,25 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from pathlib import Path
 
 from .common import FormationError
 from .formations import NAME_RE
-from .line import piped
+from .line import ASK_RE, piped
 from .planning import RISKY_RE
-from .store import (_git, _git_out, _locked, _no_links, _now_iso, _write_atomic, fdir, formations_tracked,
-                    is_git_repo, tracked_error)
+from .record import _shell
+from .store import (_git, _git_out, _is_branch, _locked, _no_links, _now_iso, _write_atomic, active_id, fdir,
+                    formations_tracked, is_git_repo, is_run_id, tracked_error, valid_run)
 from .tools import redact
 
 STEPS = ("idea", "plan", "build", "security", "ship")
 ROUTES = {"small": "critic-pair", "normal": "factory-line", "risky": "factory-line"}  # what builds each piece
 ROUTE_WEIGHT = {"small": 0, "normal": 1, "risky": 2}
+# the engines that may build a piece on each route; security always runs as a duel (Red vs blue)
+ROUTE_ENGINES = {"small": ("loop", "steps", "copies-judge", "line"), "normal": ("line",), "risky": ("line",)}
+BIG_PIECE = 400  # changed lines; past this a review gets hard to do well
+LOCK_RE = re.compile(r"(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|[^/]+\.lock|go\.sum)$")
 PIECES_MAX = 12
 TEXT_MAX = 600
 NAME_MAX = 40
@@ -65,6 +71,7 @@ def _job_ok(job, name: str) -> bool:
             and job.get("state") in ("active", "paused", "shipped") and isinstance(job.get("idea"), str)
             and isinstance(job.get("pieces"), list)
             and all(isinstance(p, dict) and isinstance(p.get("title"), str) for p in job["pieces"])
+            and all(p.get("run") is None or is_run_id(p["run"]) for p in [*job["pieces"], job.get("security") or {}])
             and isinstance(job.get("decisions"), list)
             and job.get("route") in (None, *ROUTES)
             and (job.get("branch") is None
@@ -129,7 +136,8 @@ def start_job(project: Path, name: str, idea: str) -> dict:
             raise FormationError(f"there is already a job called {name}. Fix: pick another name, or "
                                  f"`fm.py sdlc resume {name}`.")
         job = {"name": name, "idea": idea, "state": "active", "step": "idea", "started": _now_iso(),
-               "brief": None, "route": None, "route_why": "", "risks": [], "undo": "", "pieces": [],
+               "brief": None, "route": None, "route_why": "", "risks": [], "undo": "", "light": None, "pieces": [],
+               "security": None, "checked": {},
                "base": None, "branch": None, "decisions": []}
         save_job(project, job)
         _set_current(project, name)
@@ -235,14 +243,24 @@ def _decide(job: dict, step: str, choice: str, note: str = "") -> None:
 
 def ok_step(project: Path, note: str = "", lighter: bool = False) -> dict:
     """The person said yes at the current stop: move to the next step."""
+    sync_job(project)
     with _locked(project):
-        job = _active_job(project, "idea", "plan")
+        job = _active_job(project)
         step = job["step"]
+        if step in ("build", "security"):
+            raise FormationError("here the person approves a run, not the step. Fix: `fm.py approve <run>` when they "
+                                 "type it, then `fm.py sdlc`.")
         if step == "idea":
             if not job["brief"]:
                 raise FormationError("there is no brief to approve. Fix: `fm.py sdlc brief --file <file>`, show it to "
                                      "the person, then record their yes.")
             job["step"] = "plan"
+        elif step == "ship":
+            missing = _unchecked(project, job)
+            if missing:
+                raise FormationError(f"not every check has passed on the finished feature: {missing}. "
+                                     "Fix: run each with `fm.py sdlc check '<command>'`.")
+            job["state"] = "shipped"
         else:
             if not any(p["state"] == "open" for p in job["pieces"]):
                 raise FormationError("there is no plan to approve. Fix: `fm.py sdlc plan --file <file>`, show it to "
@@ -271,6 +289,7 @@ def back_to(project: Path, step: str, note: str) -> dict:
         job["step"] = step
         if step == "idea":
             job["brief"] = None
+        job["security"], job["checked"] = None, {}  # both were about the old plan's code
         job["pieces"] = [p for p in job["pieces"] if p.get("state") == "merged"]
         save_job(project, job)
         return job
@@ -298,6 +317,159 @@ def resume_job(project: Path, name: str) -> dict:
         return job
 
 
+# ---------------------------------------------------------------------------
+# Build, security and ship
+# ---------------------------------------------------------------------------
+
+def _open_piece(job: dict) -> dict | None:
+    return next((p for p in job["pieces"] if p["state"] != "merged"), None)
+
+
+def _size(project: Path, base: str, branch: str) -> int:
+    """Lines added and removed on `branch` since it left `base`, without lock files."""
+    total = 0
+    for line in (_git_out(project, "diff", "--numstat", f"{base}...{branch}", "--") or "").splitlines():
+        added, removed, path = line.split("\t", 2)
+        if added.isdigit() and not LOCK_RE.search(path):
+            total += int(added) + int(removed)
+    return total
+
+
+def attach_run(project: Path, rid: str) -> tuple[dict, list[str]]:
+    """Tie a finished run to the piece it built, or to the security step. Returns the job and any warnings."""
+    sync_job(project)
+    with _locked(project):
+        job = _active_job(project, "build", "security")
+        run = valid_run(project, rid)
+        if run is None:
+            raise FormationError(f"there is no run {str(rid)[:80]}. Fix: see `fm.py records`.")
+        if run.get("state") == "active":
+            raise FormationError(f"run {rid} is still running. Fix: finish it first.")
+        approved = (run.get("decision") or {}).get("choice") == "approved"
+        if run.get("state") != "done" and not approved:
+            raise FormationError(f"run {rid} finished as {run.get('state')}, not done. Fix: send it back with "
+                                 f"`fm.py rework {rid}`, or hand what is open to the person.")
+        if run.get("base_branch") != job["branch"] or not run.get("branch") or not _is_branch(run["branch"]):
+            raise FormationError(f"run {rid} was not started from {job['branch']}, so approving it would not add it to "
+                                 f"this feature. Fix: `git switch {job['branch']}`, then start the run again.")
+        if any(x.get("run") == rid for x in [*job["pieces"], job.get("security") or {}]):
+            raise FormationError(f"run {rid} is already part of this job. Fix: see `fm.py sdlc`.")
+        warnings = []
+        if job["step"] == "security":
+            if run.get("engine") != "duel":
+                raise FormationError("the security step runs as Red vs blue. Fix: `fm.py start red-vs-blue ...` from "
+                                     f"{job['branch']}.")
+            job["security"] = {"run": rid, "state": "built"}
+        else:
+            if run.get("engine") not in ROUTE_ENGINES[job["route"]]:
+                raise FormationError(f"{run.get('formation')} is too light for the {job['route']} route. Fix: build the "
+                                     f"piece with {ROUTES[job['route']]}, or go back to the plan and change the route.")
+            p = _open_piece(job)
+            p.update(run=rid, state="built", lines=None if approved else _size(project, job["branch"], run["branch"]))
+            if (p["lines"] or 0) > BIG_PIECE:
+                warnings.append(f"this piece changes {p['lines']} lines, which is hard to review well. Offer to split it, "
+                                "or walk the person through it file by file.")
+            files = (_git_out(project, "diff", "--name-only", f"{job['branch']}...{run['branch']}", "--") or "").splitlines()
+            hits = [f for f in files if RISKY_RE.search(f) or ASK_RE["migrations"].search(f)]
+            if hits and job["route"] != "risky":
+                warnings.append(f"this touched risky files ({', '.join(hits[:5])}), but the route is {job['route']}. "
+                                "Ask the person whether to go back to the plan and take the risky route.")
+        save_job(project, job)
+    return sync_job(project), warnings
+
+
+def sync_job(project: Path) -> dict:
+    """Bring the job in line with what the person decided on its runs (approve, rework, reject)."""
+    job = load_job(project)
+    if job["state"] != "active" or job["step"] not in ("build", "security"):
+        return job
+    with _locked(project):
+        before = json.dumps(job)
+        for x in [*job["pieces"], *([job["security"]] if job.get("security") else [])]:
+            if x.get("state") != "built":
+                continue
+            run = valid_run(project, x["run"]) or {}
+            choice = (run.get("decision") or {}).get("choice")
+            if choice == "approved" or (x is job.get("security") and _adds_nothing(project, job, run)):
+                x["state"] = "merged"
+            elif choice in ("rework", "rejected"):
+                x["run"], x["state"] = None, "open"
+        if job["step"] == "build" and not _open_piece(job):
+            job["step"] = "security" if job["route"] == "risky" else "ship"
+        if job["step"] == "security" and (job.get("security") or {}).get("state") == "merged":
+            job["step"] = "ship"
+        if json.dumps(job) != before:
+            save_job(project, job)
+    return job
+
+
+def _adds_nothing(project: Path, job: dict, run: dict) -> bool:
+    """The attacks found nothing to fix, so there is nothing to approve."""
+    if run.get("state") != "done" or not _is_branch(run.get("branch")) or not run.get("branch"):
+        return False
+    r = _git(project, "diff", "--quiet", f"{job['branch']}...{run['branch']}", "--")
+    return r is not None and r.returncode == 0
+
+
+def _feature_commit(project: Path, job: dict) -> str:
+    """The feature branch's commit, when it is checked out with nothing uncommitted."""
+    if _git_out(project, "branch", "--show-current") != job["branch"]:
+        raise FormationError(f"the project is not on {job['branch']}. Fix: `git switch {job['branch']}`.")
+    if _git_out(project, "status", "--porcelain", "--untracked-files=no"):
+        raise FormationError("there are uncommitted changes, so the checks would not test what ships. "
+                             "Fix: put them through a piece, or stash them.")
+    return _git_out(project, "rev-parse", "HEAD") or ""
+
+
+def run_check(project: Path, command: str) -> int:
+    """Run one of the brief's check commands on the finished feature and remember how it ended."""
+    job = sync_job(project)
+    job = _active_job(project, "ship")
+    if active_id(project):
+        raise FormationError("a formation is still running. Fix: finish or stop it first.")
+    if command not in job["brief"]["checks"]:
+        raise FormationError("that is not one of the checks the person agreed to. Fix: use one of: "
+                             + "; ".join(job["brief"]["checks"]))
+    commit = _feature_commit(project, job)
+    code = subprocess.run([_shell(), "-c", command], cwd=project, stdin=subprocess.DEVNULL).returncode
+    with _locked(project):
+        job = _active_job(project, "ship")
+        job["checked"][command] = {"exit": code, "commit": commit}
+        save_job(project, job)
+    return code
+
+
+def _unchecked(project: Path, job: dict) -> str:
+    """The checks that have not passed on the feature branch's present commit."""
+    now = _git_out(project, "rev-parse", "--verify", "--quiet", f"refs/heads/{job['branch']}")
+    return "; ".join(c for c in job["brief"]["checks"]
+                     if (job["checked"].get(c) or {}).get("exit") != 0 or job["checked"][c].get("commit") != now)
+
+
+def pull_request(project: Path) -> Path:
+    """The pull request text, written from the record rather than from memory."""
+    sync_job(project)
+    with _locked(project):
+        job = _active_job(project, "ship")
+        missing = _unchecked(project, job)
+        if missing:
+            raise FormationError(f"not every check has passed on the finished feature: {missing}. "
+                                 "Fix: run each with `fm.py sdlc check '<command>'`.")
+        b = job["brief"]
+        out = ["## What and why", "", f"{b['problem']} (for {b['for']}).", "", *[f"- {x}" for x in b["does"]], "",
+               "Not included:", "", *[f"- {x}" for x in b["wont"]], "", "## Pieces", "",
+               *[f"{n}. {p['title']}: {p['does']}" for n, p in enumerate(job["pieces"], 1)], "", "## Checks", "",
+               *[f"- `{c}` passed" for c in b["checks"]]]
+        if job["security"]:
+            out.append("- Red vs blue: every proven hole was closed. This lowers risk; it doesn't prove the code is safe")
+        elif job["light"]:
+            out.append(f"- No security attack was run: {job['light']}. The person agreed to this route")
+        out += ["", "## Risks", "", *[f"- {x}" for x in job["risks"]], "", "## How to undo it", "", job["undo"], ""]
+        path = _dir(project) / f"{job['name']}-pull-request.md"
+        _write_atomic(path, "\n".join(out))
+        return path
+
+
 def next_line(job: dict) -> str:
     """What happens next, in one line."""
     if job["state"] == "paused":
@@ -309,7 +481,17 @@ def next_line(job: dict) -> str:
     if job["step"] == "plan":
         return ("the person reads the plan and says yes or what to change"
                 if any(p["state"] == "open" for p in job["pieces"]) else "write the plan")
-    return f"the {job['step']} step"
+    if job["step"] == "build":
+        p = _open_piece(job)
+        n = job["pieces"].index(p) + 1
+        if p["state"] == "built":
+            return f"the person reviews piece {n} and types `/formations:run approve {p['run']}`, or sends it back"
+        return f"build piece {n} ({p['title']}) with {ROUTES[job['route']]}, started from {job['branch']}"
+    if job["step"] == "security":
+        if (job.get("security") or {}).get("state") == "built":
+            return f"the person reviews the fixes and types `/formations:run approve {job['security']['run']}`"
+        return f"attack the whole feature with red-vs-blue, started from {job['branch']}"
+    return "run every check on the finished feature, then the person tries it and merges"
 
 
 def format_job(job: dict) -> str:
@@ -329,5 +511,5 @@ def format_job(job: dict) -> str:
     return "\n".join(out)
 
 
-__all__ = ["ROUTES", "back_to", "format_job", "list_jobs", "load_job", "next_line", "ok_step", "pause_job", "resume_job",
-           "risk_words", "set_brief", "set_plan", "start_job"]
+__all__ = ["ROUTES", "attach_run", "back_to", "format_job", "list_jobs", "load_job", "next_line", "ok_step", "pause_job",
+           "pull_request", "resume_job", "risk_words", "run_check", "set_brief", "set_plan", "start_job", "sync_job"]
