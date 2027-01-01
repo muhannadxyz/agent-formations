@@ -10,19 +10,20 @@ from datetime import datetime
 from pathlib import Path
 
 from .common import FormationError
-from .hosts import UNHOOKED, host, set_host
-from .formations import (FINDING_ENGINES, NO_BRANCH_ENGINES, QUOTE_ENGINES, add_watcher, is_custom, limits_of,
+from .hosts import UNHOOKED, host, set_host, unhooked
+from .formations import (FINDING_ENGINES, NO_BRANCH_ENGINES, QUOTE_ENGINES, WATCHABLE, add_watcher, is_custom, limits_of,
                          load_formation, validate)
 from .planning import (_apply_efforts, _apply_models, assign_names, is_risky, parse_max_rounds, pick_efforts,
                        pick_models, round_cap)
 from .store import (_git_out, _is_branch, _is_commit, _locked, _now_iso, _prepare_branch, _update_index,
-                    _write_atomic, active_id, clear_active, clear_stale_active, fdir, find_agent, formations_tracked,
+                    _write_atomic, active_id, clear_active, clear_stale_active, fdir, find_agent, formations_tracked, full_id,
                     get_mode, is_git_repo, is_run_id, is_under, load_run, log_event, read_events, run_dir, save_run,
-                    tracked_error)
+                    tool_ids, tracked_error)
 from .line import app_check_missing, open_findings, piped, track_findings
 from .board import answer_missing
 from .council import decision_missing
 from .crews import review_missing
+from .finds import finds_missing
 from .evidence import claim_file, claim_quote, coverage, coverage_missing, find_read, is_read, quote_in_file
 from .watch import clear_missing
 from .testfiles import locked_tests_changed
@@ -330,6 +331,35 @@ def _keep_earlier(path: Path) -> None:
         _write_atomic(path.with_name(f"{path.stem}.{n}.md"), path.read_text(encoding="utf-8", errors="replace"))
 
 
+def tool_name(run: dict) -> str:
+    return {"codex": "Codex", "hermes": "Hermes"}.get(run.get("tool"), "Claude Code")
+
+
+def id_table(run: dict) -> list[str]:
+    """One line per agent: what it is doing, its own ID and the ID the AI tool gave it."""
+    out = []
+    for a in run["agents"]:
+        if unhooked(run):
+            given = "the AI tool reports no ID"
+        else:
+            ids = tool_ids(run, a["id"])
+            given = f"{tool_name(run)}: " + (ids[-1][0] + ("" if ids[-1][1] else " (a guess)") if ids else "none recorded")
+        out.append(f"{a['label']}: {a['state']} | {full_id(run, a['id'])} | {given}")
+    return out
+
+
+def _id_lines(run: dict, aid: str) -> list[str]:
+    """Who this note is about: the agent's own ID, and the ID the AI tool gave it."""
+    lines = [f"- Agent ID: {full_id(run, aid)}"]
+    if aid == "main":
+        return lines
+    tool = tool_name(run)
+    if unhooked(run):
+        return [*lines, "- ID from the AI tool: none, this tool does not report one"]
+    ids = [cc + ("" if sure else " (a guess: several agents started together)") for cc, sure in tool_ids(run, aid)]
+    return [*lines, f"- ID from {tool}: {', '.join(ids) if ids else 'none recorded'}"]
+
+
 def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
     """Write handoff-<agent>.md: FACTS from events, the agent's CLAIMS, VERIFICATION."""
     claims = _check_claims(claims)
@@ -360,6 +390,7 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
         L = [f"# Hand-off note: {label}", "",
              f"Run {run['id']} ({run['formation']}), task: {run['task']}", "",
              "## FACTS", "", "Written from recorded events; the agent did not write this part.", "",
+             *_id_lines(run, aid),
              f"- Branch: {branch or ('none (this run makes no branch)' if is_git_repo(project) else 'none (not a git repo)')}"
              + (" (its own copy)" if wt else ""),
              f"- Start commit: {start or 'none'}",
@@ -369,7 +400,7 @@ def write_handoff(project: Path, agent: str, claims: list[dict]) -> Path:
         L.append(f"- Files changed: {', '.join(files) if files else 'none recorded'}")
         locked = locked_tests_changed(project, run, None if aid == "main" else aid)
         L.append(f"- Locked test files changed: {', '.join(locked) if locked else 'none'}")
-        if aid in (run.get("parts") or {}) and run.get("engine") == "fan":
+        if aid in (run.get("parts") or {}) and run.get("engine") in ("fan", "sweep"):
             left = coverage(project, run, events)[aid]["unopened"]
             L.append(f"- Its files nobody has opened yet: {', '.join(left[:20]) if left else 'none'}"
                      + (f" and {len(left) - 20} more" if len(left) > 20 else ""))
@@ -586,6 +617,7 @@ def stop_run(project: Path, result: str) -> Path:
         if result == "done":
             events = read_events(project, run["id"])
             missing = (app_check_missing(run, events) or coverage_missing(project, run, events)
+                       or finds_missing(run)
                        or decision_missing(run) or answer_missing(run) or review_missing(run, events)
                        or clear_missing(run, events))
             if missing:
@@ -626,7 +658,7 @@ def switch_run(project: Path, new_name: str, reason: str, picked_by: str) -> str
         problems = validate(f)
         if problems:
             raise FormationError(f"formation '{new_name}' has problems: " + " ".join(problems))
-        watch = bool(old.get("watch")) and (f["engine"] == "board" or f["engine"] not in NO_BRANCH_ENGINES)
+        watch = bool(old.get("watch")) and (f["engine"] in WATCHABLE or f["engine"] not in NO_BRANCH_ENGINES)
         log_event(project, "switch", {"to": new_name, "reason": reason or "", "picked_by": picked_by})
         stop_run(project, "stopped")
         new_id = start_run(project, new_name, old["task"], picked_by, reason, old.get("max_rounds"), None, None,

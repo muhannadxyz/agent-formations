@@ -80,8 +80,8 @@ def _writers(run: dict) -> list[str]:
 
 
 def _part_takers(run: dict) -> list[str]:
-    """Who gets a part: the agents that change files; in a Fan-out its readers; in a Chain of command the leads too."""
-    if run.get("engine") == "fan":
+    """Who gets a part: the agents that change files; in a Fan-out its readers or searchers; in a Chain of command the leads too."""
+    if run.get("engine") in ("fan", "sweep"):
         return [a["id"] for a in run["agents"] if a.get("station") == 1]
     if run.get("engine") == "tree":
         return [a["id"] for a in run["agents"] if a.get("kind") in ("critic", "worker")]
@@ -180,7 +180,7 @@ def assign_parts(project: Path, parts) -> dict:
             elif run.get("engine") == "tree" and p.get("team") is not None:
                 out[aid]["team"] = _team_name(p["team"], k, aid)
         ids = list(out)
-        for i, a in enumerate(ids):
+        for i, a in enumerate(ids if run.get("engine") != "sweep" else []):  # searchers all read the same files
             for b in ids[i + 1:]:
                 if run.get("engine") == "tree" and kinds[a] != kinds[b]:
                     continue

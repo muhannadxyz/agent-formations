@@ -2,7 +2,8 @@
 
 An investigator posts through `fm.py board post`, the only fm.py command besides `board read` that the hook
 lets it run. A clue or a dead end takes a recorded step of its agent (a command it ran or a file it opened) as
-its proof: the one it names with `--fact`, or else its latest; an idea needs none. The answer may rest only on clues another investigator confirmed.
+its proof: the one it names with `--fact`, or else its latest; an idea needs none. The answer may rest only on clues another investigator confirmed, unless the
+formation has just one agent (Check-up): then the clue's own recorded proof has to do.
 """
 from __future__ import annotations
 
@@ -116,26 +117,30 @@ def format_board(run: dict) -> str:
 
 
 def board_answer(project: Path, clues: list[str], text: str) -> Path:
-    """The main session's answer: which clues it rests on. Each must be confirmed by a second investigator."""
+    """The main session's answer: which clues it rests on. Each must be confirmed by a second investigator,
+    when the formation has one."""
     if not str(text or "").strip():
         raise FormationError("the answer is empty. Fix: write it to the text file first.")
     with _locked(project):
         run = load_run(project)
         board = {p["id"]: p for p in _board(run)}
+        alone = len([a for a in run["agents"] if a["id"] != "watcher"]) == 1
         if not clues:
             raise FormationError("say which clues the answer rests on. Fix: `--clues b2,b5`.")
         for c in clues:
             p = board.get(c)
             if p is None or p["kind"] != "clue":
                 raise FormationError(f"{c} is not a clue on the board. Fix: use ids from `fm.py board read`.")
-            if not p["confirmed_by"] and not p["confirms"]:
+            if not alone and not p["confirmed_by"] and not p["confirms"]:
                 raise FormationError(f"{c} was seen by {p['agent']} only. Fix: ask another investigator to check it "
                                      f"with its own command and post with --confirms {c}, or leave it out.")
         run["answer"] = {"text": str(text).strip(), "clues": clues}
         lines = [f"# Answer (run {run['id']})", "", redact(str(text).strip()), "", "## Clues it rests on", ""]
         for c in clues:
             p = board[c]
-            seen = [p["agent"], *p["confirmed_by"]] if p["confirmed_by"] else [p["agent"], board[p["confirms"]]["agent"]]
+            seen = [p["agent"], *p["confirmed_by"]]
+            if not p["confirmed_by"] and p["confirms"]:
+                seen.append(board[p["confirms"]]["agent"])
             lines.append(f"- {c}: {p['text']} (seen by {', '.join(seen)}; {p['proof']})")
         path = run_dir(project, run["id"]) / "answer.md"
         _write_atomic(path, "\n".join(lines) + "\n")

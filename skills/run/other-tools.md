@@ -54,7 +54,7 @@ gets done, but the critic is no longer a fresh pair of eyes. In Pi, first offer
   any other way counts as not run. Write a single quote inside the command as
   `'\''`. Nothing stops you from breaking a rule here, so keep to them: change
   only files that are yours, and never a test that existed before."
-- `reader` agents, and anyone who quotes a file, open files with
+- `reader` agents, Fan-out merged's searchers, and anyone who quotes a file, open files with
   `fm run <id> 'cat <file>'`, so the plugin can confirm the quote.
 - An agent with its own copy of the project: give the full path of its folder
   and add "Work only in that folder, and start every command there."
@@ -70,6 +70,9 @@ gets done, but the critic is no longer a fresh pair of eyes. In Pi, first offer
 - Take the event numbers for its claims from `fm events --agent <id>`. No events
   means it didn't use `fm run`: its claims stay unsupported. Run the checks
   yourself with `fm run main`, and tell the next agent again.
+- Fan-out merged: the plugin can't take the lists from the replies here. Write
+  each one to a temp file word for word and run `fm finds add <searcher> <file>`,
+  or `fm finds settle checker <file>`.
 - Look at `git status --short`. Undo a change to a file that wasn't that
   agent's, or to an existing test, and tell the person.
 

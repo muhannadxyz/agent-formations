@@ -424,6 +424,24 @@ def find_agent(run: dict, who: str) -> dict:
                          f"Fix: use one of {', '.join(a['id'] for a in run['agents'])}.")
 
 
+def full_id(run: dict, aid: str) -> str:
+    """An agent's own ID: no other agent in any run of the project has it."""
+    return f"{run['id']}/{aid}"
+
+
+def tool_ids(run: dict, aid: str) -> list[tuple[str, bool]]:
+    """(the ID the AI tool gave it, sure) for every sub-agent that worked as this agent, oldest first.
+    A new round can start a new sub-agent. Not sure means it was matched by a guess at start-up."""
+    guesses = {**(run.get("unsure") or {}), **(run.get("guessed") or {})}
+    return [(cc, cc not in guesses) for cc, a in (run.get("agent_map") or {}).items() if a == aid]
+
+
+def is_guess(run: dict, aid: str) -> bool:
+    """Is the sub-agent working as this agent still matched only by a guess?"""
+    ids = tool_ids(run, aid)
+    return bool(ids) and not ids[-1][1]
+
+
 def set_agent(project: Path, agent_id: str, state: str, note: str | None = None) -> dict:
     if state not in AGENT_STATES:
         raise FormationError(f"state '{state}' is unknown. Fix: use one of {', '.join(AGENT_STATES)}.")

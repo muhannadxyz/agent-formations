@@ -13,6 +13,7 @@ State lives only under `<project>/.formations/`:
     .formations/.gitignore          "*"
     .formations/active              id of the active run (absent = no run)
     .formations/settings.json       {"mode": "suggest"}
+    .formations/sdlc/<name>.json    an AI SDLC job: its step, plan and the person's OKs
     .formations/formations/*.toml   custom formations
     .formations/runs/index.js       window.FORMATION_RUNS = [...]
     .formations/runs/<id>/run.json  current state of the run
@@ -61,10 +62,12 @@ from fmlib.line import *  # noqa: E402,F401,F403
 from fmlib.lessons import *  # noqa: E402,F401,F403
 from fmlib.sources import *  # noqa: E402,F401,F403
 from fmlib.evidence import *  # noqa: E402,F401,F403
+from fmlib.finds import *  # noqa: E402,F401,F403
 from fmlib.council import *  # noqa: E402,F401,F403
 from fmlib.board import *  # noqa: E402,F401,F403
 from fmlib.crews import *  # noqa: E402,F401,F403
 from fmlib.watch import *  # noqa: E402,F401,F403
+from fmlib.sdlc import *  # noqa: E402,F401,F403
 from fmlib.common import FormationError  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -275,6 +278,11 @@ def _cmd_records(args) -> int:
     return 0
 
 
+def _cmd_ids(args) -> int:
+    print("\n".join(id_table(load_run(args.project))))
+    return 0
+
+
 def _cmd_statusline(args) -> int:
     line = statusline(find_project_up(args.project))
     if line:
@@ -354,7 +362,7 @@ def _cmd_coverage(args) -> int:
         print(f"left out: {skip_files(args.project, args.path, args.note)}")
         return 0
     run = load_run(args.project)
-    if run.get("engine") != "fan":
+    if run.get("engine") not in ("fan", "sweep"):
         raise FormationError("only Fan-out tracks which files were opened. Fix: start one with `fm.py start fan-out`.")
     cov = coverage(args.project, run)
     if not cov:
@@ -376,6 +384,35 @@ def _cmd_options(args) -> int:
 
 def _cmd_decide(args) -> int:
     print(decide(args.project, load_json_file(args.file, "decision")))
+    return 0
+
+
+def _cmd_finds(args) -> int:
+    if args.action in ("add", "settle", "read") and not args.agent:
+        raise FormationError(f"say which agent. Fix: `fm.py finds {args.action} <agent> ...`.")
+    if args.action in ("add", "settle"):
+        if not args.arg:
+            raise FormationError(f"say which file holds the list. Fix: `fm.py finds {args.action} {args.agent} <file>`.")
+        items = load_json_file(args.arg, "finds")
+        if args.action == "add":
+            print(f"{len(finds_add(args.project, args.agent, items))} find(s) added")
+            return 0
+        new, problems = finds_settle(args.project, args.agent, items)
+        print("\n".join([f"{len(new)} outcome(s) taken", *[f"refused: {p}" for p in problems]]))
+        return 1 if problems else 0
+    if args.action == "leave":
+        print(f"{finds_leave(args.project, args.note)} find(s) listed as not tested")
+        return 0
+    run = load_run(args.project)
+    if args.action == "read":
+        if args.arg and not args.arg.isdigit():
+            raise FormationError("the page is a number. Fix: `fm.py finds read checker 2`.")
+        print(read_page(args.project, run, args.agent, int(args.arg or 1)))
+    elif args.action == "list":
+        book = load_finds(args.project, run)
+        print(json.dumps(book["entries"], indent=1) if args.json else format_finds(book))
+    else:
+        print(finds_status(run))
     return 0
 
 
@@ -545,6 +582,63 @@ def _cmd_rework(args) -> int:
     return 0
 
 
+def _need_file(args, what: str) -> str:
+    if not args.file:
+        raise FormationError(f"say which file holds {what}. Fix: add --file <file>.")
+    return args.file
+
+
+def _cmd_sdlc(args) -> int:
+    act, project = args.action, args.project
+    if act == "list":
+        for j in list_jobs(project):
+            print(f"{j['name']:<24} {j['state']:<8} {j['step']:<9} {j['idea'][:80]}")
+        return 0
+    if act in ("start", "resume") and not args.arg:
+        raise FormationError(f"say which job. Fix: `fm.py sdlc {act} <name>`.")
+    if act != "start":
+        load_job(project, args.arg if act == "resume" else None)  # a clear error before anything else
+    if act == "start":
+        args.idea, args.idea_file = None, _need_file(args, "the idea")
+        job = start_job(project, args.arg, _text_arg(args, "idea"))
+    elif act == "brief":
+        job = set_brief(project, load_json_file(_need_file(args, "the brief"), "brief"))
+    elif act == "plan":
+        job, light = set_plan(project, load_json_file(_need_file(args, "the plan"), "plan"), args.planner)
+        if light:
+            print(f"warning: this looks like risky work: {light}. Use the risky route, or ask the person.",
+                  file=sys.stderr)
+    elif act == "ok":
+        job = ok_step(project, _text_arg(args, "note"), args.lighter)
+    elif act == "back":
+        if not args.arg:
+            raise FormationError("say which step. Fix: `fm.py sdlc back plan --note-file <file>`.")
+        job = back_to(project, args.arg, _text_arg(args, "note"))
+    elif act == "pause":
+        job = pause_job(project)
+    elif act == "resume":
+        job = resume_job(project, args.arg)
+    elif act == "attach":
+        if not args.arg:
+            raise FormationError("say which run. Fix: `fm.py sdlc attach <run>`.")
+        job, warnings = attach_run(project, args.arg)
+        for w in warnings:
+            print(f"warning: {w}", file=sys.stderr)
+    elif act == "check":
+        if not args.arg:
+            raise FormationError("say which check. Fix: `fm.py sdlc check '<command>'`.")
+        code = run_check(project, args.arg)
+        print(f"{'passed' if code == 0 else 'FAILED'} (exit {code}): {args.arg}")
+        return 1 if code else 0
+    elif act == "pr":
+        print(pull_request(project))
+        return 0
+    else:
+        job = sync_job(project)
+    print(format_job(job, running(project, job)))
+    return 0
+
+
 def _cmd_deadlines(args) -> int:
     soft, hard = stop_deadlines(args.project)
     print(f"soft {soft} hard {hard}")
@@ -656,6 +750,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--yes", action="store_true", help="really delete .formations/runs")
     p.set_defaults(func=_cmd_records)
 
+    p = sub.add_parser("ids", help="each agent's state, its own ID and the ID the AI tool gave it")
+    p.set_defaults(func=_cmd_ids)
+
     p = sub.add_parser("statusline", help="print the one-line status of the active run")
     p.set_defaults(func=_cmd_statusline)
 
@@ -690,6 +787,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("path", nargs="?", help="skip: file, or folder ending in /")
     p.add_argument("--note", help="skip: why")
     p.set_defaults(func=_cmd_coverage)
+
+    p = sub.add_parser("finds", help="Fan-out merged: what the searchers found and the outcome of each find")
+    p.add_argument("action", nargs="?", choices=("status", "list", "read", "add", "settle", "leave"), default="status")
+    p.add_argument("agent", nargs="?", help="the searcher (add) or the checker (read, settle)")
+    p.add_argument("arg", nargs="?", help="a JSON file (add, settle) or the page (read)")
+    p.add_argument("--json", action="store_true", help="list: the finds with an outcome, as JSON")
+    p.add_argument("--note", help="leave: why the rest was not tested")
+    p.set_defaults(func=_cmd_finds)
 
     p = sub.add_parser("options", help="Council: give each advocate the option it argues for")
     p.add_argument("file", help='JSON file: [{"agent": "advocate-a", "option": "..."}]')
@@ -752,6 +857,21 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--note", help="what to change, as text")
     g.add_argument("--note-file", metavar="PATH", help="read the note from this UTF-8 text file")
     p.set_defaults(func=_cmd_rework)
+
+    p = sub.add_parser("sdlc", help="AI SDLC: take one idea from brief to shipped, with the person's OK at each step")
+    p.add_argument("action", nargs="?", default="status",
+                   choices=("status", "start", "brief", "plan", "ok", "back", "pause", "resume", "list",
+                            "attach", "check", "pr"))
+    p.add_argument("arg", nargs="?", help="start, resume: the job's name; back: idea or plan; attach: a run id; "
+                                          "check: one of the agreed check commands")
+    p.add_argument("--file", metavar="PATH", help="start: the idea as text; brief, plan: a JSON file")
+    p.add_argument("--planner", metavar="ID", help="plan: the ID the AI tool gave the planner")
+    p.add_argument("--lighter", action="store_true",
+                   help="ok: the person agreed to a lighter route for work that looks risky")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--note", default="", help="ok, back: what the person said, as text")
+    g.add_argument("--note-file", metavar="PATH", help="read the note from this UTF-8 text file")
+    p.set_defaults(func=_cmd_sdlc)
 
     p = sub.add_parser("deadlines", help="print the soft and hard stop deadlines in seconds")
     p.set_defaults(func=_cmd_deadlines)

@@ -1,0 +1,32 @@
+name = "fan-out-merged"
+engine = "sweep"           # every searcher goes through every file; no branch, no file changes
+summary = "Three searchers each go through every file on their own; a checker joins their finds and tests each one."
+done = "every searcher opened every file, and every find has an outcome: shown, read or not confirmed"
+avoid_when = "a quick question (one agent is enough), or a project too big for one agent to read (use fan-out)"
+shrink = ["fewer-rounds"]   # past the round cap: list what was not tested
+cost_x_solo = [3.0, 4.5]
+
+[limits]
+agents = 4
+rounds = 2                 # the search, and at most 1 more for files or finds left over
+parallel = 3
+
+[[roles]]
+name = "searcher"
+kind = "critic"            # may run commands to check itself, never edits
+station = 1
+model = "opus"
+copies = 3
+tools = ["Read", "Grep", "Glob", "Bash"]
+
+[[roles]]
+name = "checker"
+kind = "critic"
+station = 2
+model = "opus"
+tools = ["Read", "Grep", "Glob", "Bash"]
+
+[[wiring]]
+from = "searcher"
+to = "checker"
+carries = "finds"

@@ -1,7 +1,7 @@
 ---
 name: run
-description: Run sub-agents in a named formation (solo, critic-pair, relay, contest, hub, team, swarm, factory-line, scout, fan-out, council, chain-of-command, board, watcher, red-vs-blue, or a custom one), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a plan-build-test relay, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, a software-factory line of spec, build, reviews and approval, a team of scouts researching a question on the web with checked sources, readers going through many files, a council on a design choice, team leads with workers, investigators on a shared board, attackers against a defender, a guard near secrets or production, or approves, reworks or rejects a finished run.
-argument-hint: <name|off|plan|mode|auto|new|view|panel|blame|export|records|statusline|approve|rework|reject|lessons> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...] [--watch]
+description: Run sub-agents in a named formation (solo, critic-pair, relay, contest, hub, team, swarm, factory-line, scout, fan-out, fan-out-merged, council, chain-of-command, board, watcher, red-vs-blue, check-up, or a custom one), take an idea from plan to shipped (AI SDLC), switch or stop it, show a plan and its caps first, and keep fact-based hand-off notes and run records. Use when the person types /formations:run, or asks to run a task with a builder and a critic, a plan-build-test relay, a contest of several attempts, helpers working in parallel, an agent team, a swarm working through a queue, a software-factory line of spec, build, reviews and approval, a team of scouts researching a question on the web with checked sources, readers going through many files, several full searches merged into one tested list, a council on a design choice, team leads with workers, investigators on a shared board, attackers against a defender, a guard near secrets or production, a check-up of a project, or approves, reworks or rejects a finished run.
+argument-hint: <name|sdlc|off|plan|mode|auto|new|view|panel|blame|export|records|statusline|approve|rework|reject|lessons> [task] [--max-rounds N] [--names ...] [--models role=model,...] [--effort role=level,...] [--watch]
 ---
 
 # Formations
@@ -51,6 +51,7 @@ read the first word:
 |---|---|
 | (nothing) | `fm mode`, `fm list`, `fm statusline`; show them and the commands below |
 | a formation name (`fm list`) | Start it, or switch to it if a run is active (see "Starting" and "Switching"). The rest is the task. With no task, use the task the person is already working on, or ask |
+| `sdlc [idea]` | AI SDLC: follow [sdlc.md](sdlc.md). With an idea, start a job; alone, run `fm sdlc` and carry on where it stopped |
 | `off` | Stop protocol, then `fm off`; carry on alone with the person |
 | `plan <name>` | `fm plan <name> [flags]` and show the output. Runs nothing |
 | `mode [pick\|suggest\|decide]` | `fm mode [value]` and say what the mode means |
@@ -95,13 +96,17 @@ tasks, such as one fix per file → `swarm`. A feature that should go through
 a spec, several kinds of review and a sign-off before it reaches the main
 branch → `factory-line`. A question about the outside world that needs
 several searches and checked sources, with no change to the project →
-`scout`. A question about many of the project's own files → `fan-out`. A
+`scout`. A question about many of the project's own files → `fan-out`. Finding everything in files one
+agent can read (every bug, every wrong line), where a miss is costly →
+`fan-out-merged`; for a quick look, say one agent is enough. A
 design choice that is hard to undo → `council`. Finding out why something
 happens when the cause isn't clear → `board`. A large job across several parts
 of the project → `chain-of-command` (many agents: always ask). Code that
 strangers can reach, such as a login, an upload or a public API → offer
 `red-vs-blue`. Work near secrets, customer data, migrations or production →
 add `--watch` to the formation that fits (`watcher` when that is Solo).
+Looking after a project that already works → `check-up`. An idea for a whole
+feature that isn't planned yet → offer `sdlc`; always ask, in every mode.
 Parallel formations that change files need git and
 parts that don't share files. Custom formations in `fm list` can be picked too. A poor
 fit named by the person gets a one-line hint, never a refusal.
@@ -171,7 +176,8 @@ Limits in every mode:
   helpers, teammates and swarm workers use `worker`; the relay tester uses
   `critic`); the relay planner, Scout's scouts and source checker, the readers of Fan-out and Council, the
   watcher and any custom `reader` role use `reader`; Chain of command's team
-  leads, Board's investigators and Red vs blue's attackers use `critic`.
+  leads, Board's investigators, Fan-out merged's searchers and checker, Check-up's caretaker and Red vs blue's
+  attackers use `critic`.
 - If a `builder` or `worker` type is not available, use `general-purpose`
   and paste the body of `agents/<kind>.md` from the plugin root at the top
   of the prompt. Never do that for `critic`, `judge` or `reader`: stop and

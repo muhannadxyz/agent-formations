@@ -267,6 +267,16 @@ class TestDecision(LineRun):
         self.assertEqual(fm.load_run(self.project, self.rid)["decision"]["choice"], "rejected")
         self.assertTrue(git(self.project, "rev-parse", "--verify", f"formation/{self.rid}").stdout.strip())
 
+    def test_rework_keeps_the_models_and_efforts(self):
+        self.finish()
+        rid = fm.start_run(self.project, "factory-line", "t", "person", "", None, None,
+                           "security-review=haiku,builder=sonnet", session_model="opus", effort="builder=high")
+        fm.stop_run(self.project, "failed")
+        before = fm.load_run(self.project, rid)
+        after = fm.load_run(self.project, fm.rework_run(self.project, rid, "again"))
+        self.assertEqual((after["models"], after["efforts"]), (before["models"], before["efforts"]))
+        self.assertEqual(next(a["model"] for a in after["agents"] if a["id"] == "security-review"), "haiku")
+
     def test_rework_starts_again_on_the_same_branch(self):
         self.finish()
         git(self.project, "checkout", "-q", "main")

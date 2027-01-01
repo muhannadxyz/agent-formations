@@ -5,9 +5,9 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import { buildView, parseEvents } from './view.js'
-import type { Details, PanelView } from './view.js'
+import type { AgentRow, Details, PanelView } from './view.js'
 import { stageSvg } from './stage.js'
-import { agentLine, cardsSvg, listedOf, rowsFor, waitingLine } from './cards.js'
+import { BIG, agentLine, cardsSvg, idLines, listedOf, rowsFor, waitingLine } from './cards.js'
 
 const PANE = 'formations-agents'
 const TITLE = 'Agents'
@@ -16,7 +16,7 @@ const TERMINAL_HINT = 'Agents panel: /formations:run panel (recommended) shows t
 const MAX_READ = 4 * 1024 * 1024
 const RUN_ID = /^[0-9]{8}-[0-9]{6}-[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-const view = atom({ plugin: 'formations', key: 'view' } as const, null, { shape: 'view-2' })
+const view = atom({ plugin: 'formations', key: 'view' } as const, null, { shape: 'view-3' })
 const lastRun = atom({ plugin: 'formations', key: 'lastRun' } as const, '')
 const openedFor = atom({ plugin: 'formations', key: 'openedFor' } as const, '')
 const now = atom({ plugin: 'formations', key: 'now' } as const, 0)
@@ -171,7 +171,7 @@ function startsRun(first: string): boolean {
 let painted = ''
 
 function shapeOf(v: PanelView): string {
-  return JSON.stringify([v.runId, v.isLive, v.pill, v.round?.now, (v.agents ?? []).map(a => `${a.id}:${a.state}`)])
+  return JSON.stringify([v.runId, v.isLive, v.pill, v.round?.now, (v.agents ?? []).map(a => `${a.id}:${a.state}:${a.toolId}:${a.isGuess ? 1 : 0}`)])
 }
 
 async function repaintOnChange($: any, v: PanelView): Promise<void> {
@@ -268,12 +268,16 @@ function ago(ts: number, nowSeconds: number): string {
   return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : `${Math.floor(s / 3600)}h ago`
 }
 
-// What opens under an agent: its task, its latest steps (newest first) and the files it changed.
-function detailsBox(ui: any, d: Details | undefined, nowSeconds: number) {
+// What opens under an agent: its IDs, its task, its latest steps (newest first) and the files it changed.
+function detailsBox(ui: any, a: AgentRow, d: Details | undefined, nowSeconds: number) {
   const { Box, Text } = ui
   const steps = d ? [...d.steps].reverse() : []
   return (
     <Box flexDirection="column" paddingLeft={2} paddingBottom={1} gap={1}>
+      <Box flexDirection="column">
+        <Text bold>ID</Text>
+        {idLines(a).map((line, k) => <Text key={'id' + k} wrap="truncate-start">{line}</Text>)}
+      </Box>
       <Box flexDirection="column">
         <Text bold>Task</Text>
         <Text>{d?.task || 'No task recorded'}</Text>
@@ -374,7 +378,7 @@ export const register: Register = on => {
     const toggleAgent = (id: string) => () =>
       update($, openAgents, ids => (ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]))
     const nowSeconds = ((await read($, now)) || Math.floor((await $.clock.now()) / MINUTE) * MINUTE) / 1000
-    const details = (id: string) => detailsBox(ui, v.details?.[id], nowSeconds)
+    const details = (a: AgentRow) => detailsBox(ui, a, v.details?.[a.id], nowSeconds)
     // The drawings are made about as wide as the pane and say their height, so the pane knows how far it
     // scrolls; no width is fixed, so in a narrower pane the app scales them down rather than cut them off.
     const W = Math.max(240, Math.min(560, ((e.props as any).bodyColumns || 48) * 8))
@@ -429,7 +433,10 @@ export const register: Register = on => {
                   <Text dimColor>{'  ' + (line.detail ? `${line.word} · ${line.detail}` : line.word)}</Text>
                   <Text dimColor>{open.has(a.id) ? '  ▾' : '  ▸'}</Text>
                 </Button>
-                {open.has(a.id) && details(a.id)}
+                {listedOf(v).length <= BIG && !open.has(a.id) && a.fullId && (
+                  <Text dimColor wrap="truncate-start">{'  ID ' + a.fullId}</Text>
+                )}
+                {open.has(a.id) && details(a)}
               </Box>
             )
           })}

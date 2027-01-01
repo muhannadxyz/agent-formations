@@ -536,6 +536,31 @@ def _claim_slot(run: dict, cc: str, target: str) -> None:
     run["_dirty"] = True
 
 
+def _name_finished(run: dict, cc: str, target: str) -> None:
+    """A finished sub-agent's id came back naming the run agent it really was, but its start-up match was
+    a guess: give it `target`. A guessed holder of `target` from the same round takes the old slot, and
+    the two agents' states swap, so only the one that finished is done. A sure match is never moved."""
+    guessed = run.get("guessed") or {}
+    if cc not in guessed:
+        return
+    amap, unsure, finished = run["agent_map"], run.get("unsure") or {}, run.get("finished") or []
+    mine, rnd = amap[cc], guessed[cc]
+    if mine != target:
+        holders = [k for k, v in amap.items() if v == target and k != cc]
+        if any(k not in finished and k not in unsure for k in holders):
+            return  # a live sub-agent is that agent for sure
+        for h in holders:
+            if h in unsure or guessed.get(h) == rnd:
+                amap[h] = mine
+        amap[cc] = target
+        old, new = _agent(run, mine), _agent(run, target)
+        if old and new and old["state"] == "done" and new["state"] in ("waiting", "working"):
+            old["state"], new["state"] = new["state"], "done"
+            run.setdefault("_wake", []).extend([mine, target])
+    del guessed[cc]
+    run["_dirty"] = True
+
+
 def _confirm_launch(run: dict, payload: dict) -> None:
     """The main session's Agent call came back naming the sub-agent it started (`agentId`). That settles
     which run agent the sub-agent is, even when several of the same kind started together and their
@@ -563,6 +588,7 @@ def _confirm_launch(run: dict, payload: dict) -> None:
         run["_dirty"] = True
         return
     if cc in (run.get("finished") or []):
+        _name_finished(run, cc, target)  # the main session waited for it, so its id comes this late
         return
     if amap.get(cc) != target or cc in (run.get("unsure") or {}):
         _claim_slot(run, cc, target)
@@ -648,7 +674,7 @@ def _commit(fm, project: Path, run: dict, quiet: bool = False) -> None:
     else:
         fm.save_run(project, run)
     for w in wake:
-        fm.log_event(project, "agent", {"state": "working", "note": None}, w)
+        fm.log_event(project, "agent", {"state": _agent(run, w)["state"], "note": None}, w)
 
 
 def _kind_of(run: dict, aid) -> str | None:
@@ -748,7 +774,7 @@ def _outside_single_quotes(cmd: str) -> str:
 
 def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> str | None:
     """Sub-agents may use fm.py only as `fm.py [--project P] queue next <me>`,
-    `... queue done <me> <qN> [--failed] [--note TEXT]`, `... board read <me>` or
+    `... queue done <me> <qN> [--failed] [--note TEXT]`, `... finds read <me> [page]`, `... board read <me>` or
     `... board post <me> <kind> TEXT [--confirms bN] [--fact N]`, alone on the line. Run state is the main session's."""
     if not (isinstance(payload.get("agent_id"), str) and payload.get("agent_id")):
         return None
@@ -759,7 +785,8 @@ def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> s
             f"`python3 <...>/fm.py --project <folder> queue next {me}` or "
             f"`... queue done {me} <task id>` (optionally --failed --note \"why\"), alone on the line. "
             f"An investigator may run `... board read {me}` or `... board post {me} clue 'text'` "
-            "(optionally --confirms b3 --fact 12).")
+            "(optionally --confirms b3 --fact 12). "
+            f"A checker may run `... finds read {me}` (and a page number).")
     known = _mask_known_paths(cmd, project)
     if "'" not in str(project or "") + str(Path(__file__).resolve()):  # a path with a ' in it would hide where quotes end
         known = _outside_single_quotes(known)
@@ -780,6 +807,8 @@ def fm_guard(payload: dict, ti: dict, me: str, project: Path | None = None) -> s
     if rest[:2] == ["queue", "next"] and rest[2:] == [me]:
         return None
     if rest == ["board", "read", me]:
+        return None
+    if rest[:3] == ["finds", "read", me] and (len(rest) == 3 or (len(rest) == 4 and re.fullmatch(r"\d{1,3}", rest[3]))):
         return None
     if rest[:3] == ["board", "post", me] and len(rest) in (5, 7, 9) and rest[3] in ("clue", "idea", "dead-end") \
             and not rest[4].startswith("-"):
@@ -1162,6 +1191,8 @@ def post_tool(fm, project: Path, payload: dict) -> None:
             else:
                 out = str(resp or "")
             data["output"] = _tail(out)
+            if run.get("engine") == "sweep":  # the saved output is only its last lines; keep every test result
+                data["tested"] = fm.tested_in(out)
             _bash_duration(fm, project, run, payload, data)
         fm.log_event(project, "tool", data, aid)
 
@@ -1384,7 +1415,8 @@ def other_session(fm, project: Path, payload: dict) -> bool:
 
 
 def subagent_stop(fm, project: Path, payload: dict) -> None:
-    """Mark the run's agent done. Nothing else: no transcript is read. Its slot stays taken until the
+    """Mark the run's agent done. No transcript is read; in a Fan-out merged the json list that ends the
+    agent's last message is kept as its finds or outcomes. Its slot stays taken until the
     main session marks that agent waiting again and starts a new sub-agent for it.
     A real teammate stops every time it goes idle to wait for a message and starts again when one
     comes: its TeammateIdle (see `team_event`) marks it waiting; `fm stop --result done` marks it done.
@@ -1400,8 +1432,10 @@ def subagent_stop(fm, project: Path, payload: dict) -> None:
             finished = run.setdefault("finished", [])
             if aid_cc not in finished:
                 finished.append(aid_cc)
-            (run.get("unsure") or {}).pop(aid_cc, None)
+            if (run.get("unsure") or {}).pop(aid_cc, None) is not None:  # still a guess: see _name_finished
+                run.setdefault("guessed", {})[aid_cc] = run.get("round", 1)
             fm.save_run(project, run)
+            fm.from_reply(project, run, target, payload.get("last_assistant_message"))
 
 
 def team_event(fm, project: Path, payload: dict) -> None:
