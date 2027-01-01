@@ -329,5 +329,5 @@ def format_job(job: dict) -> str:
     return "\n".join(out)
 
 
-__all__ = ["back_to", "format_job", "list_jobs", "load_job", "next_line", "ok_step", "pause_job", "resume_job",
+__all__ = ["ROUTES", "back_to", "format_job", "list_jobs", "load_job", "next_line", "ok_step", "pause_job", "resume_job",
            "risk_words", "set_brief", "set_plan", "start_job"]
