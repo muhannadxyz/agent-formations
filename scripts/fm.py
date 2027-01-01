@@ -569,7 +569,7 @@ def _cmd_sdlc(args) -> int:
     elif act == "brief":
         job = set_brief(project, load_json_file(_need_file(args, "the brief"), "brief"))
     elif act == "plan":
-        job, light = set_plan(project, load_json_file(_need_file(args, "the plan"), "plan"))
+        job, light = set_plan(project, load_json_file(_need_file(args, "the plan"), "plan"), args.planner)
         if light:
             print(f"warning: this looks like risky work: {light}. Use the risky route, or ask the person.",
                   file=sys.stderr)
@@ -819,6 +819,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("arg", nargs="?", help="start, resume: the job's name; back: idea or plan; attach: a run id; "
                                           "check: one of the agreed check commands")
     p.add_argument("--file", metavar="PATH", help="start: the idea as text; brief, plan: a JSON file")
+    p.add_argument("--planner", metavar="ID", help="plan: the ID the AI tool gave the planner")
     p.add_argument("--lighter", action="store_true",
                    help="ok: the person agreed to a lighter route for work that looks risky")
     g = p.add_mutually_exclusive_group()

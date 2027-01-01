@@ -31,6 +31,7 @@ LOCK_RE = re.compile(r"(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|[^/]+
 PIECES_MAX = 12
 TEXT_MAX = 600
 NAME_MAX = 40
+TOOL_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,100}\Z")  # the ID an AI tool gives a sub-agent
 JOB_BRANCH_RE = re.compile(r"sdlc/[a-z0-9]+(-[a-z0-9]+)*\Z")
 
 
@@ -73,6 +74,8 @@ def _job_ok(job, name: str) -> bool:
             and all(isinstance(p, dict) and isinstance(p.get("title"), str) for p in job["pieces"])
             and all(p.get("run") is None or is_run_id(p["run"]) for p in [*job["pieces"], job.get("security") or {}])
             and isinstance(job.get("decisions"), list)
+            and isinstance(job.get("planners", []), list)
+            and all(isinstance(p, dict) and isinstance(p.get("id"), str) for p in job.get("planners", []))
             and job.get("route") in (None, *ROUTES)
             and (job.get("branch") is None
                  or (isinstance(job["branch"], str) and JOB_BRANCH_RE.match(job["branch"]) is not None)))
@@ -137,7 +140,7 @@ def start_job(project: Path, name: str, idea: str) -> dict:
                                  f"`fm.py sdlc resume {name}`.")
         job = {"name": name, "idea": idea, "state": "active", "step": "idea", "started": _now_iso(),
                "brief": None, "route": None, "route_why": "", "risks": [], "undo": "", "light": None, "pieces": [],
-               "security": None, "checked": {},
+               "security": None, "checked": {}, "planners": [],
                "base": None, "branch": None, "decisions": []}
         save_job(project, job)
         _set_current(project, name)
@@ -187,8 +190,19 @@ def risk_words(job: dict, pieces: list[dict]) -> list[str]:
     return sorted(w for w in found if not re.fullmatch(r"(co)?author(s|ed|ing|ship)?", w))  # a writer, not a login
 
 
-def set_plan(project: Path, data) -> tuple[dict, str | None]:
-    """The plan: route, risks, how to undo it, and the pieces. Returns the job and why the route looks too light."""
+def _add_planner(job: dict) -> None:
+    """Give the next planner its own ID. It works before any run exists, so its ID starts with the job, not a run."""
+    planners = job.setdefault("planners", [])
+    n = len(planners) + 1
+    planners.append({"id": f"sdlc/{job['name']}/planner{'' if n == 1 else f'-{n}'}", "tool_id": None})
+
+
+def set_plan(project: Path, data, tool_id: str | None = None) -> tuple[dict, str | None]:
+    """The plan: route, risks, how to undo it, and the pieces. Returns the job and why the route looks too light.
+    `tool_id` is the ID the AI tool gave the planner."""
+    if tool_id is not None and not TOOL_ID_RE.match(tool_id):
+        raise FormationError(f"{tool_id[:60]!r} can't be an agent's ID. Fix: copy the ID the AI tool showed when the "
+                             "planner finished, or leave --planner out.")
     if not isinstance(data, dict):
         raise FormationError("the plan must be a JSON object. Fix: see skills/run/sdlc.md for its shape.")
     if data.get("route") not in ROUTES:
@@ -213,6 +227,10 @@ def set_plan(project: Path, data) -> tuple[dict, str | None]:
         job["risks"] = _texts(data.get("risks"), "risks")
         job["undo"] = _text(data.get("undo"), "undo (how to take the change back)")
         job["pieces"] = kept + pieces
+        if not job.get("planners"):
+            _add_planner(job)  # a job started before planners had IDs
+        if tool_id:
+            job["planners"][-1]["tool_id"] = tool_id
         words = risk_words(job, pieces)
         job["light"] = (f"it mentions {', '.join(words[:5])}, but the route is {job['route']}"
                         if words and job["route"] != "risky" else None)
@@ -255,6 +273,7 @@ def ok_step(project: Path, note: str = "", lighter: bool = False) -> dict:
                 raise FormationError("there is no brief to approve. Fix: `fm.py sdlc brief --file <file>`, show it to "
                                      "the person, then record their yes.")
             job["step"] = "plan"
+            _add_planner(job)
         elif step == "ship":
             missing = _unchecked(project, job)
             if missing:
@@ -289,6 +308,8 @@ def back_to(project: Path, step: str, note: str) -> dict:
         job["step"] = step
         if step == "idea":
             job["brief"] = None
+        else:
+            _add_planner(job)
         job["security"], job["checked"] = None, {}  # both were about the old plan's code
         job["pieces"] = [p for p in job["pieces"] if p.get("state") == "merged"]
         save_job(project, job)
@@ -503,6 +524,9 @@ def format_job(job: dict) -> str:
         if step == "build":
             out += [f"        {'[x]' if p['state'] == 'merged' else '[ ]'} piece {n}: {p['title']}"
                     for n, p in enumerate(job["pieces"], 1)]
+    if job.get("planners"):
+        p = job["planners"][-1]
+        out.append(f"planner: {p['id']} (ID from the AI tool: {p.get('tool_id') or 'none recorded'})")
     if job["route"]:
         out.append(f"route: {job['route']} (each piece runs as {ROUTES[job['route']]})")
     if job["branch"]:
