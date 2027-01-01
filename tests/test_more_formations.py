@@ -379,6 +379,18 @@ class TestAfterTheSecondLiveRuns(RunCase):
         self.assertIn("none (this run makes no branch)", self.note("investigator-1")[1])
 
 
+class TestCheckUp(RunCase):
+    def test_one_caretaker_needs_proof_but_no_second_agent(self):
+        self.start("check-up")
+        self.assertIsNone(fm.load_run(self.project)["branch"])
+        self.refused("needs proof", fm.board_post, "caretaker", "clue", "the tests fail")
+        self.bash("caretaker", "npm test", 1)
+        fm.board_post(self.project, "caretaker", "clue", "the tests fail")
+        text = fm.board_answer(self.project, ["b1"], "Fix the tests.").read_text(encoding="utf-8")
+        self.assertIn("seen by caretaker; `npm test`", text)
+        fm.stop_run(self.project, "done")
+
+
 class TestBoard(RunCase):
     def test_clues_need_proof_and_a_second_pair_of_eyes(self):
         self.start("board")
