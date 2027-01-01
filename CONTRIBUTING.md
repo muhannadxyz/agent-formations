@@ -40,6 +40,7 @@ editing the block between `/* pure:start` and `/* pure:end */` in
 |---|---|
 | `.claude-plugin/` | plugin and marketplace manifests, icon |
 | `skills/run/` | the `/formations:run` skill |
+| `skills/run/sdlc.md`, `scripts/fmlib/sdlc.py` | AI SDLC: the steps, and the file that remembers them |
 | `agents/` | builder, critic, judge, worker and reader sub-agents |
 | `.codex-plugin/`, `hooks/codex.json`, `scripts/fmlib/codex.py`, `skills/run/codex.md` | the same plugin in Codex |
 | `.hermes-plugin/`, `scripts/fmlib/hermes.py`, `skills/run/hermes.md` | the same plugin in Hermes Agent |

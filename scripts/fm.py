@@ -13,6 +13,7 @@ State lives only under `<project>/.formations/`:
     .formations/.gitignore          "*"
     .formations/active              id of the active run (absent = no run)
     .formations/settings.json       {"mode": "suggest"}
+    .formations/sdlc/<name>.json    an AI SDLC job: its step, plan and the person's OKs
     .formations/formations/*.toml   custom formations
     .formations/runs/index.js       window.FORMATION_RUNS = [...]
     .formations/runs/<id>/run.json  current state of the run
@@ -65,6 +66,7 @@ from fmlib.council import *  # noqa: E402,F401,F403
 from fmlib.board import *  # noqa: E402,F401,F403
 from fmlib.crews import *  # noqa: E402,F401,F403
 from fmlib.watch import *  # noqa: E402,F401,F403
+from fmlib.sdlc import *  # noqa: E402,F401,F403
 from fmlib.common import FormationError  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -545,6 +547,63 @@ def _cmd_rework(args) -> int:
     return 0
 
 
+def _need_file(args, what: str) -> str:
+    if not args.file:
+        raise FormationError(f"say which file holds {what}. Fix: add --file <file>.")
+    return args.file
+
+
+def _cmd_sdlc(args) -> int:
+    act, project = args.action, args.project
+    if act == "list":
+        for j in list_jobs(project):
+            print(f"{j['name']:<24} {j['state']:<8} {j['step']:<9} {j['idea'][:80]}")
+        return 0
+    if act in ("start", "resume") and not args.arg:
+        raise FormationError(f"say which job. Fix: `fm.py sdlc {act} <name>`.")
+    if act != "start":
+        load_job(project, args.arg if act == "resume" else None)  # a clear error before anything else
+    if act == "start":
+        args.idea, args.idea_file = None, _need_file(args, "the idea")
+        job = start_job(project, args.arg, _text_arg(args, "idea"))
+    elif act == "brief":
+        job = set_brief(project, load_json_file(_need_file(args, "the brief"), "brief"))
+    elif act == "plan":
+        job, light = set_plan(project, load_json_file(_need_file(args, "the plan"), "plan"))
+        if light:
+            print(f"warning: this looks like risky work: {light}. Use the risky route, or ask the person.",
+                  file=sys.stderr)
+    elif act == "ok":
+        job = ok_step(project, _text_arg(args, "note"), args.lighter)
+    elif act == "back":
+        if not args.arg:
+            raise FormationError("say which step. Fix: `fm.py sdlc back plan --note-file <file>`.")
+        job = back_to(project, args.arg, _text_arg(args, "note"))
+    elif act == "pause":
+        job = pause_job(project)
+    elif act == "resume":
+        job = resume_job(project, args.arg)
+    elif act == "attach":
+        if not args.arg:
+            raise FormationError("say which run. Fix: `fm.py sdlc attach <run>`.")
+        job, warnings = attach_run(project, args.arg)
+        for w in warnings:
+            print(f"warning: {w}", file=sys.stderr)
+    elif act == "check":
+        if not args.arg:
+            raise FormationError("say which check. Fix: `fm.py sdlc check '<command>'`.")
+        code = run_check(project, args.arg)
+        print(f"{'passed' if code == 0 else 'FAILED'} (exit {code}): {args.arg}")
+        return 1 if code else 0
+    elif act == "pr":
+        print(pull_request(project))
+        return 0
+    else:
+        job = sync_job(project)
+    print(format_job(job))
+    return 0
+
+
 def _cmd_deadlines(args) -> int:
     soft, hard = stop_deadlines(args.project)
     print(f"soft {soft} hard {hard}")
@@ -752,6 +811,20 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--note", help="what to change, as text")
     g.add_argument("--note-file", metavar="PATH", help="read the note from this UTF-8 text file")
     p.set_defaults(func=_cmd_rework)
+
+    p = sub.add_parser("sdlc", help="AI SDLC: take one idea from brief to shipped, with the person's OK at each step")
+    p.add_argument("action", nargs="?", default="status",
+                   choices=("status", "start", "brief", "plan", "ok", "back", "pause", "resume", "list",
+                            "attach", "check", "pr"))
+    p.add_argument("arg", nargs="?", help="start, resume: the job's name; back: idea or plan; attach: a run id; "
+                                          "check: one of the agreed check commands")
+    p.add_argument("--file", metavar="PATH", help="start: the idea as text; brief, plan: a JSON file")
+    p.add_argument("--lighter", action="store_true",
+                   help="ok: the person agreed to a lighter route for work that looks risky")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--note", default="", help="ok, back: what the person said, as text")
+    g.add_argument("--note-file", metavar="PATH", help="read the note from this UTF-8 text file")
+    p.set_defaults(func=_cmd_sdlc)
 
     p = sub.add_parser("deadlines", help="print the soft and hard stop deadlines in seconds")
     p.set_defaults(func=_cmd_deadlines)
