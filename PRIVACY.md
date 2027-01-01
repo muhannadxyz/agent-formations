@@ -12,11 +12,14 @@ Agent Formations collects nothing and sends nothing.
   your project: run state, the event log (commands, exit codes, the end of
   command output, edited file paths and text, the web addresses agents open
   and the words they search for), hand-off notes, the short lines agents
-  quote from your files (Fan-out, Council), the shared board, decisions,
+  quote from your files (Fan-out, Council), the list of finds (Fan-out
+  merged), the shared board, decisions,
   answers, run records and your custom formations. The folder holds a `.gitignore` of `*`, so git
   ignores it and it is not committed or pushed by default.
 - **No usage tracking.** The hooks never read agent transcripts or
-  conversations, and the plugin does not count usage. Claude Code's `/usage`
+  conversations, and the plugin does not count usage. One exception, in a
+  Fan-out merged run only: when a searcher or the checker stops, the hook keeps
+  the list of finds that ends its last message. Claude Code's `/usage`
   and `/cost` show it. To tell sub-agents apart, the hook reads only the small
   start record Claude Code writes for each sub-agent (its type and the id of
   the call that started it).

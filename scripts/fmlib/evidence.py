@@ -88,6 +88,8 @@ def coverage(project: Path, run: dict | None = None, events: list[dict] | None =
         if is_read(e):
             opened.setdefault(e.get("agent"), set()).add(e["data"]["file_path"])
     others = set().union(*(v for k, v in opened.items() if k not in parts)) if opened else set()
+    if run.get("engine") == "sweep":  # each searcher goes through everything itself
+        others = set()
     out = {}
     for aid, part in parts.items():
         mine = {f for f in everything if any(covers(a, f) for a in part["files"])}
@@ -113,18 +115,23 @@ def skip_files(project: Path, path: str, why: str) -> str:
 
 def coverage_missing(project: Path, run: dict, events: list[dict]) -> str | None:
     """Why a Fan-out can't finish as done yet, or None."""
-    if run.get("engine") != "fan":
+    if run.get("engine") not in ("fan", "sweep"):
         return None
     if not run.get("parts"):
         return ("no reader was given a share of the files, so nobody can tell what was read. "
                 "Fix: `fm.py assign <file>` before the readers start.")
-    left = [f for c in coverage(project, run, events).values() for f in c["unopened"]]
+    cov = coverage(project, run, events)
+    left = [f for c in cov.values() for f in c["unopened"]]
+    if left and run.get("engine") == "sweep":
+        who = [f"{a} ({len(c['unopened'])})" for a, c in cov.items() if c["unopened"]]
+        return (f"not every searcher opened every file: {', '.join(who)}. Fix: `fm.py coverage` lists them; send that "
+                "searcher to them, or `fm.py coverage skip <path> --note 'why'`.")
     if left:
         more = f" and {len(left) - 5} more" if len(left) > 5 else ""
         return (f"nobody opened {', '.join(left[:5])}{more}, so the run can't finish as done. Fix: send a reader to "
                 "them (`fm.py coverage` lists them), or `fm.py coverage skip <path> --note 'why'`.")
     last = max((a.get("station", 0) for a in run["agents"]), default=0)
-    if last > 1 and not any(e.get("kind") == "handoff" and any(
+    if run.get("engine") == "fan" and last > 1 and not any(e.get("kind") == "handoff" and any(
             a["id"] == e.get("agent") and a.get("station") == last for a in run["agents"]) for e in events):
         return "nobody has combined the readers' work yet. Fix: run the combiner (running.md, Fan-out)."
     return None

@@ -169,6 +169,8 @@ function taskOf(live, a, layout, summary) {
   if (role === "combiner") return "Check the readers' quotes and join them into one answer: " + summary;
   if (role === "decider") return "Weigh the arguments and pick an option: " + summary;
   if (live.engine === "board") return "Look for clues and share them on the board: " + summary;
+  if (role === "searcher") return "Go through every file alone and report each find: " + summary;
+  if (role === "checker") return "Join the finds and test each one: " + summary;
   if (live.engine === "duel") return (kind === "critic" ? "Try to break this and prove each hole: " : "Close the holes red proves: ") + summary;
   if (role === "app-check") return "Start the app and try it as a person would: " + summary;
   if (kind === "critic" || role === "critic") return "Check the change and try to break it: " + summary;
