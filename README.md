@@ -342,8 +342,6 @@ flowchart LR
 - **Nothing ships without you.** Your own branch stays untouched until you
   merge, and nothing is pushed before you say yes.
 
-We have not measured yet whether this gives better code than one agent alone.
-
 <details>
 <summary><b>The advice it follows</b></summary>
 
@@ -420,7 +418,7 @@ Ratings are estimates (● = more). Cost is usage compared with Solo.
 | **Factory line** | 4–8× | ●● | ●●●●● | ●● | Features that need a spec, several reviews and your sign-off | The slowest; risky changes always come back to you |
 | **Scout** | 3–6× | ●●●● | n/a | ●●●● | Questions that need several searches: comparing tools, prices, what changed | Checks that a page says it, not that the page is right |
 | **Fan-out** | 2–4× | ●●●● | n/a | ●● | Questions about many of your own files | Checks that a quote is real, not that the conclusion is right |
-| **Fan-out merged** | 3–4.5× | ●● | ●●●● | ●● | Finding everything in files one agent can read | For finding more, not for saving time; not yet compared with plain Claude |
+| **Fan-out merged** | 3–4.5× | ●● | ●●●● | ●● | Finding everything in files one agent can read | For finding more, not for saving time |
 | **Council** | 2–4× | ●●● | n/a | ●●●●● | Design choices that are hard to undo | It's advice; you decide |
 | **Chain of command** | 5–10× | ●●● | ●●●● | ●● | Large jobs across many parts | Up to 9 agents, so it always asks first |
 | **Board** | 2–4× | ●●● | ●●●● | ●●● | Finding out why something happens | It finds the cause; the fix is another run |
